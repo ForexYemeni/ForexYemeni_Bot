@@ -821,6 +821,24 @@ DEFAULT_SETTINGS = {
     # v8.14.27 — «الاستبدال الملكي»: أرسل الصفحة الجديدة أولاً ثم احذف القديمة
     # (شات نظيف لجميع الحسابات). مطفأ افتراضياً بأمر المالك — صفر تغيير عند '0'.
     "nav_replace_mode": "0",
+    # v8.17.0 — «التقارير الملكية»: the real backtest + watched-paper schedules
+    "bt_sched_enabled": "0",
+    "bt_sched_period": "daily",
+    "bt_sched_target": "me",
+    "bt_sched_days": "90",
+    "bt_sched_last": "",
+    "bt_last_sym": "XAUUSD",
+    "bt_last_tf": "H1",
+    "bt_last_code": "ALL",
+    "bt_last_days": "90",
+    "paper_enabled": "0",
+    "paper_until": "",
+    "paper_symbol": "ALL",
+    "paper_tf": "ALL",
+    "paper_sched_enabled": "0",
+    "paper_sched_period": "daily",
+    "paper_sched_target": "me",
+    "paper_sched_last": "",
     # Risk engine (policy enforced server-side)
     "risk_per_trade_pct": "1.0",
     "max_daily_risk_pct": "3.0",

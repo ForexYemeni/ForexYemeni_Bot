@@ -847,6 +847,13 @@ async def _route_admin(q, context, uid: int, action: str):
     elif act == "live":
         await admin_trading.admin_live(q, uid, context, bot)
     # --- system ---
+    elif act in ("rbt", "rbtsym", "rbttf", "rbtcode", "rbtdays", "rbtrun", "rbtshare",
+                 "rbtsched", "rbtsp", "rbtst", "rbtsw", "rbtschedtoggle",
+                 "paper", "papero", "paperox", "paperfsym", "paperftf",
+                 "paperrep", "papersh", "psched", "psp", "pst", "pstoggle"):
+        # v8.17.0 — «التقارير الملكية»: real backtest + watched paper (one route)
+        from fysb.handlers import admin_royal_reports
+        await admin_royal_reports.route(q, uid, act, action, context, bot)
     elif act == "reports":
         await admin_system.admin_reports(q, uid, context, bot)
     elif act == "repfilter":

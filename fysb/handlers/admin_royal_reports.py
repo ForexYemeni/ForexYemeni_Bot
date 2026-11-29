@@ -1,0 +1,463 @@
+"""v8.17.0 — «التقارير الملكية» — the Royal Reports admin UI: the REAL
+backtest and the WATCHED-PAPER monitor.
+
+Owner's decree implemented here: run a real backtest per strategy/timeframe/
+tool for any market → an ultra-luxury PNG card + honest summary, shareable to
+the owner, the channels, or everyone, schedulable daily/weekly/monthly; plus
+the watched-paper monitor (fixed-duration window, market/timeframe filters,
+auto-send reports) — all through the existing verified delivery primitives,
+never reimplementing the engine, never fabricating a number.
+"""
+from __future__ import annotations
+
+import asyncio
+import io
+
+from fysb import afn, config, db
+from fysb.handlers.common import render
+from fysb.services import audit as audit_log
+from fysb.theme import esc
+from fysb.ui import keyboards as kb
+from fysb.ui import report_cards
+
+BT_CODES = ("ALL", "TREND", "CLASSIC", "SK", "ICHIMOKU",
+            "PRICE_ACTION", "FIBONACCI", "ICT", "SMC")
+BT_TFS = ("M15", "H1", "H4", "D1")
+BT_DAYS = (30, 90, 180, 365)
+PERIODS = ("off", "daily", "weekly", "monthly")
+PERIOD_AR = {"off": "إيقاف", "daily": "يومي", "weekly": "أسبوعي", "monthly": "شهري"}
+TARGETS = ("me", "ch", "all")
+TARGET_AR = {"me": "لي", "ch": "القنوات", "all": "الكل (بث)"}
+PAPER_DURATIONS = (7, 14, 30, 90)
+
+
+def _quick_symbols() -> list[str]:
+    try:
+        with db.conn() as c:
+            rows = c.execute("SELECT symbol FROM market_catalog WHERE enabled=1 "
+                             "ORDER BY symbol LIMIT 8").fetchall()
+        syms = [r["symbol"] for r in rows]
+    except Exception:
+        syms = []
+    if "XAUUSD" not in syms:
+        syms.insert(0, "XAUUSD")
+    return syms[:8]
+
+
+def _bt_selection(context) -> dict:
+    sel = context.user_data.setdefault(
+        "bt_sel", {"sym": (_quick_symbols() or ["XAUUSD"])[0], "tf": "H1",
+                   "code": "ALL", "days": 90})
+    return sel
+
+
+# --- backtest page ------------------------------------------------------------
+async def admin_backtest(q, uid, context, bot) -> None:
+    sel = _bt_selection(context)
+    last = " — لم يُشغَّل بعد في هذه الجلسة"
+    text = (
+        "🧪 <b><u>الباك-تست الملكي الحقيقي</u></b>\n"
+        f"🕒 <code>{config.mecca_time_12h()}</code> · <code>v{config.VERSION}</code>\n"
+        "<blockquote>"
+        "▎ replay حقيقي: شموع تاريخية حقيقية، مغلقة فقط، بلا أي نظرة مستقبلية\n"
+        "▎ الاستراتيجية الحية نفسها (دخول المنطقة البنيوية + الوقف خلف الإلغاء)\n"
+        "▎ غموض الشمعة يُحسم لصالح الوقف (أسوأ حالة) — لا اختلاق رسوم ولا أرقام\n"
+        "▎ الاختيار الحالي: <b>" + esc(sel["sym"]) + " · " + esc(sel["tf"]) +
+        " · " + ("كل الاستراتيجيات" if sel["code"] == "ALL" else esc(sel["code"])) +
+        " · " + str(sel["days"]) + " يوم</b>" + last +
+        "\n▎⏳ التشغيل قد يستغرق حتى دقيقة على النوافذ الكبيرة"
+        "</blockquote>"
+    )
+    syms = _quick_symbols()
+    rows_kb = []
+    for i in range(0, len(syms), 3):
+        rows_kb.append([kb.btn(("🔵 " if s == sel["sym"] else "") + s,
+                               f"a:rbtsym:{s}", style="primary" if s == sel["sym"] else "")
+                        for s in syms[i:i + 3]])
+    rows_kb.append([kb.btn(("🔵 " if sel["tf"] == t else "") + t, f"a:rbttf:{t}",
+                           style="primary" if sel["tf"] == t else "") for t in BT_TFS])
+    for i in range(0, len(BT_CODES), 2):
+        rows_kb.append([kb.btn(("🔵 " if sel["code"] == c else "") +
+                               ("🌐 كل الاستراتيجيات" if c == "ALL" else c),
+                               f"a:rbtcode:{c}", style="primary" if sel["code"] == c else "")
+                        for c in BT_CODES[i:i + 2]])
+    rows_kb.append([kb.btn(("🔵 " if sel["days"] == d else "") + f"{d} يوم",
+                           f"a:rbtdays:{d}", style="primary" if sel["days"] == d else "")
+                    for d in BT_DAYS])
+    rows_kb.append([kb.btn("▶️ شغّل الباك-تست الآن", f"a:rbtrun:{sel['sym']}:{sel['tf']}:{sel['code']}:{sel['days']}",
+                           style="success")])
+    rows_kb.append([kb.btn("⏰ جدولة الإرسال التلقائي", "a:rbtsched", style="primary"),
+                    kb.btn("📄 الورقي المراقب", "a:paper", style="primary")])
+    await render(q, text, kb.admin_nav(rows_kb), bot)
+
+
+async def _bt_select(q, uid, context, bot, key: str, val: str) -> None:
+    sel = _bt_selection(context)
+    if key == "sym":
+        sel["sym"] = val
+    elif key == "tf":
+        sel["tf"] = val
+    elif key == "code":
+        sel["code"] = val
+    elif key == "days":
+        sel["days"] = int(val)
+    await afn.run(audit_log.log, uid, f"bt_select:{key}:{val}")
+    await admin_backtest(q, uid, context, bot)
+
+
+# --- the run -------------------------------------------------------------------
+async def _run_suite(sym: str, tf: str, code: str, days: int) -> dict:
+    from fysb.services import backtest
+    return await afn.run(backtest.run_backtest_suite, sym, tf, int(days), code)
+
+
+def _suite_text(suite: dict) -> str:
+    agg = suite["aggregate"]
+    p = suite["params"]
+    code_ar = "كل الاستراتيجيات" if p["code"] == "ALL" else p["code"]
+    lines = [
+        "🧪 <b><u>الباك-تست الملكي الحقيقي</u></b> — انتهى",
+        f"🕒 <code>{config.mecca_time_12h()}</code> · <code>v{config.VERSION}</code>",
+        "<blockquote>"
+        f"▎📂 {esc(p['symbol'])} · {esc(p['tf'])} · {esc(code_ar)} · آخر {p['days']} يوم · {p['bars']} شمعة حقيقية\n"
+        f"▎📊 صفقات مُحاكاة: <b>{agg['trades']}</b> · لمست هدفاً: <b>{agg['win_rate']:g}%</b>\n"
+        f"▎ ladder: TP1 <b>{agg['tp1_pct']:g}%</b> · TP2 <b>{agg['tp2_pct']:g}%</b> · TP3 <b>{agg['tp3_pct']:g}%</b> · وقف أولاً <b>{agg['sl_pct']:g}%</b>\n"
+        f"▎💰 متوسط <b>{agg['avg_r']:g}R</b> · مجموع <b>{agg['total_r']:g}R</b> · PF <b>{agg['pf']:g}</b> · MAE متوسط <b>{agg['avg_mae_r']:g}R</b>\n"
+        f"▎📉 أقصى خسائر متتالية: <b>{agg['max_consec_losses']}</b> · BUY {agg['by_direction']['BUY']['avg_r']:g}R / SELL {agg['by_direction']['SELL']['avg_r']:g}R"
+        "</blockquote>",
+        "<i>نتائج تاريخية ليست ضماناً للمستقبل — الدرجة استيفاء شروط وليست احتمال فوز ولا ضمان ربح.</i>",
+    ]
+    return "\n".join(lines)
+
+
+async def admin_bt_run(q, uid, context, bot, sym, tf, code, days) -> None:
+    try:
+        suite = await _run_suite(sym, tf, code, int(days))
+    except Exception as e:
+        await render(q, "🧪 <b>الباك-تست الملكي</b>\n"
+                     f"⛔ فشل صادق بلا أي اختلاق: <code>{esc(str(e)[:300])}</code>\n"
+                     "<i>جرّب سوقاً/فريماً آخراً أو أعد المحاولة لاحقاً — "
+                     "المحرك لا يختلق بيانات أبداً.</i>", kb.admin_nav(), bot)
+        return
+    png = await afn.run(report_cards.render_backtest_card, suite["params"], suite)
+    text = _suite_text(suite)
+    if png:
+        try:
+            from fysb.handlers import admin_reports_ui
+            cap = ("🧪 الباك-تست الملكي الحقيقي — " + esc(suite["params"]["symbol"])
+                   + " · " + esc(suite["params"]["tf"]))[:1024]
+            await admin_reports_ui.await_bot_photo(bot, config.ADMIN_ID, png, caption=cap)
+        except Exception:
+            pass
+    context.user_data["bt_last"] = {"params": suite["params"], "png": png, "text": text}
+    await afn.run(db.set_setting, "bt_last_sym", sym)
+    await afn.run(db.set_setting, "bt_last_tf", tf)
+    await afn.run(db.set_setting, "bt_last_code", code)
+    await afn.run(db.set_setting, "bt_last_days", str(days))
+    await afn.run(audit_log.log, uid, f"bt_run:{sym}:{tf}:{code}:{days}")
+    rows_kb = [
+        [kb.btn("📡 إرسال البطاقة للقنوات", f"a:rbtshare:ch:{sym}:{tf}:{code}:{days}", style="primary"),
+         kb.btn("📢 بثها للكل", f"a:rbtshare:all:{sym}:{tf}:{code}:{days}", style="danger")],
+        [kb.btn("⏰ جدولة الإرسال التلقائي", "a:rbtsched", style="primary"),
+         kb.btn("🔁 تغيير الإعدادات", "a:rbt", style="success")],
+    ]
+    await render(q, text, kb.admin_nav(rows_kb), bot)
+
+
+# --- sharing --------------------------------------------------------------------
+async def _send_png_targets(bot, png: bytes, caption: str, targets: list) -> tuple[int, int]:
+    sent = failed = 0
+    for t in targets:
+        try:
+            await bot.send_photo(t, io.BytesIO(png), caption=caption[:1024], parse_mode="HTML")
+            sent += 1
+        except Exception:
+            failed += 1
+        await asyncio.sleep(0.05)
+    return sent, failed
+
+
+async def admin_bt_share(q, uid, context, bot, what: str, sym, tf, code, days) -> None:
+    last = context.user_data.get("bt_last")
+    if last and last["params"].get("symbol") == sym and last["params"].get("code") == code:
+        png, suite = last["png"], None
+        text = last["text"]
+    else:
+        try:
+            suite = await _run_suite(sym, tf, code, int(days))
+        except Exception as e:
+            await render(q, f"⛔ فشل صادق: <code>{esc(str(e)[:200])}</code>", kb.admin_nav(), bot)
+            return
+        png = await afn.run(report_cards.render_backtest_card, suite["params"], suite)
+        text = _suite_text(suite)
+    cap = f"🧪 الباك-تست الملكي — {sym} · {tf}"[:1024]
+    if not png:
+        await render(q, "⛔ محرك الرسم غير متاح في هذه البيئة — لا صورة ولا اختلاق.",
+                     kb.admin_nav(), bot)
+        return
+    if what == "me":
+        from fysb.handlers import admin_reports_ui
+        await admin_reports_ui.await_bot_photo(bot, config.ADMIN_ID, png, caption=cap)
+        sent, failed = 1, 0
+    elif what == "ch":
+        from fysb.handlers.admin_trading import _active_channel_chat_ids
+        targets = await afn.run(_active_channel_chat_ids)
+        sent, failed = await _send_png_targets(bot, png, cap, targets)
+    else:  # all — the real broadcast audience
+        from fysb.services import broadcast
+        targets = await afn.run(broadcast.audience_ids, "all", "")
+        sent, failed = await _send_png_targets(bot, png, cap, targets)
+    await afn.run(audit_log.log, uid, f"bt_share:{what}:{sym}:{tf}:{code}:{days}:{sent}/{failed}")
+    await render(q, text + f"\n\n📤 <b>تم الإرسال ({what}):</b> وصل <b>{sent}</b> · فشل <b>{failed}</b>",
+                 kb.admin_nav(), bot)
+
+
+# --- backtest schedule -----------------------------------------------------------
+async def admin_bt_sched(q, uid, context, bot) -> None:
+    en = await afn.run(db.get_setting, "bt_sched_enabled", "0") == "1"
+    per = await afn.run(db.get_setting, "bt_sched_period", "daily")
+    tgt = await afn.run(db.get_setting, "bt_sched_target", "me")
+    days = await afn.run(db.get_setting, "bt_sched_days", "90")
+    sym = await afn.run(db.get_setting, "bt_last_sym", "XAUUSD")
+    tf = await afn.run(db.get_setting, "bt_last_tf", "H1")
+    code = await afn.run(db.get_setting, "bt_last_code", "ALL")
+    text = (
+        "⏰ <b><u>جدولة الباك-تست الملكي</u></b>\n"
+        f"🕒 <code>{config.mecca_time_12h()}</code> · <code>v{config.VERSION}</code>\n"
+        "<blockquote>"
+        f"▎الحالة: <b>{'🟢 تعمل تلقائياً' if en else '⚪ متوقفة'}</b> · الدورية: <b>{PERIOD_AR.get(per, per)}</b>\n"
+        f"▎المرسل إليه: <b>{TARGET_AR.get(tgt, tgt)}</b> · النافذة: <b>{days} يوم</b>\n"
+        f"▎الإعداد الثابت: <b>{esc(sym)} · {esc(tf)} · {'كل الاستراتيجيات' if code == 'ALL' else esc(code)}</b>\n"
+        "▎تُرسل البطاقة الفاخرة تلقائياً بعد إغلاق يوم التداول في الدورية المحددة"
+        "</blockquote>"
+    )
+    rows_kb = [
+        [kb.btn(("🔵 " if per == p else "") + PERIOD_AR[p], f"a:rbtsp:{p}",
+                style="primary" if per == p else "") for p in PERIODS],
+        [kb.btn(("🔵 " if tgt == t else "") + TARGET_AR[t], f"a:rbtst:{t}",
+                style="primary" if tgt == t else "") for t in TARGETS],
+        [kb.btn(("🔵 " if days == str(d) else "") + f"{d} يوم", f"a:rbtsw:{d}",
+                style="primary" if days == str(d) else "") for d in (30, 90, 180)],
+        [kb.btn("🟢 تشغيل الجدولة" if not en else "⏹ إيقاف الجدولة", "a:rbtschedtoggle", style="success" if not en else "danger")],
+        [kb.btn("↩️ صفحة الباك-تست", "a:rbt", style="primary")],
+    ]
+    await render(q, text, kb.admin_nav(rows_kb), bot)
+
+
+async def _bt_sched_set(q, uid, context, bot, key: str, val: str) -> None:
+    await afn.run(db.set_setting, key, val)
+    await afn.run(audit_log.log, uid, f"bt_sched:{key}:{val}")
+    await admin_bt_sched(q, uid, context, bot)
+
+
+async def admin_bt_sched_toggle(q, uid, context, bot) -> None:
+    cur = await afn.run(db.get_setting, "bt_sched_enabled", "0") == "1"
+    await afn.run(db.set_setting, "bt_sched_enabled", "0" if cur else "1")
+    await afn.run(audit_log.log, uid, f"bt_sched_toggle:{'off' if cur else 'on'}")
+    await admin_bt_sched(q, uid, context, bot)
+
+
+# --- watched paper ---------------------------------------------------------------
+async def admin_paper(q, uid, context, bot, notice: str = "") -> None:
+    from fysb.services import paper
+    st = await afn.run(paper.paper_state)
+    text = (
+        "📄 <b><u>الورقي المراقب الملكي</u></b>\n"
+        f"🕒 <code>{config.mecca_time_12h()}</code> · <code>v{config.VERSION}</code>\n"
+        "<blockquote>"
+        f"▎الحالة: <b>{'🟢 نشط — يبقى ' + str(st['days_left']) + ' يوم' if st['active'] else '⚪ متوقف'}</b>\n"
+        f"▎الفلاتر: سوق <b>{esc(st['symbol'])}</b> · فريم <b>{esc(st['tf'])}</b>\n"
+        "▎يراقب الإشارات الآلية الحقيقية للمحرك بحياة كاملة — لا محاكاة ولا اختلاق\n"
+        f"▎الجدولة: <b>{'🟢 ' + PERIOD_AR.get(st['sched_period'], '') if st['sched_enabled'] else '⚪ متوقفة'}</b>"
+        f" → {TARGET_AR.get(st['sched_target'], '')}\n"
+        + (f"▎{notice}" if notice else "")
+        + "</blockquote>"
+    )
+    rows_kb = [
+        [kb.btn(f"▶️ تشغيل {d} يوم", f"a:papero:{d}", style="success") for d in PAPER_DURATIONS[:2]],
+        [kb.btn(f"▶️ تشغيل {d} يوم", f"a:papero:{d}", style="success") for d in PAPER_DURATIONS[2:]],
+        [kb.btn("⏹ إيقاف المراقبة الآن", "a:paperox", style="danger")],
+        [kb.btn("🌐 كل الأسواق" if st["symbol"] != "ALL" else "🔵 كل الأسواق", "a:paperfsym:ALL", style="primary" if st["symbol"] != "ALL" else "")]
+        + [kb.btn(("🔵 " if st["symbol"] == s else "") + s, f"a:paperfsym:{s}",
+                  style="primary" if st["symbol"] == s else "") for s in _quick_symbols()[:3]],
+        [kb.btn(("🔵 " if st["tf"] == t else "") + t, f"a:paperftf:{t}",
+                style="primary" if st["tf"] == t else "") for t in ("ALL", "M15", "H1", "H4")],
+        [kb.btn("📊 تقرير الآن (أسبوع)", "a:paperrep:7", style="success"),
+         kb.btn("📊 تقرير الآن (يوم)", "a:paperrep:1", style="primary")],
+        [kb.btn("⏰ جدولة التقارير", "a:psched", style="primary")],
+        [kb.btn("🧪 الباك-تست الملكي", "a:rbt", style="primary")],
+    ]
+    await render(q, text, kb.admin_nav(rows_kb), bot)
+
+
+async def admin_paper_on(q, uid, context, bot, days: int) -> None:
+    from fysb.services import paper
+    await afn.run(paper.paper_on, int(days))
+    await afn.run(audit_log.log, uid, f"paper_on:{days}")
+    await admin_paper(q, uid, context, bot, notice=f"بدأت المراقبة لمدة {days} يوم — تنتهي وتتوقف تلقائياً.")
+
+
+async def admin_paper_off(q, uid, context, bot) -> None:
+    from fysb.services import paper
+    await afn.run(paper.paper_off)
+    await afn.run(audit_log.log, uid, "paper_off")
+    await admin_paper(q, uid, context, bot, notice="أُوقفت المراقبة الآن.")
+
+
+async def _paper_filter(q, uid, context, bot, key: str, val: str) -> None:
+    from fysb.services import paper
+    st = await afn.run(paper.paper_state)
+    await afn.run(paper.set_filters, val if key == "sym" else st["symbol"],
+                  val if key == "tf" else st["tf"])
+    await afn.run(audit_log.log, uid, f"paper_filter:{key}:{val}")
+    await admin_paper(q, uid, context, bot)
+
+
+async def admin_paper_report(q, uid, context, bot, days: int,
+                             deliver_to: str = "") -> None:
+    from fysb.services import paper
+    st = await afn.run(paper.paper_state)
+    stats = await afn.run(paper.paper_stats, int(days), st["symbol"], st["tf"])
+    png = await afn.run(report_cards.render_paper_card,
+                        {"symbol": st["symbol"], "tf": st["tf"], "days": days,
+                         "active": st["active"]}, stats)
+    text = paper.paper_report_text(stats, st)
+    if png:
+        from fysb.handlers import admin_reports_ui
+        cap = ("📄 الورقي المراقب الملكي — " + esc(st["symbol"]) + " · "
+               + esc(st["tf"]) + " · آخر " + str(days) + " يوم")[:1024]
+        await admin_reports_ui.await_bot_photo(bot, config.ADMIN_ID, png, caption=cap)
+    context.user_data["paper_last"] = {"png": png, "days": days}
+    await afn.run(audit_log.log, uid, f"paper_report:{days}")
+    if deliver_to:
+        await admin_paper_share(q, uid, context, bot, deliver_to, int(days), text, png)
+        return
+    rows_kb = [
+        [kb.btn("📡 إرسال التقرير للقنوات", f"a:papersh:ch:{days}", style="primary"),
+         kb.btn("📢 بثه للكل", f"a:papersh:all:{days}", style="danger")],
+        [kb.btn("⏰ جدولة التقارير", "a:psched", style="primary"),
+         kb.btn("↩️ صفحة الورقي", "a:paper", style="success")],
+    ]
+    await render(q, text, kb.admin_nav(rows_kb), bot)
+
+
+async def admin_paper_share(q, uid, context, bot, what: str, days: int,
+                            text: str = "", png: bytes | None = None) -> None:
+    last = context.user_data.get("paper_last")
+    if png is None and last and last.get("days") == days:
+        png = last.get("png")
+    if not png:
+        await admin_paper_report(q, uid, context, bot, days, deliver_to=what)
+        return
+    cap = f"📄 الورقي المراقب الملكي — آخر {days} يوم"[:1024]
+    if what == "me":
+        from fysb.handlers import admin_reports_ui
+        await admin_reports_ui.await_bot_photo(bot, config.ADMIN_ID, png, caption=cap)
+        sent, failed = 1, 0
+    elif what == "ch":
+        from fysb.handlers.admin_trading import _active_channel_chat_ids
+        targets = await afn.run(_active_channel_chat_ids)
+        sent, failed = await _send_png_targets(bot, png, cap, targets)
+    else:
+        from fysb.services import broadcast
+        targets = await afn.run(broadcast.audience_ids, "all", "")
+        sent, failed = await _send_png_targets(bot, png, cap, targets)
+    await afn.run(audit_log.log, uid, f"paper_share:{what}:{days}:{sent}/{failed}")
+    await render(q, (text or "") + f"\n\n📤 <b>تم الإرسال ({what}):</b> وصل <b>{sent}</b> · فشل <b>{failed}</b>",
+                 kb.admin_nav(), bot)
+
+
+# --- paper schedule ---------------------------------------------------------------
+async def admin_psched(q, uid, context, bot) -> None:
+    from fysb.services import paper
+    st = await afn.run(paper.paper_state)
+    en, per, tgt = st["sched_enabled"], st["sched_period"], st["sched_target"]
+    text = (
+        "⏰ <b><u>جدولة الورقي المراقب</u></b>\n"
+        f"🕒 <code>{config.mecca_time_12h()}</code> · <code>v{config.VERSION}</code>\n"
+        "<blockquote>"
+        f"▎الحالة: <b>{'🟢 تعمل تلقائياً' if en else '⚪ متوقفة'}</b> · الدورية: <b>{PERIOD_AR.get(per, per)}</b>\n"
+        f"▎المرسل إليه: <b>{TARGET_AR.get(tgt, tgt)}</b> · الفلاتر: {esc(st['symbol'])} · {esc(st['tf'])}\n"
+        "▎تقرير فاخر تلقائي (يومي/أسبوعي/شهري) عن نافذة الدورية نفسها"
+        "</blockquote>"
+    )
+    rows_kb = [
+        [kb.btn(("🔵 " if per == p else "") + PERIOD_AR[p], f"a:psp:{p}",
+                style="primary" if per == p else "") for p in PERIODS],
+        [kb.btn(("🔵 " if tgt == t else "") + TARGET_AR[t], f"a:pst:{t}",
+                style="primary" if tgt == t else "") for t in TARGETS],
+        [kb.btn("🟢 تشغيل الجدولة" if not en else "⏹ إيقاف الجدولة", "a:pstoggle",
+                style="success" if not en else "danger")],
+        [kb.btn("↩️ صفحة الورقي", "a:paper", style="primary")],
+    ]
+    await render(q, text, kb.admin_nav(rows_kb), bot)
+
+
+async def _psched_set(q, uid, context, bot, key: str, val: str) -> None:
+    await afn.run(db.set_setting, key, val)
+    await afn.run(audit_log.log, uid, f"paper_sched:{key}:{val}")
+    await admin_psched(q, uid, context, bot)
+
+
+async def admin_psched_toggle(q, uid, context, bot) -> None:
+    cur = await afn.run(db.get_setting, "paper_sched_enabled", "0") == "1"
+    await afn.run(db.set_setting, "paper_sched_enabled", "0" if cur else "1")
+    await afn.run(audit_log.log, uid, f"paper_sched_toggle:{'off' if cur else 'on'}")
+    await admin_psched(q, uid, context, bot)
+
+
+# --- the single dispatcher entry ----------------------------------------------------
+# NOTE: the dispatcher hands us the RAW action tail (act already split off) so the
+# multi-segment routes (sym:tf:code:days) arrive whole — never re-split by the hub.
+async def route(q, uid: int, act: str, action: str, context, bot) -> None:
+    seg = action.split(":")[1:]          # everything after the act itself
+    arg = seg[0] if seg else ""
+    if act == "rbt":
+        await admin_backtest(q, uid, context, bot)
+    elif act == "rbtsym":
+        await _bt_select(q, uid, context, bot, "sym", arg)
+    elif act == "rbttf":
+        await _bt_select(q, uid, context, bot, "tf", arg)
+    elif act == "rbtcode":
+        await _bt_select(q, uid, context, bot, "code", arg)
+    elif act == "rbtdays":
+        await _bt_select(q, uid, context, bot, "days", arg)
+    elif act == "rbtrun":
+        sym, tf, code, days = (seg + ["H1", "ALL", "90"])[:4]
+        await admin_bt_run(q, uid, context, bot, sym, tf, code, int(days))
+    elif act == "rbtshare":
+        what, sym, tf, code, days = (seg + ["me", "H1", "ALL", "90"])[:5]
+        await admin_bt_share(q, uid, context, bot, what, sym, tf, code, int(days))
+    elif act == "rbtsched":
+        await admin_bt_sched(q, uid, context, bot)
+    elif act == "rbtsp":
+        await _bt_sched_set(q, uid, context, bot, "bt_sched_period", arg)
+    elif act == "rbtst":
+        await _bt_sched_set(q, uid, context, bot, "bt_sched_target", arg)
+    elif act == "rbtsw":
+        await _bt_sched_set(q, uid, context, bot, "bt_sched_days", arg)
+    elif act == "rbtschedtoggle":
+        await admin_bt_sched_toggle(q, uid, context, bot)
+    elif act == "paper":
+        await admin_paper(q, uid, context, bot)
+    elif act == "papero":
+        await admin_paper_on(q, uid, context, bot, int(arg or 14))
+    elif act == "paperox":
+        await admin_paper_off(q, uid, context, bot)
+    elif act == "paperfsym":
+        await _paper_filter(q, uid, context, bot, "sym", arg)
+    elif act == "paperftf":
+        await _paper_filter(q, uid, context, bot, "tf", arg)
+    elif act == "paperrep":
+        await admin_paper_report(q, uid, context, bot, int(arg or 7))
+    elif act == "papersh":
+        what, days = (seg + ["me", "7"])[:2]
+        await admin_paper_share(q, uid, context, bot, what, int(days))
+    elif act == "psched":
+        await admin_psched(q, uid, context, bot)
+    elif act == "psp":
+        await _psched_set(q, uid, context, bot, "paper_sched_period", arg)
+    elif act == "pst":
+        await _psched_set(q, uid, context, bot, "paper_sched_target", arg)
+    elif act == "pstoggle":
+        await admin_psched_toggle(q, uid, context, bot)

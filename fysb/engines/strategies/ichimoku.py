@@ -169,7 +169,13 @@ def evaluate(ctx: Ctx) -> StrategyResult | None:
     checks["vol_ok"] = 0.05 < vol < 6.0
     earned += 4 if checks["vol_ok"] else 0
 
-    entry = close
+    # v8.15.3 — «المنطقة البنيوية الملكية»: the Kijun retest band is the
+    # entry zone (Ichimoku's own balance level); stop stays beyond Kijun.
+    zone_lo = kijun - 0.25 * a
+    zone_hi = kijun + 0.25 * a
+    z_edge = zone_hi if direction == "BUY" else zone_lo
+    entry = close if zone_lo <= close <= zone_hi else (
+        z_edge if abs(close - z_edge) <= 2.0 * a else close)
     stop = (kijun - 0.5 * a) if direction == "BUY" else (kijun + 0.5 * a)
     stop = cap_stop(entry, stop, direction, a, min_atr=0.8, fallback_atr=1.5, max_atr=2.8, cap_atr=2.4)
     risk = abs(entry - stop)
@@ -206,4 +212,5 @@ def evaluate(ctx: Ctx) -> StrategyResult | None:
         code="ICHIMOKU", direction=direction, entry=entry, stop=stop,
         tp1=tp1, tp2=tp2, tp3=tp3, rr=rr,
         score=score, reasons=reasons, checks=checks,
+        entry_zone_lo=zone_lo, entry_zone_hi=zone_hi,
     )

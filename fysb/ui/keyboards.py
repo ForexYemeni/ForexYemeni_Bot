@@ -252,11 +252,17 @@ def signal_action_keyboard(signal_id: int) -> InlineKeyboardMarkup:
 
 
 # --- Admin Command Center (clean 4-row Home + 5 focused sub-hubs, 100% styled)
-def admin_menu() -> InlineKeyboardMarkup:
+def admin_menu(latest_new_tag: str = "") -> InlineKeyboardMarkup:
     """Luxury Admin Command Center — 4 crisp rows, 100% native Bot API 9.4 colors.
-    When Mini App HTTPS URL is live, prepends a 1-tap Royal Admin WebApp button right on Home."""
+    When Mini App HTTPS URL is live, prepends a 1-tap Royal Admin WebApp button right on Home.
+    v8.15.3 — when a newer release exists, the FIRST row is the one-tap royal
+    «⚡ التحديث الآن» button (a:updlatest — the existing verified installer)."""
     from fysb import config as _cfg
-    rows = [
+    rows = []
+    if latest_new_tag:
+        rows.append([btn(f"⚡ التحديث الآن — v{str(latest_new_tag).lstrip('vV')} (اضغط للتحديث)",
+                         "a:updlatest", style="success")])
+    rows += [
         [btn("📊 لوحة المعلومات", "a:stats", style="primary"),
          btn("📡 الإشارات والمحرك", "a:hub:trading", style="success")],
         [btn("👥 المستخدمون والمالية", "a:hub:finance", style="primary"),

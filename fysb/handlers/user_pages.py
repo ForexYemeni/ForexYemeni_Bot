@@ -589,8 +589,8 @@ async def user_page(q, action: str, uid: int, context, preloaded_u=None) -> None
     # ---------- Home / profile ----------
     if action == "home":
         if uid == config.ADMIN_ID:
-            from fysb.handlers.common import build_admin_home_card
-            await render(q, await build_admin_home_card(), kb.admin_menu(), bot)
+            from fysb.handlers.common import deliver_admin_home
+            await deliver_admin_home(q, bot)
             return
         home_text = await build_user_home_card(uid, (u["full_name"] or u["username"] or "").strip(), preloaded_u=u)
         await render(q, home_text, kb.user_menu(auto_signals_on=bool(u["notifications"])), bot)
@@ -610,8 +610,8 @@ async def user_page(q, action: str, uid: int, context, preloaded_u=None) -> None
         except Exception:
             pass
         if uid == config.ADMIN_ID:
-            from fysb.handlers.common import build_admin_home_card
-            await render(q, await build_admin_home_card(), kb.admin_menu(), bot)
+            from fysb.handlers.common import deliver_admin_home
+            await deliver_admin_home(q, bot)
             return
         home_text = await build_user_home_card(uid, (u["full_name"] or u["username"] or "").strip(), preloaded_u=u)
         await render(q, home_text, kb.user_menu(auto_signals_on=bool(new_val)), bot)

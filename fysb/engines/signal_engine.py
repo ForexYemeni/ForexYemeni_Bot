@@ -770,7 +770,8 @@ def generate_signal(symbol: str, timeframe: str = "", force: bool = False,
                          birth_status_now, sig_source, int(created_by or 0),
                          config.now(), payload.get("provider") or payload.get("source") or "UNKNOWN", payload["last_candle_iso"],
                          json.dumps({r.code: r.score for r in results}), _expiry_iso(),
-                         0.0, 0.0, filled_at_birth, live_px))
+                         float(getattr(best, "entry_zone_lo", 0.0) or 0.0),
+                         float(getattr(best, "entry_zone_hi", 0.0) or 0.0), filled_at_birth, live_px))
         sid = cur.lastrowid
         c.execute("UPDATE signals SET accounting_model='PARTIAL_50_25_25' WHERE id=?", (sid,))
     _log_run(symbol, entry_tf, "SIGNAL_CREATED",
@@ -850,7 +851,8 @@ def generate_signal(symbol: str, timeframe: str = "", force: bool = False,
                                  " | ".join(fcand.reasons), f_birth, "AUTO_FREE", 0,
                                  config.now(), payload.get("provider") or payload.get("source") or "UNKNOWN", payload["last_candle_iso"],
                                  json.dumps({r.code: r.score for r in results}), _expiry_iso(),
-                                 0.0, 0.0, f_filled, live_px),
+                                 float(getattr(fcand, "entry_zone_lo", 0.0) or 0.0),
+                                 float(getattr(fcand, "entry_zone_hi", 0.0) or 0.0), f_filled, live_px),
                             ).lastrowid
                             c.execute("UPDATE signals SET accounting_model='PARTIAL_50_25_25' WHERE id=?", (free_sid,))
                         _log_run(symbol, entry_tf, "FREE_TIER_PICK",

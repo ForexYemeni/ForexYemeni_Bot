@@ -789,6 +789,10 @@ async def _route_admin(q, context, uid: int, action: str):
         await admin_trading.admin_kill_switch(q, uid, context, bot)
     elif act == "volfilter":
         await admin_trading.admin_vol_filter(q, uid, context, bot)
+    elif act == "tp1be":
+        await admin_trading.admin_tp1_be(q, uid, context, bot)
+    elif act == "insgate":
+        await admin_trading.admin_insgate(q, uid, context, bot)
     elif act == "eodclosenow":
         await admin_trading.admin_eod_close_now(q, uid, context, bot)
     elif act == "freshpage":

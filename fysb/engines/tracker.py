@@ -1207,6 +1207,17 @@ def _apply_transition(sig: dict, new_status: str, payload: dict,
                          WHERE id=? AND status=? AND (closed_at IS NULL OR closed_at='')""",
                       (status, hit_tp, closed_at, pips_result, payload["last_candle_iso"],
                        live_px, filled_at or sig.get("filled_at") or "", half_done, sig["id"], sig["status"]))
+            # v8.14.26 — الخروج الملكي الكامل: the moment TP1 banks, the stop
+            # is DECLARED at the entry price (locked_sl=entry, locked_pips=0)
+            # — the breakeven floor becomes visible on every surface and the
+            # insurance gate can read the secured state directly.
+            be_declared = (status == "TP1_HIT" and honesty.tp1_be_default())
+            if be_declared and updated:
+                c.execute("""UPDATE signals SET locked_sl=?, locked_pips=0.0
+                             WHERE id=? AND (closed_at IS NULL OR closed_at='')""",
+                          (float(sig["entry"]), sig["id"]))
+                sig["locked_sl"] = float(sig["entry"])
+                sig["locked_pips"] = 0.0
         if updated.rowcount != 1:
             return [], 0.0, []
     _log(sig["symbol"], sig["timeframe"], f"TRANSITION:{new_status}",
@@ -1290,6 +1301,13 @@ def _apply_transition(sig: dict, new_status: str, payload: dict,
         tp_px = float(tp_map[hit_tp])
         detail = (f"▎🏁 الهدف المتحقق: <code>{instruments.fmt_price(sig['symbol'], tp_px)}</code>"
                   f" · 💵 <b>{instruments.usd_move(sig['symbol'], pips_result, 0.01, px=tp_px):+,.2f} $</b> لكل 0.01 لوت\n")
+        if status == "TP1_HIT" and honesty.tp1_be_default():
+            detail += (
+                f"▎🔒 <b>الخروج الملكي الكامل:</b> الوقف مثبت الآن عند نقطة الدخول "
+                f"<code>{instruments.fmt_price(sig['symbol'], float(sig['entry']))}</code> — "
+                "من هذه اللحظة لا يمكن أن تُسجَّل الصفقة خاسرة: عودة السعر إلى الدخول تُغلق "
+                "متابعة الجزء المتبقي على التعادل، والأهداف الأعلى TP2/TP3 باقية كما هي.\n"
+            )
         dyn_adv = dynamic_stop_advisory(sig, hit_tp)
         if dyn_adv:
             detail += dyn_adv

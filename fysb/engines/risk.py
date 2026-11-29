@@ -235,6 +235,42 @@ def check_signal(symbol: str, rr: float, atr_pct_value: float,
         metrics["open_signals"] = open_count
         metrics["correlated_signals"] = corr_open
         metrics["daily_pnl_pct"] = daily_pct
+        # v8.14.26 — «بوابة التأمين الملكية» (AUTO ONLY): a new engine signal on
+        # a symbol that already has OPEN UNSECURED engine signals (TP1 not yet
+        # banked) is refused until those are secured (TP1 banked → the royal
+        # breakeven floor) or closed. The engine never stacks unsecured trades
+        # on one market — and ⚡ إشارة الآن (user & admin) and private analysis
+        # flows are NEVER touched by this gate (different code paths above).
+        # AUTO_FREE is exempt on BOTH sides: the free companion is the parent
+        # signal's tier-aware mirror (same setup, same moment), never new
+        # stacked exposure, and it is never counted as an unsecured open.
+        src_u = (source or "AUTO").upper()
+        gate_on = db.get_setting("insurance_gate", "1") == "1"
+        if gate_on and open_sym > 0 and src_u != "AUTO_FREE":
+            metrics["insurance_gate"] = 1
+            with db.conn() as _cg:
+                unsecured = _cg.execute(
+                    """SELECT COUNT(*) n FROM signals
+                       WHERE COALESCE(private_user_id,0)=0
+                       AND (source IS NULL OR UPPER(source) NOT IN
+                            ('SIGNAL_NOW','ADMIN_SIGNAL_NOW','TRUE_ANALYSIS_INSTANT','TRUE_ANALYSIS_CONFIRMED','AUTO_FREE'))
+                       AND (closed_at IS NULL OR closed_at='')
+                       AND status IN ('ACTIVE','RUNNING','TP1_HIT','TP2_HIT')
+                       AND REPLACE(UPPER(symbol),'/','')=?
+                       AND NOT (CAST(hit_tp AS INTEGER)>=1 AND status IN ('TP1_HIT','TP2_HIT'))""",
+                    (sym_norm,),
+                ).fetchone()["n"]
+            metrics["unsecured_open_symbol"] = unsecured
+            if unsecured > 0:
+                return RiskDecision(
+                    False,
+                    f"بوابة التأمين الملكية: توجد {unsecured} صفقة تلقائية مفتوحة على {sym_norm} "
+                    f"لم تُؤمَّن بعد (الهدف الأول TP1 لم يُحصَّل) — يُسمح بتوليد جديد على هذا السوق "
+                    f"بعد تأمينها أو إغلاقها فقط، حتى يقف كل تراكم المحرك فوق الأرضية الصادقة",
+                    metrics,
+                )
+        else:
+            metrics["insurance_gate"] = 0
         if open_sym >= max_per_sym:
             return RiskDecision(
                 False,

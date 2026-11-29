@@ -90,8 +90,8 @@ class TestPipeline(unittest.TestCase):
                 # duplicate gate. This test isolates DUPLICATE semantics only.
                 c.execute("DELETE FROM signals WHERE symbol='XAUUSD'")
                 c.execute("""INSERT INTO signals(symbol,direction,timeframe,entry,stop,tp1,tp2,tp3,targets,rr,score,
-                             strategy,reason,status,source,created_by,created_at)
-                             VALUES('XAUUSD','BUY','M15',100,95,110,115,120,'',2,70,'PRICE_ACTION','test dup','ACTIVE','AUTO',0,?)""",
+                             strategy,reason,status,source,created_by,created_at,hit_tp)
+                             VALUES('XAUUSD','BUY','M15',100,95,110,115,120,'',2,70,'PRICE_ACTION','test dup','TP1_HIT','AUTO',0,?,1)""",
                           (db.now(),))
             res = signal_engine.generate_signal("XAUUSD")
         self.assertEqual(res["status"], "DUPLICATE")

@@ -1,5 +1,5 @@
 # FOREXYEMENI — dependencies
-# Tested on Python 3.10–3.13 (Linux / Termux / bot hosting).
+# Tested on Python 3.10–3.14 (Linux / Termux / bot hosting).
 python-telegram-bot==22.8
 python-dotenv==1.2.4
 # Real PostgreSQL engine (Supabase-ready) — used only when DATABASE_URL is set
@@ -8,5 +8,10 @@ psycopg[binary]==3.3.9
 Pillow>=10.4.0
 
 # Arabic shaping for Pillow boards (v8.14.25 — luxury Arabic text in PNGs)
+# v8.15.1 — python-bidi pinned to the PURE-PYTHON 0.4.2 (same `bidi.algorithm`
+# API). 0.6.x is a Rust/maturin build: on Python 3.14 hosts with no Rust
+# toolchain pip dies at "metadata-generation-failed" and the WHOLE bot never
+# starts (the arabic-reshaper line above is never even reached). 0.4.2 needs
+# no compiler anywhere; `fysb/ui/charts._ar()` already degrades gracefully.
 arabic-reshaper==3.0.0
-python-bidi==0.6.6
+python-bidi==0.4.2

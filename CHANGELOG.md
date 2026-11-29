@@ -1,5 +1,31 @@
 # CHANGELOG — FOREXYEMENI
 
+## v8.15.1 — «الإقلاع المضمون» — إصلاح توقف البوت على Python 3.14 (2026-11-29)
+
+### العطل
+البوت **توقف تماماً** على Bot-Hosting (Python 3.14.10) ولم يُقلع. السبب في سجل
+الاستضافة نفسه: `python-bidi==0.6.6` أصبح حزمة **Rust/maturin**؛ فحاول pip
+تثبيت Rust داخل الحاوية، ففشل (`rustup-init` → exit 1)، فسقط بـ
+`metadata-generation-failed` — وقبل أن يصل إلى `arabic-reshaper` أصلاً.
+**النتيجة: pip exit 1 ⇒ `exec python3 -u $STARTUP_FILE` لم يُنفَّذ ⇒ لا بوت.**
+
+### الإصلاح
+`requirements.txt` — `python-bidi==0.6.6` ← **`python-bidi==0.4.2`**
+الحزمة النقية (**pure-python**)، بنفس واجهة `bidi.algorithm.get_display` حرفياً،
+بلا مترجم ولا Rust على أي إصدار Python.
+
+### لماذا هي آمنة
+- `fysb/ui/charts._ar()` كان **بالفعل** يفشل بلطف (`except Exception: return txt`)
+  عند غياب المكتبة — فاللوحات العربية لم تكن ستنكسر حتى بدونها.
+- `0.4.2` تُنتج نفس الترتيب البصري (تحقّق: «التقرير الملكي» ⟵ «ﻲﻜﻠﻤﻟﺍ ﺮﻳﺮﻘﺘﻟﺍ»).
+- **تثبيت نظيف من الصفر** في بيئة جديدة: نجح، وكل المكتبات استُوردت بنجاح.
+
+### التحقق
+`pip install -r requirements.txt` في بيئة نظيفة: **EXIT=0** بلا أي بناء.
+`telegram + dotenv + PIL + psycopg + arabic_reshaper + bidi` — كلها تعمل.
+السويت الكاملة: **1569 ناجح · 5 متجاوز**.
+
+
 ## v8.15.0 — «سرعة البرق» — تسريع شامل لكل البوت (2026-11-29)
 
 ### ما يفعله

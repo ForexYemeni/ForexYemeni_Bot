@@ -904,35 +904,103 @@ async def admin_release_notes(q, uid, context, bot, tag: str, page: int = 1):
     await render(q, text, kb.admin_nav(rows), bot)
 
 
-async def admin_update_latest(q, uid, context, bot):
+def _spawn_update_job(bot, uid: int, action: str, install_coro, success_fn,
+                      note: str, success_status: str = "updated"):
+    """v8.17.2 — the ROYAL self-update launcher: a DETACHED task that owns the
+    whole install AND the restart. The button route only acks — so the royal
+    valve can NEVER cancel the restart again (the v8.17.0-era bug: the valve
+    killed the route mid-install and the restart code died with it, leaving
+    the bot inspecting the new release forever without ever installing it)."""
+    import asyncio as _aio
+    return _aio.get_running_loop().create_task(
+        _update_job(bot, uid, action, install_coro, success_fn, note, success_status))
+
+
+async def _update_job(bot, uid: int, action: str, install_coro, success_fn,
+                      note: str, success_status: str = "updated") -> None:
+    """The detached royal installer: install → honest message → RESTART.
+    Runs outside any button route; no valve can ever kill it. Delivery is
+    BEST-EFFORT — even a broken Telegram connection can never stop the
+    restart (the install commit is sacred)."""
     import updater
-    await render(q, f"🔎 <b>جارٍ فحص وتثبيت أحدث إصدار...</b>\n◆ الحالي: v{esc(config.VERSION)}", None, bot)
+
+    async def _try_send(text: str) -> None:
+        try:
+            await bot.send_message(uid, text, parse_mode="HTML",
+                                   disable_web_page_preview=True)
+        except Exception:
+            pass                                  # delivery is best-effort, always
+
+    try:
+        res = await install_coro
+    except Exception as e:
+        res = {"status": "error", "detail": f"{type(e).__name__}: {e}"}
+    try:
+        if res.get("status") == "updated":
+            try:
+                await afn.run(audit_log.log, uid,
+                              f"self_update:{res.get('local')}->{res.get('remote')}")
+            except Exception:
+                pass
+            await _try_send(success_fn(res))
+            try:
+                await afn.run(audit_log.log, uid, "self_update:restart_requested")
+            except Exception:
+                pass
+            updater.restart()                    # os.execve — never returns
+            return
+        if res.get("status") == "rolled_back":
+            try:
+                await afn.run(audit_log.log, uid,
+                              f"self_update_rollback:{res.get('local')}->{res.get('restored_version')}")
+            except Exception:
+                pass
+            await _try_send(success_fn(res))
+            try:
+                await afn.run(audit_log.log, uid, "self_update_rollback:restart_requested")
+            except Exception:
+                pass
+            updater.restart()                    # os.execve — never returns
+            return
+        if res.get("status") == "no_update":
+            await _try_send(f"🟢 <b>أنت على أحدث إصدار بالفعل "
+                            f"(v{esc(str(res.get('local')))}).</b>")
+            return
+        await _try_send(f"⚠️ <b>{esc(note)}:</b> "
+                        f"{esc(str(res.get('detail') or 'غير معروف'))}")
+    except Exception as e:
+        # belt-and-braces: the restart must survive ANY unexpected failure path
+        try:
+            await _try_send(f"⚠️ <b>مرحلة ما بعد التثبيت فشلت صادقاً ({esc(action)}):</b> "
+                            f"<code>{esc(str(e)[:200])}</code> — البوت ما زال يعمل؛ "
+                            "أعد المحاولة أو راجع السجل.")
+        except Exception:
+            pass
+
+
+async def admin_update_latest(q, uid, context, bot):
+    """v8.17.2 — INSTANT ack + the detached royal installer owns the restart."""
     from fysb.services import update_notices
-    res = await update_notices.install(bot)
-    if res.get("status") == "updated":
-        await afn.run(audit_log.log, uid, f"self_update:{res.get('local')}->{res.get('remote')}")
-        await render(
-            q,
-            f"✅ <b>تم تثبيت v{esc(updater.display_tag(res.get('remote')))} بنجاح</b> ({res.get('files', 0)} ملف).\n"
-            + update_notices.summary(res)
-            + "♻️ جارٍ إعادة تشغيل البوت الآن — أرسل /ping بعد لحظات.",
-            None, bot,
-        )
-        await asyncio.sleep(1.5)
-        updater.restart()
-        return
-    if res.get("status") == "no_update":
-        await render(
-            q,
-            f"🟢 <b>أنت على أحدث إصدار بالفعل (v{esc(res.get('local'))}).</b>",
-            kb.admin_nav([[kb.btn("🔄 قائمة الإصدارات", "a:updates", style="primary")]]), bot,
-        )
-        return
-    await render(
-        q,
-        f"⚠️ <b>تعذّر التحديث:</b> {esc(res.get('detail') or 'غير معروف')}",
-        kb.admin_nav([[kb.btn("🔄 إدارة التحديثات", "a:updates", style="primary")]]), bot,
-    )
+
+    def success(res):
+        import updater as _u
+        return (f"✅ <b>تم تثبيت v{esc(_u.display_tag(str(res.get('remote'))))} بنجاح</b> "
+                f"({res.get('files', 0)} ملف).\n"
+                + update_notices.summary(res)
+                + "♻️ جارٍ إعادة تشغيل البوت الآن — أرسل /ping بعد لحظات.")
+
+    await render(q,
+                 f"⏳ <b><u>التحديث الملكي قيد التنفيذ</u></b>\n"
+                 f"🕒 <code>{config.mecca_time_12h()}</code> · <code>v{esc(config.VERSION)}</code>\n"
+                 "<blockquote>"
+                 "▎🔎 فحص أحدث إصدار ← تنزيل الحزمة ← تحقق SHA-256 ← نسخة أمان ← تثبيت\n"
+                 "▎📣 تنبيه الحاملين يُرسل بعد تحقق الحزمة وقبل استبدال الملفات\n"
+                 "▎♻️ <b>عند نجاح التثبيت يعاد تشغيل البوت تلقائياً — بدون أي تدخل</b>\n"
+                 "▎📬 ستصل رسالة النتيجة هنا في كل الحالات (نجاح / فشل صادق / لا جديد)"
+                 "</blockquote>",
+                 kb.admin_nav([[kb.btn("🔄 إدارة التحديثات", "a:updates", style="primary")]]), bot)
+    _spawn_update_job(bot, uid, "latest", update_notices.install(bot), success,
+                      "تعذّر التحديث")
 
 
 async def admin_update_ver_confirm(q, uid, context, bot, tag: str):
@@ -963,27 +1031,21 @@ async def admin_update_ver_go(q, uid, context, bot, tag: str):
     if not norm:
         await render(q, "⚠️ رقم الإصدار غير صالح.", kb.admin_nav(), bot)
         return
-    await render(q, f"⏳ <b>جارٍ تنزيل وتثبيت {esc(norm)}...</b>", None, bot)
+    # v8.17.2 — instant ack + the detached royal installer owns the restart.
     from fysb.services import update_notices
-    res = await update_notices.install(bot, norm, True)
-    if res.get("status") == "updated":
-        await afn.run(audit_log.log, uid,
-                      f"self_update:{res.get('direction')}:{res.get('local')}->{res.get('remote')}")
-        await render(
-            q,
-            f"✅ <b>تم تثبيت {esc(norm)} بنجاح</b> ({res.get('files', 0)} ملف).\n"
-            + update_notices.summary(res)
-            + "♻️ جارٍ إعادة تشغيل البوت الآن — أرسل /ping بعد لحظات.",
-            None, bot,
-        )
-        await asyncio.sleep(1.5)
-        updater.restart()
-        return
-    await render(
-        q,
-        f"⚠️ <b>تعذّر تثبيت {esc(norm)}:</b> {esc(res.get('detail') or 'غير معروف')}",
-        kb.admin_nav([[kb.btn("🔄 إدارة التحديثات", "a:updates", style="primary")]]), bot,
-    )
+
+    def success(res):
+        return (f"✅ <b>تم تثبيت {esc(norm)} بنجاح</b> ({res.get('files', 0)} ملف).\n"
+                + update_notices.summary(res)
+                + "♻️ جارٍ إعادة تشغيل البوت الآن — أرسل /ping بعد لحظات.")
+
+    await render(q,
+                 f"⏳ <b><u>تثبيت {esc(norm)} قيد التنفيذ</u></b>\n"
+                 "▎تنزيل ← تحقق SHA-256 ← نسخة أمان ← تثبيت ← إعادة تشغيل تلقائية\n"
+                 "▎📬 ستصل رسالة النتيجة هنا في كل الحالات",
+                 kb.admin_nav([[kb.btn("🔄 إدارة التحديثات", "a:updates", style="primary")]]), bot)
+    _spawn_update_job(bot, uid, f"ver:{norm}", update_notices.install(bot, norm, True),
+                      success, f"تعذّر تثبيت {norm}")
 
 
 async def admin_update_rollback_confirm(q, uid, context, bot):
@@ -1013,25 +1075,19 @@ async def admin_update_rollback_confirm(q, uid, context, bot):
 
 async def admin_update_rollback_go(q, uid, context, bot):
     import updater
-    await render(q, "↩️ <b>جارٍ استعادة النسخة السابقة المحفوظة محلياً...</b>", None, bot)
-    res = await asyncio.to_thread(updater.rollback_update)
-    if res.get("status") == "rolled_back":
-        await afn.run(audit_log.log, uid,
-                      f"self_update_rollback:{res.get('local')}->{res.get('restored_version')}")
-        await render(
-            q,
-            f"✅ <b>تم التراجع إلى v{esc(res.get('restored_version'))} بنجاح</b> ({res.get('files', 0)} ملف).\n"
-            "♻️ جارٍ إعادة تشغيل البوت الآن — أرسل /ping بعد لحظات.",
-            None, bot,
-        )
-        await asyncio.sleep(1.5)
-        updater.restart()
-        return
-    await render(
-        q,
-        f"⚠️ <b>تعذّر التراجع:</b> {esc(res.get('detail') or 'غير معروف')}",
-        kb.admin_nav([[kb.btn("🔄 إدارة التحديثات", "a:updates", style="primary")]]), bot,
-    )
+    # v8.17.2 — instant ack + the detached royal restorer owns the restart.
+    def success(res):
+        return (f"✅ <b>تم التراجع إلى v{esc(str(res.get('restored_version')))} بنجاح</b> "
+                f"({res.get('files', 0)} ملف).\n"
+                "♻️ جارٍ إعادة تشغيل البوت الآن — أرسل /ping بعد لحظات.")
+
+    await render(q,
+                 "⏳ <b><u>التراجع الملكي قيد التنفيذ</u></b>\n"
+                 "▎استعادة النسخة المحفوظة محلياً ← إعادة تشغيل تلقائية\n"
+                 "▎📬 ستصل رسالة النتيجة هنا في كل الحالات",
+                 kb.admin_nav([[kb.btn("🔄 إدارة التحديثات", "a:updates", style="primary")]]), bot)
+    _spawn_update_job(bot, uid, "rollback", asyncio.to_thread(updater.rollback_update),
+                      success, "تعذّر التراجع", success_status="rolled_back")
 
 
 _BOOT_EPOCH = __import__("time").time()

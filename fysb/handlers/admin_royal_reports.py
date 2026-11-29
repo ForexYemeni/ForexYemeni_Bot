@@ -65,7 +65,7 @@ async def admin_backtest(q, uid, context, bot) -> None:
         "▎ الاختيار الحالي: <b>" + esc(sel["sym"]) + " · " + esc(sel["tf"]) +
         " · " + ("كل الاستراتيجيات" if sel["code"] == "ALL" else esc(sel["code"])) +
         " · " + str(sel["days"]) + " يوم</b>" + last +
-        "\n▎⏳ التشغيل قد يستغرق حتى دقيقة على النوافذ الكبيرة"
+        "\n▎⏳ التشغيل بعمل منفصل فوري — النتيجة تصل هنا عند الجاهزية"
         "</blockquote>"
     )
     syms = _quick_symbols()
@@ -131,37 +131,103 @@ def _suite_text(suite: dict) -> str:
 
 
 async def admin_bt_run(q, uid, context, bot, sym, tf, code, days) -> None:
-    try:
-        suite = await _run_suite(sym, tf, code, int(days))
-    except Exception as e:
-        await render(q, "🧪 <b>الباك-تست الملكي</b>\n"
-                     f"⛔ فشل صادق بلا أي اختلاق: <code>{esc(str(e)[:300])}</code>\n"
-                     "<i>جرّب سوقاً/فريماً آخراً أو أعد المحاولة لاحقاً — "
-                     "المحرك لا يختلق بيانات أبداً.</i>", kb.admin_nav(), bot)
-        return
-    png = await afn.run(report_cards.render_backtest_card, suite["params"], suite)
-    text = _suite_text(suite)
-    if png:
-        try:
-            from fysb.handlers import admin_reports_ui
-            cap = ("🧪 الباك-تست الملكي الحقيقي — " + esc(suite["params"]["symbol"])
-                   + " · " + esc(suite["params"]["tf"]))[:1024]
-            await admin_reports_ui.await_bot_photo(bot, config.ADMIN_ID, png, caption=cap)
-        except Exception:
-            pass
-    context.user_data["bt_last"] = {"params": suite["params"], "png": png, "text": text}
-    await afn.run(db.set_setting, "bt_last_sym", sym)
-    await afn.run(db.set_setting, "bt_last_tf", tf)
-    await afn.run(db.set_setting, "bt_last_code", code)
-    await afn.run(db.set_setting, "bt_last_days", str(days))
-    await afn.run(audit_log.log, uid, f"bt_run:{sym}:{tf}:{code}:{days}")
-    rows_kb = [
+    """v8.17.1 — INSTANT luxury ack + DETACHED royal job (the radical valve fix):
+    the heavy fetch/replay NEVER blocks the button route (the royal valve kills
+    20s-stuck routes) — the owner gets a luxury waiting page in <100ms and the
+    finished card is DELIVERED to his chat the moment it is ready. Honesty is
+    untouched: failures arrive as honest messages, never fabricated."""
+    await afn.run(audit_log.log, uid, f"rbtrun:{sym}:{tf}:{code}:{days}:queued")
+    await render(q, _waiting_text(sym, tf, code, days), kb.admin_nav([
+        [kb.btn("📄 الورقي المراقب", "a:paper", style="primary"),
+         kb.btn("↩️ تغيير الإعدادات", "a:rbt", style="success")],
+    ]), bot)
+    _spawn_bt_job(bot, getattr(context, "user_data", None), sym, tf, code, int(days))
+
+
+def _waiting_text(sym, tf, code, days) -> str:
+    code_ar = "كل الاستراتيجيات" if code == "ALL" else esc(code)
+    return (
+        "⏳ <b><u>الباك-تست الملكي الحقيقي — جارٍ التنفيذ</u></b>\n"
+        f"🕒 <code>{config.mecca_time_12h()}</code> · <code>v{config.VERSION}</code>\n"
+        "<blockquote>"
+        f"▎📂 {esc(sym)} · {esc(tf)} · {esc(code_ar)} · آخر {days} يوم\n"
+        "▎🧠 الاستراتيجية الحية نفسها · شموع حقيقية مغلقة فقط · أسوأ حالة للشمعة\n"
+        "▎⏱ ثوانٍ عادةً؛ حتى دقائق قليلة على أكبر النوافذ (كل الاستراتيجيات) — الضغطة لم تعد عالقة أبداً\n"
+        "▎📬 <b>ستصل البطاقة الفاخرة هنا فور اكتمال الحساب</b> مع أزرار المشاركة"
+        "</blockquote>"
+    )
+
+
+def _share_kb(sym, tf, code, days):
+    return kb.admin_nav([
         [kb.btn("📡 إرسال البطاقة للقنوات", f"a:rbtshare:ch:{sym}:{tf}:{code}:{days}", style="primary"),
          kb.btn("📢 بثها للكل", f"a:rbtshare:all:{sym}:{tf}:{code}:{days}", style="danger")],
-        [kb.btn("⏰ جدولة الإرسال التلقائي", "a:rbtsched", style="primary"),
-         kb.btn("🔁 تغيير الإعدادات", "a:rbt", style="success")],
-    ]
-    await render(q, text, kb.admin_nav(rows_kb), bot)
+        [kb.btn("🔁 تغيير الإعدادات", "a:rbt", style="success")],
+    ])
+
+
+def _spawn_bt_job(bot, user_data, sym, tf, code, days, deliver_to: str = "me"):
+    import asyncio as _aio
+    return _aio.get_running_loop().create_task(
+        _bt_job(bot, user_data, sym, tf, code, int(days), deliver_to))
+
+
+async def _bt_job(bot, user_data, sym, tf, code, days, deliver_to: str = "me") -> None:
+    """The detached royal runner: fetch + replay + luxury card + DELIVERY.
+    Lives outside the button route so no valve can ever kill it."""
+    try:
+        suite = await _run_suite(sym, tf, code, int(days))
+        png = await afn.run(report_cards.render_backtest_card, suite["params"], suite)
+        text = _suite_text(suite)
+        await afn.run(db.set_setting, "bt_last_sym", sym)
+        await afn.run(db.set_setting, "bt_last_tf", tf)
+        await afn.run(db.set_setting, "bt_last_code", code)
+        await afn.run(db.set_setting, "bt_last_days", str(days))
+        if user_data is not None:
+            user_data["bt_last"] = {"params": suite["params"], "png": png, "text": text}
+        cap = (f"🧪 الباك-تست الملكي الحقيقي — {esc(sym)} · {esc(tf)}")[:1024]
+        if deliver_to == "me":
+            if png:
+                from fysb.handlers import admin_reports_ui
+                await admin_reports_ui.await_bot_photo(bot, config.ADMIN_ID, png, caption=cap)
+            await bot.send_message(
+                config.ADMIN_ID,
+                text + "\n\n✅ <b>اكتمل الباك-تست — شاركه أو غيّر الإعدادات:</b>",
+                reply_markup=_share_kb(sym, tf, code, days),
+                parse_mode="HTML", disable_web_page_preview=True)
+        else:
+            sent, failed = (0, 0)
+            if png:
+                sent, failed = await _deliver_png(bot, png, cap, deliver_to)
+            await bot.send_message(
+                config.ADMIN_ID,
+                text + f"\n\n📤 <b>تم الإرسال ({deliver_to}):</b> وصل <b>{sent}</b> · فشل <b>{failed}</b>",
+                parse_mode="HTML", disable_web_page_preview=True)
+    except Exception as e:
+        try:
+            await bot.send_message(
+                config.ADMIN_ID,
+                "🧪 <b>الباك-تست الملكي</b>\n"
+                f"⛔ فشل صادق بلا أي اختلاق: <code>{esc(str(e)[:300])}</code>\n"
+                "<i>جرّب سوقاً/فريماً آخراً أو أعد المحاولة — المحرك لا يختلق بيانات أبداً.</i>",
+                parse_mode="HTML", disable_web_page_preview=True)
+        except Exception:
+            pass
+
+
+async def _deliver_png(bot, png: bytes, cap: str, what: str) -> tuple[int, int]:
+    """One delivery truth for the PNG card: me / enabled channels / broadcast-all."""
+    if what == "me":
+        from fysb.handlers import admin_reports_ui
+        await admin_reports_ui.await_bot_photo(bot, config.ADMIN_ID, png, caption=cap)
+        return 1, 0
+    if what == "ch":
+        from fysb.handlers.admin_trading import _active_channel_chat_ids
+        targets = await afn.run(_active_channel_chat_ids)
+        return await _send_png_targets(bot, png, cap, targets)
+    from fysb.services import broadcast
+    targets = await afn.run(broadcast.audience_ids, "all", "")
+    return await _send_png_targets(bot, png, cap, targets)
 
 
 # --- sharing --------------------------------------------------------------------
@@ -178,38 +244,26 @@ async def _send_png_targets(bot, png: bytes, caption: str, targets: list) -> tup
 
 
 async def admin_bt_share(q, uid, context, bot, what: str, sym, tf, code, days) -> None:
-    last = context.user_data.get("bt_last")
-    if last and last["params"].get("symbol") == sym and last["params"].get("code") == code:
-        png, suite = last["png"], None
-        text = last["text"]
-    else:
-        try:
-            suite = await _run_suite(sym, tf, code, int(days))
-        except Exception as e:
-            await render(q, f"⛔ فشل صادق: <code>{esc(str(e)[:200])}</code>", kb.admin_nav(), bot)
-            return
-        png = await afn.run(report_cards.render_backtest_card, suite["params"], suite)
-        text = _suite_text(suite)
-    cap = f"🧪 الباك-تست الملكي — {sym} · {tf}"[:1024]
-    if not png:
-        await render(q, "⛔ محرك الرسم غير متاح في هذه البيئة — لا صورة ولا اختلاق.",
+    """v8.17.1 — cache-first share (instant when the card is built), and when
+    the cache is missing: the same instant-ack + detached-job royal path —
+    the share press NEVER blocks on a rebuild either."""
+    last = getattr(context, "user_data", {}).get("bt_last")
+    if last and last.get("png") and last["params"].get("symbol") == sym:
+        png, text = last["png"], last["text"]
+        cap = f"🧪 الباك-تست الملكي — {sym} · {tf}"[:1024]
+        sent, failed = await _deliver_png(bot, png, cap, what)
+        await afn.run(audit_log.log, uid, f"rbtshare:{what}:{sym}:{tf}:{code}:{days}:{sent}/{failed}")
+        await render(q, text + f"\n\n📤 <b>تم الإرسال ({what}):</b> وصل <b>{sent}</b> · فشل <b>{failed}</b>",
                      kb.admin_nav(), bot)
         return
-    if what == "me":
-        from fysb.handlers import admin_reports_ui
-        await admin_reports_ui.await_bot_photo(bot, config.ADMIN_ID, png, caption=cap)
-        sent, failed = 1, 0
-    elif what == "ch":
-        from fysb.handlers.admin_trading import _active_channel_chat_ids
-        targets = await afn.run(_active_channel_chat_ids)
-        sent, failed = await _send_png_targets(bot, png, cap, targets)
-    else:  # all — the real broadcast audience
-        from fysb.services import broadcast
-        targets = await afn.run(broadcast.audience_ids, "all", "")
-        sent, failed = await _send_png_targets(bot, png, cap, targets)
-    await afn.run(audit_log.log, uid, f"bt_share:{what}:{sym}:{tf}:{code}:{days}:{sent}/{failed}")
-    await render(q, text + f"\n\n📤 <b>تم الإرسال ({what}):</b> وصل <b>{sent}</b> · فشل <b>{failed}</b>",
+    await afn.run(audit_log.log, uid, f"rbtshare:{what}:{sym}:{tf}:{code}:{days}:queued")
+    await render(q, _waiting_text(sym, tf, code, days)
+                 + "\n▎📤 <b>وسيُرسَل تلقائياً إلى: "
+                 + {"me": "لك", "ch": "القنوات المفعّلة", "all": "بث الكل"}.get(what, what)
+                 + " فور الجاهزية</b>",
                  kb.admin_nav(), bot)
+    _spawn_bt_job(bot, getattr(context, "user_data", None), sym, tf, code, int(days),
+                  deliver_to=what)
 
 
 # --- backtest schedule -----------------------------------------------------------

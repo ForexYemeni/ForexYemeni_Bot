@@ -1741,37 +1741,61 @@ async def admin_backtest_run(q, uid, context, bot, symbol: str, tf: str, scope: 
     strats = None if sc_mode == "all" else (await afn.run(_enabled_backtest_strategies) or None)
     from fysb.db import IMPLEMENTED_STRATEGIES
     scope_lbl = f"جميع الـ {len(IMPLEMENTED_STRATEGIES)} استراتيجية" if sc_mode == "all" else f"الاستراتيجيات المفعّلة ({len(strats or [])})"
+    # v8.17.1 — the royal valve fix: the heavy fetch/replay moves to a DETACHED
+    # job — the press acknowledges instantly and the report is DELIVERED to the
+    # owner's chat when ready; the engine itself stays untouched.
     await render(
         q,
         f"🧪 <b>جارٍ تشغيل الاختبار التاريخي المؤسسي لـ {esc(sym)} ({esc(tf_u)})…</b>\n"
-        f"<i>النطاق: {scope_lbl} · حد الجودة: {min_sc}/100 · سبريد السوق الحقيقي — يرجى الانتظار بضع ثوانٍ.</i>",
+        f"<i>النطاق: {scope_lbl} · حد الجودة: {min_sc}/100 · سبريد السوق الحقيقي — "
+        "ستصل النتيجة هنا فور اكتمال الحساب.</i>",
         None,
         bot,
     )
-    rep = await asyncio.to_thread(
-        run_backtest,
-        sym,
-        tf_u,
-        strategies=strats,
-        min_score=min_sc,
-        api_key=config.market_api_key(),
-    )
-    await afn.run(audit_log.log, uid, f"backtest:{sym}:{tf_u}:{sc_mode}:n={rep.filled_trades}:r={rep.net_r}")
-    alt_scope = "all" if sc_mode != "all" else "enabled"
-    alt_lbl = "🧠 اختبار كل الـ 13" if alt_scope == "all" else "✅ اختبار المفعّلة فقط"
-    rows_kb = [
-        [
-            kb.btn(("◉ " if tf_u == "M15" else "") + "⏱ M15", f"a:btrun:{sym}:M15:{sc_mode}"),
-            kb.btn(("◉ " if tf_u == "H1" else "") + "⏱ H1", f"a:btrun:{sym}:H1:{sc_mode}"),
-            kb.btn(("◉ " if tf_u == "H4" else "") + "⏱ H4", f"a:btrun:{sym}:H4:{sc_mode}"),
-        ],
-        [
-            kb.btn(alt_lbl, f"a:btrun:{sym}:{tf_u}:{alt_scope}", style="primary"),
-            kb.btn(f"🔄 إعادة {sym}", f"a:btrun:{sym}:{tf_u}:{sc_mode}", style="success"),
-        ],
-        [kb.btn("🧪 كل الأسواق", "a:backtest:0"), kb.btn("🧠 المحرك", "a:engine")],
-    ]
-    await render(q, format_report(rep), kb.admin_nav(rows_kb), bot)
+    asyncio.get_running_loop().create_task(
+        _legacy_bt_job(bot, uid, sym, tf_u, sc_mode, strats, min_sc))
+
+
+async def _legacy_bt_job(bot, uid: int, sym: str, tf_u: str, sc_mode: str,
+                         strats, min_sc: int) -> None:
+    """The detached legacy backtest runner — same engine, zero route blocking."""
+    from fysb.engines.backtest import format_report, run_backtest
+    try:
+        rep = await asyncio.to_thread(
+            run_backtest,
+            sym,
+            tf_u,
+            strategies=strats,
+            min_score=min_sc,
+            api_key=config.market_api_key(),
+        )
+        await afn.run(audit_log.log, uid, f"backtest:{sym}:{tf_u}:{sc_mode}:n={rep.filled_trades}:r={rep.net_r}")
+        alt_scope = "all" if sc_mode != "all" else "enabled"
+        alt_lbl = "🧠 اختبار كل الـ 13" if alt_scope == "all" else "✅ اختبار المفعّلة فقط"
+        rows_kb = [
+            [
+                kb.btn(("◉ " if tf_u == "M15" else "") + "⏱ M15", f"a:btrun:{sym}:M15:{sc_mode}"),
+                kb.btn(("◉ " if tf_u == "H1" else "") + "⏱ H1", f"a:btrun:{sym}:H1:{sc_mode}"),
+                kb.btn(("◉ " if tf_u == "H4" else "") + "⏱ H4", f"a:btrun:{sym}:H4:{sc_mode}"),
+            ],
+            [
+                kb.btn(alt_lbl, f"a:btrun:{sym}:{tf_u}:{alt_scope}", style="primary"),
+                kb.btn(f"🔄 إعادة {sym}", f"a:btrun:{sym}:{tf_u}:{sc_mode}", style="success"),
+            ],
+            [kb.btn("🧪 كل الأسواق", "a:backtest:0"), kb.btn("🧠 المحرك", "a:engine")],
+        ]
+        await bot.send_message(config.ADMIN_ID, format_report(rep),
+                               reply_markup=kb.admin_nav(rows_kb),
+                               parse_mode="HTML", disable_web_page_preview=True)
+    except Exception as e:
+        try:
+            await bot.send_message(
+                config.ADMIN_ID,
+                f"🧪 <b>الاختبار التاريخي لـ {esc(sym)} ({esc(tf_u)})</b>\n"
+                f"⛔ فشل صادق: <code>{esc(str(e)[:300])}</code> — أعد المحاولة لاحقاً.",
+                parse_mode="HTML", disable_web_page_preview=True)
+        except Exception:
+            pass
 
 
 async def admin_engine_toggle(q, uid, context, bot):

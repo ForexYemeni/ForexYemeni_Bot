@@ -86,7 +86,10 @@ def test_backtest_card_footer_never_truncated():
                    "سلّم الخروج الملكي: ثلث عند كل هدف والتوقف للتعادل بعد TP1 · لا رسوم ولا سبريد مُختلق · "
                    "نتائج تاريخية ليست ضماناً للمستقبل — الدرجة استيفاء شروط وليست احتمال فوز ولا ضمان ربح.")
     lines = rc._wrap_ar(probe, assumptions, rc._load_font(13, "reg"), rc.W - 56)
-    assert len(lines) >= 3                       # the old card had ONE cut line
+    # the contract is FONT-INDEPENDENT: the old card shipped ONE cut line —
+    # the wrap must always break that long text (≥2 lines) and every line
+    # must truly fit the card width (exact count varies with font metrics).
+    assert len(lines) >= 2
     assert all(probe.textlength(rc._ar(l), font=rc._load_font(13, "reg")) <= rc.W - 56
                for l in lines)
 

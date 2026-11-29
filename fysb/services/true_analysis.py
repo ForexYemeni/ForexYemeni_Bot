@@ -36,6 +36,8 @@ from __future__ import annotations
 
 import asyncio
 import io
+import threading
+import time
 from datetime import datetime, timedelta, timezone
 
 from fysb import config, db, instruments
@@ -119,7 +121,21 @@ def _now_utc() -> datetime:
 # ---------------------------------------------------------------------------
 # Admin-Editable Settings & Per-User Access / Trial Control
 # ---------------------------------------------------------------------------
-def settings_snapshot() -> dict:
+# v8.15.0 — «الفوترة الذكية للمجهود»: the three COUNT(*) queries below are the
+# ADMIN dashboard's numbers. They used to run on EVERY `has_access()` call, i.e.
+# on every user's «الباقات» button and every affiliate commission page — three
+# WAN round trips paid by people who never see them. They are now counted only
+# when a caller explicitly asks for them (`with_stats=True`), and cached briefly
+# because the admin panel refreshes far more often than the numbers move.
+_TA_STATS_TTL = 20.0
+_ta_stats_cache: dict = {}
+_ta_stats_at = 0.0
+_ta_stats_lock = threading.Lock()
+
+
+def access_settings() -> dict:
+    """Only what an access decision needs: zero database round trips beyond the
+    (already memory-cached) settings reads."""
     enabled_global = db.get_setting("true_analysis_enabled_global", "1") == "1"
     try:
         price_usd = max(0.0, float(db.get_setting("true_analysis_price_usd", "99") or 99))
@@ -133,30 +149,67 @@ def settings_snapshot() -> dict:
         trial_days = max(0, int(float(db.get_setting("true_analysis_trial_days", "3") or 3)))
     except Exception:
         trial_days = 3
+    return {"enabled_global": enabled_global, "price_usd": price_usd,
+            "duration_days": duration_days, "trial_days": trial_days,
+            "subscribers_count": 0, "watching_count": 0, "active_signals_count": 0}
+
+
+def _stats_counts() -> dict:
+    """The admin dashboard's three counters — ONE statement, cached 20 s."""
+    global _ta_stats_cache, _ta_stats_at
+    now_m = time.monotonic()
+    with _ta_stats_lock:
+        if _ta_stats_cache and (now_m - _ta_stats_at) < _TA_STATS_TTL:
+            return dict(_ta_stats_cache)
     with db.conn() as c:
-        subs_cnt = c.execute(
-            "SELECT COUNT(*) n FROM users WHERE COALESCE(true_analysis_enabled,0)=1"
-        ).fetchone()["n"]
-        watch_cnt = c.execute(
-            "SELECT COUNT(*) n FROM analysis_monitors WHERE status IN ('WATCHING_STABILITY','WATCHING_CONFIRM')"
-        ).fetchone()["n"]
-        active_sig_cnt = c.execute(
-            "SELECT COUNT(*) n FROM analysis_monitors WHERE status='SIGNAL_ACTIVE'"
-        ).fetchone()["n"]
+        row = c.execute(
+            "SELECT"
+            " (SELECT COUNT(*) FROM users WHERE COALESCE(true_analysis_enabled,0)=1) AS subs,"
+            " (SELECT COUNT(*) FROM analysis_monitors"
+            "    WHERE status IN ('WATCHING_STABILITY','WATCHING_CONFIRM')) AS watch,"
+            " (SELECT COUNT(*) FROM analysis_monitors WHERE status='SIGNAL_ACTIVE') AS active"
+        ).fetchone()
+    out = {"subscribers_count": int(row["subs"] or 0),
+           "watching_count": int(row["watch"] or 0),
+           "active_signals_count": int(row["active"] or 0)}
+    with _ta_stats_lock:
+        _ta_stats_cache, _ta_stats_at = dict(out), now_m
+    return out
+
+
+def settings_snapshot(with_stats: bool = True) -> dict:
+    """Access settings, plus the admin counters only when asked for.
+
+    v8.15.0: `with_stats=False` keeps the exact same dict shape (so no caller
+    breaks) while skipping the counting entirely — the access paths use it.
+    """
+    if not with_stats:
+        return access_settings()
+    enabled_global = db.get_setting("true_analysis_enabled_global", "1") == "1"
+    try:
+        price_usd = max(0.0, float(db.get_setting("true_analysis_price_usd", "99") or 99))
+    except Exception:
+        price_usd = 99.0
+    try:
+        duration_days = max(1, int(float(db.get_setting("true_analysis_days", "30") or 30)))
+    except Exception:
+        duration_days = 30
+    try:
+        trial_days = max(0, int(float(db.get_setting("true_analysis_trial_days", "3") or 3)))
+    except Exception:
+        trial_days = 3
     return {
         "enabled_global": enabled_global,
         "price_usd": price_usd,
         "duration_days": duration_days,
         "trial_days": trial_days,
-        "subscribers_count": int(subs_cnt or 0),
-        "watching_count": int(watch_cnt or 0),
-        "active_signals_count": int(active_sig_cnt or 0),
+        **_stats_counts(),
     }
 
 
 def has_access(uid: int) -> dict:
     """Return full access state for `uid` (auto-expiring elapsed subscriptions)."""
-    cfg = settings_snapshot()
+    cfg = settings_snapshot(with_stats=False)
     if uid == config.ADMIN_ID:
         return {
             **cfg,
@@ -247,7 +300,7 @@ def grant_access(uid: int, days: int | None, actor: int = 0, *, is_trial: bool =
 
 def grant_paid_access(uid: int, actor: int = 0) -> dict:
     """Called automatically by payments.approve_request when plan_code == 'TRUE_ANALYSIS'."""
-    cfg = settings_snapshot()
+    cfg = settings_snapshot(with_stats=False)
     return grant_access(uid, cfg["duration_days"], actor=actor, is_trial=False)
 
 

@@ -569,6 +569,73 @@ def _user_visibility_sql(
     return sql, [int(uid)]
 
 
+def _scope_counts_sql(vis_sql: str) -> str:
+    """The Today / Yesterday / Open / All / Days aggregate (one scan)."""
+    return f"""SELECT
+                  COUNT(*) AS total_n,
+                  COALESCE(SUM(CASE WHEN s.created_at>=? AND s.created_at<? THEN 1 ELSE 0 END), 0) AS today_n,
+                  COALESCE(SUM(CASE WHEN s.created_at>=? AND s.created_at<? THEN 1 ELSE 0 END), 0) AS yesterday_n,
+                  COALESCE(SUM(CASE WHEN s.status IN ('ACTIVE','RUNNING','TP1_HIT','TP2_HIT')
+                                    AND (s.closed_at IS NULL OR s.closed_at='') THEN 1 ELSE 0 END), 0) AS open_n,
+                  COUNT(DISTINCT SUBSTR(s.created_at, 1, 10)) AS days_n
+                FROM signals s
+                WHERE {vis_sql}"""
+
+
+def _scope_counts_args(vis_args: list) -> list:
+    t_lo, t_hi = date_bounds(today_iso())
+    y_lo, y_hi = date_bounds(yesterday_iso())
+    return [t_lo, t_hi, y_lo, y_hi, *vis_args]
+
+
+def _scope_counts_from(row) -> dict:
+    return {
+        "total": int(row["total_n"] or 0),
+        "today": int(row["today_n"] or 0),
+        "yesterday": int(row["yesterday_n"] or 0),
+        "open": int(row["open_n"] or 0),
+        "days": int(row["days_n"] or 0),
+    }
+
+
+def user_signals_page_with_counts(
+    uid: int,
+    markets: list[str],
+    timeframes: list[str],
+    strategies: list[str],
+    min_score: int,
+    scope: str = "today",
+    page: int = 0,
+    size: int = 8,
+) -> tuple[dict, int, list[dict], dict, set[int]]:
+    """Tab counters + the requested page in ONE connection (v8.15.0).
+
+    The «📡 الإشارات المباشرة» screen used to open two connections and scan
+    `signals` twice — once for the tab counters, once for the page rows. Both
+    aggregates now share one connection: a WAN round trip saved on every tap,
+    with numbers identical to calling the two functions separately.
+    """
+    vis_sql, vis_args = _user_visibility_sql(uid, markets, timeframes, strategies, min_score)
+    with db.conn() as c:
+        counts = _scope_counts_from(
+            c.execute(_scope_counts_sql(vis_sql), _scope_counts_args(vis_args)).fetchone())
+        where = [vis_sql]
+        args = list(vis_args)
+        day_iso = resolve_scope_date(scope)
+        if day_iso:
+            lo, hi = date_bounds(day_iso)
+            where.append("s.created_at>=? AND s.created_at<?")
+            args.extend([lo, hi])
+        elif scope == "open":
+            where.append(
+                "s.status IN ('ACTIVE','RUNNING','TP1_HIT','TP2_HIT') "
+                "AND (s.closed_at IS NULL OR s.closed_at='')"
+            )
+        total, rows, summary, delivered_ids = _page_rows(
+            c, uid, " AND ".join(where), args, scope, page, size)
+    return counts, total, rows, summary, delivered_ids
+
+
 def user_scope_counts(
     uid: int,
     markets: list[str],
@@ -578,28 +645,9 @@ def user_scope_counts(
 ) -> dict:
     """ONE single DB trip for user's Today / Yesterday / Open / All / Days counts."""
     vis_sql, vis_args = _user_visibility_sql(uid, markets, timeframes, strategies, min_score)
-    t_lo, t_hi = date_bounds(today_iso())
-    y_lo, y_hi = date_bounds(yesterday_iso())
     with db.conn() as c:
-        row = c.execute(
-            f"""SELECT
-                  COUNT(*) AS total_n,
-                  COALESCE(SUM(CASE WHEN s.created_at>=? AND s.created_at<? THEN 1 ELSE 0 END), 0) AS today_n,
-                  COALESCE(SUM(CASE WHEN s.created_at>=? AND s.created_at<? THEN 1 ELSE 0 END), 0) AS yesterday_n,
-                  COALESCE(SUM(CASE WHEN s.status IN ('ACTIVE','RUNNING','TP1_HIT','TP2_HIT')
-                                    AND (s.closed_at IS NULL OR s.closed_at='') THEN 1 ELSE 0 END), 0) AS open_n,
-                  COUNT(DISTINCT SUBSTR(s.created_at, 1, 10)) AS days_n
-                FROM signals s
-                WHERE {vis_sql}""",
-            [t_lo, t_hi, y_lo, y_hi, *vis_args],
-        ).fetchone()
-    return {
-        "total": int(row["total_n"] or 0),
-        "today": int(row["today_n"] or 0),
-        "yesterday": int(row["yesterday_n"] or 0),
-        "open": int(row["open_n"] or 0),
-        "days": int(row["days_n"] or 0),
-    }
+        return _scope_counts_from(c.execute(_scope_counts_sql(vis_sql),
+                                            _scope_counts_args(vis_args)).fetchone())
 
 
 def user_signals_page(
@@ -631,45 +679,50 @@ def user_signals_page(
 
     w_sql = " AND ".join(where)
     with db.conn() as c:
-        agg = c.execute(
-            f"""SELECT
-                  COUNT(*) AS total_n,
-                  COALESCE(SUM(CASE WHEN s.status IN ('ACTIVE','RUNNING','TP1_HIT','TP2_HIT')
-                                    AND (s.closed_at IS NULL OR s.closed_at='') THEN 1 ELSE 0 END), 0) AS open_n,
-                  COALESCE(SUM(CASE WHEN s.status='TP3_HIT'
-                                    OR (s.status IN ('TP1_HIT','TP2_HIT') AND s.closed_at!='') THEN 1 ELSE 0 END), 0) AS wins_n,
-                  COALESCE(SUM(CASE WHEN s.status='SL_HIT' THEN 1 ELSE 0 END), 0) AS losses_n,
-                  COALESCE(SUM(CASE WHEN s.status IN ('TP1_HIT','TP2_HIT','TP3_HIT','SL_HIT')
-                                    THEN s.pips_result ELSE 0 END), 0) AS net_pips
-                FROM signals s WHERE {w_sql}""",
-            args,
-        ).fetchone()
-        rows = c.execute(
-            f"""SELECT * FROM (
-                  SELECT *, ROW_NUMBER() OVER (ORDER BY id) AS seq FROM signals
-                ) s
-                WHERE {w_sql}
-                ORDER BY s.id DESC LIMIT ? OFFSET ?""",
-            [*args, size, page * size],
+        return _page_rows(c, uid, w_sql, args, scope, page, size)
+
+
+def _page_rows(c, uid, w_sql: str, args: list, scope: str, page: int, size: int):
+    """Page aggregate + windowed rows + delivered marks on a GIVEN connection."""
+    agg = c.execute(
+        f"""SELECT
+              COUNT(*) AS total_n,
+              COALESCE(SUM(CASE WHEN s.status IN ('ACTIVE','RUNNING','TP1_HIT','TP2_HIT')
+                                AND (s.closed_at IS NULL OR s.closed_at='') THEN 1 ELSE 0 END), 0) AS open_n,
+              COALESCE(SUM(CASE WHEN s.status='TP3_HIT'
+                                OR (s.status IN ('TP1_HIT','TP2_HIT') AND s.closed_at!='') THEN 1 ELSE 0 END), 0) AS wins_n,
+              COALESCE(SUM(CASE WHEN s.status='SL_HIT' THEN 1 ELSE 0 END), 0) AS losses_n,
+              COALESCE(SUM(CASE WHEN s.status IN ('TP1_HIT','TP2_HIT','TP3_HIT','SL_HIT')
+                                THEN s.pips_result ELSE 0 END), 0) AS net_pips
+            FROM signals s WHERE {w_sql}""",
+        args,
+    ).fetchone()
+    rows = c.execute(
+        f"""SELECT * FROM (
+              SELECT *, ROW_NUMBER() OVER (ORDER BY id) AS seq FROM signals
+            ) s
+            WHERE {w_sql}
+            ORDER BY s.id DESC LIMIT ? OFFSET ?""",
+        [*args, size, page * size],
+    ).fetchall()
+    row_dicts = [dict(r) for r in rows]
+    delivered_ids: set[int] = set()
+    if row_dicts:
+        sids = [int(r["id"]) for r in row_dicts]
+        marks = ",".join("?" for _ in sids)
+        drows = c.execute(
+            f"SELECT signal_id FROM signal_deliveries WHERE user_id=? AND signal_id IN ({marks})",
+            [int(uid), *sids],
         ).fetchall()
-        row_dicts = [dict(r) for r in rows]
-        delivered_ids: set[int] = set()
-        if row_dicts:
-            sids = [int(r["id"]) for r in row_dicts]
-            marks = ",".join("?" for _ in sids)
-            drows = c.execute(
-                f"SELECT signal_id FROM signal_deliveries WHERE user_id=? AND signal_id IN ({marks})",
-                [int(uid), *sids],
-            ).fetchall()
-            delivered_ids = {int(r["signal_id"]) for r in drows}
+        delivered_ids = {int(r["signal_id"]) for r in drows}
 
     total = int(agg["total_n"] or 0)
     summary = {
-        "total": total,
-        "open": int(agg["open_n"] or 0),
-        "wins": int(agg["wins_n"] or 0),
-        "losses": int(agg["losses_n"] or 0),
-        "net_pips": round(float(agg["net_pips"] or 0.0), 1),
+    "total": total,
+    "open": int(agg["open_n"] or 0),
+    "wins": int(agg["wins_n"] or 0),
+    "losses": int(agg["losses_n"] or 0),
+    "net_pips": round(float(agg["net_pips"] or 0.0), 1),
     }
     return total, row_dicts, summary, delivered_ids
 

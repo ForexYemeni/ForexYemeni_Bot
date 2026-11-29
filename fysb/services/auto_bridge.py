@@ -143,7 +143,8 @@ def list_user_overrides() -> list[dict]:
         return [dict(x) for x in rows]
 
 
-def user_can_copy(user_id: int, account_mode: str = "DEMO") -> tuple[bool, str]:
+def user_can_copy(user_id: int, account_mode: str = "DEMO",
+                  is_blocked: bool | None = None) -> tuple[bool, str]:
     """Single source of truth deciding whether `user_id` is authorized to copy right now."""
     pol = get_policy()
     if pol["kill_switch"]:
@@ -155,13 +156,22 @@ def user_can_copy(user_id: int, account_mode: str = "DEMO") -> tuple[bool, str]:
     if int(user_id) == int(config.ADMIN_ID or 0):
         return True, "👑 صلاحية الإدارة العليا مفعّلة"
 
-    # Check if user is blocked globally
-    with db.conn() as c:
-        u = c.execute("SELECT is_blocked FROM users WHERE user_id=?", (int(user_id),)).fetchone()
-    if u and int(u["is_blocked"] or 0) == 1:
+    # Check if user is blocked globally.
+    # v8.15.0 — pass `is_blocked` when the caller already holds the user row
+    # (every button page does, via the dispatcher's preloaded row): the guard
+    # then costs ZERO round trips instead of one on each tap.
+    if is_blocked is None:
+        with db.conn() as c:
+            u = c.execute("SELECT is_blocked FROM users WHERE user_id=?", (int(user_id),)).fetchone()
+        is_blocked = bool(u and int(u["is_blocked"] or 0) == 1)
+    if is_blocked:
         return False, "🚫 الحساب محظور"
 
-    ov = get_user_override(user_id)
+    # One connection for both optional-permission reads (was two).
+    with db.conn() as c:
+        r = c.execute("SELECT override_mode FROM bridge_user_rules WHERE user_id=?",
+                      (int(user_id),)).fetchone()
+    ov = str(r["override_mode"]).upper() if r else "AUTO"
     if ov == "DENY":
         return False, "🚫 تم إيقاف النسخ الآلي لحسابك بقرار من الإدارة"
     if ov == "ALLOW":
@@ -182,13 +192,13 @@ def user_can_copy(user_id: int, account_mode: str = "DEMO") -> tuple[bool, str]:
     return False, f"🔒 النسخ الآلي متاح لباقات ({allowed_txt}) — أو بتفعيل خاص من الإدارة"
 
 
-def is_bridge_visible_to_user(user_id: int) -> bool:
+def is_bridge_visible_to_user(user_id: int, is_blocked: bool | None = None) -> bool:
     """Return True iff the Auto-Bridge UI/buttons should be visible to `user_id`.
     When Admin disables Bridge (enabled=0 / kill_switch=1 / mode=OFF), or blocks/excludes
     a user (DENY / SELECTED / non-eligible plan), it is hidden 100% from the user account."""
     if int(user_id) == int(config.ADMIN_ID or 0):
         return True
-    ok, _ = user_can_copy(user_id, "DEMO")
+    ok, _ = user_can_copy(user_id, "DEMO", is_blocked)
     return bool(ok)
 
 

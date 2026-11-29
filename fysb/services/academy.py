@@ -20,6 +20,8 @@ import hashlib
 import io
 import json
 import secrets
+import threading
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -954,14 +956,79 @@ def upgrade_default_curriculum() -> int:
     return updated
 
 
+# v8.15.0 — «شهادة الجاهزية»: ensures the curriculum is seeded at most ONCE per
+# process instead of on every read.
+#
+# Measured on a warm Academy page: `list_lessons()` + `user_progress()` each call
+# `ensure_seeded()` → a COUNT(*) round trip; `user_progress()` then calls
+# `list_lessons()` again → a second identical full-table read. A single tap cost
+# SIX duplicated round trips (46 statements cold, 11 warm) — every one of them a
+# full WAN journey to Supabase.
+#
+# Correctness contract: the seeded state is genuinely immutable unless the
+# curriculum version changes or an admin edits a lesson, and BOTH paths call
+# `invalidate_lessons_cache()` below, so a stale flag can never outlive a write.
+_SEEDED = False
+_SEEDED_DB: str | None = None          # which database the flag belongs to
+_seed_lock = threading.Lock()
+_LESSONS_CACHE: dict[tuple, tuple[float, list[dict]]] = {}
+_LESSONS_TTL = 20.0
+_lessons_lock = threading.Lock()
+
+
+def _db_identity() -> str:
+    """Identity of the database these caches describe.
+
+    The caches are process-wide, so they MUST be keyed by the database they were
+    built from: a test (or a runtime switch) that points `config.DB_FILE` at a
+    fresh file must never see the previous database's lessons or seed flag.
+    """
+    try:
+        return str(db_path_identity())
+    except Exception:
+        return ""
+
+
+def db_path_identity() -> str:
+    from fysb import config as _cfg
+    if getattr(_cfg, "USE_PG", False):
+        return "pg:" + str(getattr(_cfg, "DATABASE_URL", ""))[:120]
+    return "sqlite:" + str(_cfg.DB_FILE)
+
+
+def invalidate_lessons_cache() -> None:
+    """Drop the in-process lesson cache AND re-arm the seed check.
+
+    Called by every admin mutation (create/update/delete/enable/track) and by the
+    curriculum upgrade — the only events that can change what a reader sees.
+    """
+    global _SEEDED, _SEEDED_DB
+    with _lessons_lock:
+        _LESSONS_CACHE.clear()
+    with _seed_lock:
+        _SEEDED = False
+        _SEEDED_DB = None
+
+
 def ensure_seeded() -> None:
-    with db.conn() as c:
-        cnt = c.execute("SELECT COUNT(*) n FROM academy_lessons").fetchone()["n"]
-    if cnt == 0:
-        seed_default_lessons()
-        db.set_setting("academy_curriculum_version", CURRICULUM_VERSION)
-    elif (db.get_setting("academy_curriculum_version", "") or "") != CURRICULUM_VERSION:
-        upgrade_default_curriculum()
+    global _SEEDED, _SEEDED_DB
+    ident = _db_identity()
+    if _SEEDED and _SEEDED_DB == ident:   # hot path: pure memory, zero round trips
+        return
+    with _seed_lock:
+        if _SEEDED and _SEEDED_DB == ident:  # another worker finished while we waited
+            return
+        with db.conn() as c:
+            cnt = c.execute("SELECT COUNT(*) n FROM academy_lessons").fetchone()["n"]
+        if cnt == 0:
+            seed_default_lessons()
+            db.set_setting("academy_curriculum_version", CURRICULUM_VERSION)
+        elif (db.get_setting("academy_curriculum_version", "") or "") != CURRICULUM_VERSION:
+            upgrade_default_curriculum()
+        with _lessons_lock:
+            _LESSONS_CACHE.clear()
+        _SEEDED = True
+        _SEEDED_DB = ident
 
 
 def _hydrate_lesson(r) -> dict | None:
@@ -979,7 +1046,21 @@ def _hydrate_lesson(r) -> dict | None:
 
 
 def list_lessons(track: str | None = None, include_disabled: bool = False) -> list[dict]:
+    """Full curriculum read — served from a short-TTL cache after the first hit.
+
+    v8.15.0: the curriculum is static content (a handful of rows, changed only by
+    an admin or a version bump — both of which call `invalidate_lessons_cache()`).
+    Re-reading it on every tap was pure WAN cost, so it is cached for
+    `_LESSONS_TTL` seconds. Callers get a fresh list object, so mutating the
+    result can never corrupt the cache.
+    """
     ensure_seeded()
+    key = (_db_identity(), track.strip().upper() if track else None, bool(include_disabled))
+    now_m = time.monotonic()
+    with _lessons_lock:
+        hit = _LESSONS_CACHE.get(key)
+        if hit is not None and now_m < hit[0]:
+            return [dict(r) for r in hit[1]]
     sql = "SELECT * FROM academy_lessons WHERE 1=1"
     args: list = []
     if not include_disabled:
@@ -990,7 +1071,10 @@ def list_lessons(track: str | None = None, include_disabled: bool = False) -> li
     sql += " ORDER BY sort_order ASC, id ASC"
     with db.conn() as c:
         rows = [_hydrate_lesson(r) for r in c.execute(sql, tuple(args)).fetchall()]
-    return [r for r in rows if r]
+    rows = [r for r in rows if r]
+    with _lessons_lock:
+        _LESSONS_CACHE[key] = (now_m + _LESSONS_TTL, rows)
+    return [dict(r) for r in rows]
 
 
 def get_lesson(code: str) -> dict | None:
@@ -1068,6 +1152,7 @@ def create_lesson(
             ),
         )
         new_id = cur.lastrowid
+    invalidate_lessons_cache()   # v8.15.0 — admin write ⇒ readers see it now
     return get_lesson_by_id(new_id) or get_lesson(code)
 
 
@@ -1126,7 +1211,8 @@ def delete_lesson(ref: str | int) -> bool:
     with db.conn() as c:
         c.execute("DELETE FROM academy_progress WHERE lesson_code=?", (les["code"],))
         cur = c.execute("DELETE FROM academy_lessons WHERE id=?", (int(les["id"]),))
-        return cur.rowcount > 0
+    invalidate_lessons_cache()
+    return cur.rowcount > 0
 
 
 def toggle_lesson_track(ref: str | int) -> str | None:
@@ -1152,6 +1238,7 @@ def toggle_lesson_enabled(ref: str | int) -> bool | None:
             "UPDATE academy_lessons SET enabled=?, edited_by_admin=1, updated_at=? WHERE id=?",
             (nxt, config.now(), int(les["id"])),
         )
+    invalidate_lessons_cache()   # v8.15.0 — enable/disable is instantly visible
     return bool(nxt)
 
 
@@ -1291,8 +1378,7 @@ def mark_lesson_complete(user_id: int, lesson_code: str, quiz_score: int = 1, qu
 
 
 def user_progress(user_id: int) -> dict:
-    ensure_seeded()
-    all_les = list_lessons()
+    all_les = list_lessons()   # v8.15.0: list_lessons seeds + caches; no 2nd COUNT
     free_codes = [l["code"] for l in all_les if str(l["track"]).upper() == "FREE"]
     paid_codes = [l["code"] for l in all_les if str(l["track"]).upper() == "PAID"]
     with db.conn() as c:
@@ -1427,9 +1513,14 @@ def render_certificate_png(user_id: int, student_name: str, track: str = "PAID")
 # =============================================================================
 #                       ULTRA-LUXURY UI CARDS
 # =============================================================================
-def render_academy_home_card(user_id: int) -> str:
-    """Luxury Independent Trading Academy home screen."""
-    prog = user_progress(user_id)
+def render_academy_home_card(user_id: int, prog: dict | None = None) -> str:
+    """Luxury Independent Trading Academy home screen.
+
+    v8.15.0: pass `prog` when the caller already computed it — the handler needs
+    the same dict for its buttons, and recomputing it meant the identical
+    progress + enrollment queries ran twice per tap.
+    """
+    prog = prog if prog is not None else user_progress(user_id)
     price = paid_price_usd()
     days = paid_duration_days()
     dur_txt = "مدى الحياة ♾" if days == 0 else f"{days} يوماً"

@@ -102,7 +102,11 @@ class TestV6201UserLatencyTurbo(unittest.TestCase):
             asyncio.run(dispatcher.buttons(upd, ctx))
 
         q.answer.assert_awaited_once()
-        # Was 10 sequential DB connections before v6.20.1; now strictly <= 2 (1 touch_and_get + 1 home snapshot)!
+        # Was 10 sequential DB connections before v6.20.1, then <= 2
+        # (1 touch_and_get + 1 home snapshot). v8.15.0 dropped the in-snapshot
+        # settings SELECT (warm cache) and seeded the last unseeded keys, so the
+        # snapshot itself costs one single connection: the budget is now 2 total,
+        # enforced here with no cold-start excursions.
         self.assertLessEqual(calls["n"], 2)
 
         # Dashboard tap must also stay <= 2 DB checkouts (was 14-16!)

@@ -54,6 +54,21 @@ def _plans_map(conn_obj=None) -> dict[str, dict]:
     return fresh
 
 
+def active_subscription_row(uid: int, conn_obj=None):
+    """The raw ACTIVE subscription row (plan_code + ends_at) — ONE round trip.
+
+    v8.15.0: `profile_summary` used to run this exact query itself and then call
+    `plan_for()`, which ran the SAME query again. Both now share this helper, so
+    a profile page never pays twice for the same row.
+    """
+    sql = ("SELECT plan_code, ends_at FROM subscriptions "
+           "WHERE user_id=? AND status='ACTIVE' ORDER BY id DESC LIMIT 1")
+    if conn_obj is not None:
+        return conn_obj.execute(sql, (int(uid),)).fetchone()
+    with db.conn() as c:
+        return c.execute(sql, (int(uid),)).fetchone()
+
+
 def active_plan(uid: int):
     """The user's ACTIVE subscription row joined with plan perks, or None."""
     with db.conn() as c:
@@ -67,12 +82,17 @@ def active_plan(uid: int):
     return None
 
 
-def plan_for(uid: int, conn_obj=None):
+def plan_for(uid: int, conn_obj=None, preloaded_sub=None):
     """Plan row for the user (FREE fallback, always a valid row).
 
     v6.20.1: uses cached plans table + single lightweight subscription lookup
     (15s per-user cache, invalidated immediately on grant/cancel/expiry),
     eliminating 2-4 sequential WAN queries on every user button tap.
+
+    v8.15.0: pass `preloaded_sub` when the caller already fetched the ACTIVE
+    subscription row (profile pages do) — the lookup is then skipped entirely
+    and the row is used as-is. Semantics are identical: the caller's row IS the
+    row this function would have fetched.
     """
     uid_i = int(uid)
     now_m = time.monotonic()
@@ -87,19 +107,14 @@ def plan_for(uid: int, conn_obj=None):
         if row is not None:
             return row
 
-    def _query(c):
-        return c.execute(
-            "SELECT plan_code, ends_at FROM subscriptions "
-            "WHERE user_id=? AND status='ACTIVE' ORDER BY id DESC LIMIT 1",
-            (uid_i,),
-        ).fetchone()
-
-    if conn_obj is not None:
-        sub = _query(conn_obj)
+    if preloaded_sub is not None:
+        sub, pmap = preloaded_sub, _plans_map(conn_obj)
+    elif conn_obj is not None:
+        sub = active_subscription_row(uid_i, conn_obj)
         pmap = _plans_map(conn_obj)
     else:
         with db.conn() as c:
-            sub = _query(c)
+            sub = active_subscription_row(uid_i, c)
             pmap = _plans_map(c)
 
     code = "FREE"
@@ -369,16 +384,24 @@ def _quota_for(user_id: int, plan_row=None) -> int:
     return max(1, db.get_setting_int("free_daily_signals", int((plan_row or {}).get("max_signals_per_day") or 1)))
 
 
-def quota_state(user_id: int, plan_row=None) -> dict:
+def quota_state(user_id: int, plan_row=None, used=None) -> dict:
+    """Today's quota ledger.
+
+    v8.15.0 — pass `used` when the caller already counted today's deliveries
+    (the signals page does, in its counter aggregate): the COUNT is then skipped
+    instead of being paid a second time for the same number.
+    """
     if plan_row is None:
         plan_row = plan_for(user_id)
     quota = _quota_for(user_id, plan_row)
     day = db.day_start_utc()
-    with db.conn() as c:
-        used = c.execute("SELECT COUNT(*) n FROM signal_deliveries WHERE user_id=? AND delivered_at>=?",
-                         (user_id, day)).fetchone()["n"]
+    if used is None:
+        with db.conn() as c:
+            used = c.execute("SELECT COUNT(*) n FROM signal_deliveries WHERE user_id=? AND delivered_at>=?",
+                             (user_id, day)).fetchone()["n"]
     return {"plan": plan_row["code"] if plan_row else "FREE",
-            "quota": quota, "used": used, "remaining": max(0, quota - used), "day": day}
+            "quota": quota, "used": int(used or 0),
+            "remaining": max(0, quota - int(used or 0)), "day": day}
 
 
 def try_consume_signal(user_id: int, signal_row, plan_row=None) -> bool:

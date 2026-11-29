@@ -247,7 +247,10 @@ def test_callback_acknowledgement_does_not_wait_for_slow_route(monkeypatch):
     asyncio.run(run())
 
 
-@pytest.mark.parametrize("page,expected_queries", [("home", 2), ("dashboard", 4)])
+# v8.15.0 — the settings read was removed from both snapshots (it now comes from
+# the warm settings cache, so it costs no SQL at all): home 2 -> 1, dashboard
+# 4 -> 3. Tighter budgets, same published numbers.
+@pytest.mark.parametrize("page,expected_queries", [("home", 1), ("dashboard", 3)])
 def test_user_pages_batch_usage_without_cross_user_leaks(fresh_db, monkeypatch, page, expected_queries):
     from fysb.handlers import user_pages
 

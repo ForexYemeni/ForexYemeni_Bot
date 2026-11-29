@@ -151,8 +151,9 @@ async def handle_user_growth(q, uid: int, action: str, context, bot) -> bool:
                 bot,
             )
             return True
-        body = await afn.run(academy.render_academy_home_card, uid)
+        # v8.15.0 — compute progress ONCE: the card and the buttons then share it.
         prog = await afn.run(academy.user_progress, uid)
+        body = await afn.run(academy.render_academy_home_card, uid, prog)
         rows_kb = [
             [
                 kb.btn(f"📗 المسار المجاني ({prog['free_done']}/{prog['free_total']})", "u:acadtrack:FREE", style="success"),

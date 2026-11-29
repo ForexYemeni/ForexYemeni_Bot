@@ -163,27 +163,31 @@ def profile_summary(uid: int, preloaded_u=None) -> dict:
             if not ur:
                 return {}
             u = dict(ur)
-        sub_r = c.execute(
-            "SELECT plan_code, ends_at FROM subscriptions "
-            "WHERE user_id=? AND status='ACTIVE' ORDER BY id DESC LIMIT 1",
-            (uid,),
-        ).fetchone()
-        plan_row = subs.plan_for(uid, conn_obj=c)
+        # v8.15.0 — ONE subscription row, shared: plan_for() used to re-run the
+        # exact same SELECT, so every profile page paid twice for one row.
+        sub_r = subs.active_subscription_row(uid, conn_obj=c)
+        plan_row = subs.plan_for(uid, conn_obj=c, preloaded_sub=sub_r)
         valid_sub = bool(sub_r and (not sub_r["ends_at"] or sub_r["ends_at"] > config.now()))
         quota_cap = (max(int(plan_row["max_signals_per_day"] or 5), 5)
                      if (plan_row and plan_row["code"] != "FREE")
                      else max(1, db.get_setting_int("free_daily_signals", 2)))
-        deliv = c.execute(
-            "SELECT COUNT(*) total, COALESCE(SUM(CASE WHEN delivered_at>=? THEN 1 ELSE 0 END),0) today "
-            "FROM signal_deliveries WHERE user_id=?",
-            (day, uid),
+        # v8.15.0 — the three independent counts below all read the SAME database
+        # and are used together on one page, so they run as ONE statement with
+        # scalar subqueries: one WAN round trip instead of three, identical
+        # numbers (each subquery keeps its own WHERE clause verbatim).
+        agg = c.execute(
+            "SELECT"
+            " (SELECT COUNT(*) FROM signal_deliveries WHERE user_id=?) AS deliv_total,"
+            " (SELECT COUNT(*) FROM signal_deliveries WHERE user_id=? AND delivered_at>=?) AS deliv_today,"
+            " (SELECT COUNT(*) FROM payments WHERE user_id=?) AS pay_n,"
+            " (SELECT COALESCE(SUM(CASE WHEN status='APPROVED' THEN amount ELSE 0 END),0)"
+            "    FROM payments WHERE user_id=?) AS pay_s,"
+            " (SELECT balance FROM demo_accounts WHERE user_id=?) AS demo_balance",
+            (uid, uid, day, uid, uid, uid),
         ).fetchone()
-        payments = c.execute(
-            "SELECT COUNT(*) n, COALESCE(SUM(CASE WHEN status='APPROVED' THEN amount ELSE 0 END),0) s "
-            "FROM payments WHERE user_id=?",
-            (uid,),
-        ).fetchone()
-        demo = c.execute("SELECT balance FROM demo_accounts WHERE user_id=?", (uid,)).fetchone()
+        deliv = {"total": agg["deliv_total"], "today": agg["deliv_today"]}
+        payments = {"n": agg["pay_n"], "s": agg["pay_s"]}
+        demo = ({"balance": agg["demo_balance"]} if agg["demo_balance"] is not None else None)
     used_today = int(deliv["today"] or 0) if deliv else 0
     state = {
         "plan": plan_row["code"] if plan_row else "FREE",

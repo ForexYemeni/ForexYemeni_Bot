@@ -16,6 +16,8 @@ strategy conditions are not met, RR is weak, risk caps are hit, or a duplicate
 exists. No signal is ever issued merely because a user asked for one.
 """
 import json
+import threading
+import time
 from datetime import timedelta
 
 from fysb import config, db
@@ -39,10 +41,38 @@ def _log_run(symbol: str, timeframe: str, result: str, detail: str) -> None:
                   (symbol, timeframe, result[:40], detail[:400], config.now()))
 
 
+_TF_CACHE: tuple[float, set[str]] | None = None
+_TF_CACHE_TTL = 60.0
+_tf_cache_lock = threading.Lock()
+
+
+def invalidate_timeframe_cache() -> None:
+    """Called when the owner enables/disables a timeframe (admin catalog)."""
+    global _TF_CACHE
+    with _tf_cache_lock:
+        _TF_CACHE = None
+
+
 def _resolve_tfs():
-    """Entry/bias timeframes from enabled catalog; fallback defaults."""
-    with db.conn() as c:
-        enabled = {r["code"] for r in c.execute("SELECT code FROM timeframe_catalog WHERE enabled=1 AND verified=1")}
+    """Entry/bias timeframes from enabled catalog; fallback defaults.
+
+    v8.15.0 — the catalog is static configuration (a dozen rows changed only by
+    an admin) yet it was re-read from the database on EVERY symbol of EVERY
+    scan, i.e. one WAN round trip per instrument per cycle. It is now cached for
+    `_TF_CACHE_TTL` and invalidated by `invalidate_timeframe_cache()`.
+    """
+    global _TF_CACHE
+    now_m = time.monotonic()
+    with _tf_cache_lock:
+        hit = _TF_CACHE
+    if hit is None or now_m >= hit[0]:
+        with db.conn() as c:
+            enabled = {r["code"] for r in c.execute(
+                "SELECT code FROM timeframe_catalog WHERE enabled=1 AND verified=1")}
+        with _tf_cache_lock:
+            _TF_CACHE = (now_m + _TF_CACHE_TTL, enabled)
+    else:
+        enabled = hit[1]
     entry = ENTRY_TF_DEFAULT if ENTRY_TF_DEFAULT in enabled else (sorted(enabled)[0] if enabled else ENTRY_TF_DEFAULT)
     bias = BIAS_TF_DEFAULT if BIAS_TF_DEFAULT in enabled else entry
     return entry, bias
@@ -238,13 +268,15 @@ def generate_signal(symbol: str, timeframe: str = "", force: bool = False,
     v6.10.0 — only_strategies (from «إشارة الآن»): restrict the run to the
     CHOSEN methodology (still intersected with enabled+verified+implemented —
     a closed engine can never be summoned by request)."""
-    entry_tf = timeframe or _resolve_tfs()[0]
-    bias_tf = _resolve_tfs()[1]
+    # v8.15.0 — ONE catalog row per run. `_provider_symbol()` and `_market_row()`
+    # each fetched the same `market_catalog` row, i.e. two WAN round trips for
+    # one row on every scan of every symbol.
+    _tfs = _resolve_tfs()
+    entry_tf = timeframe or _tfs[0]
+    bias_tf = _tfs[1]
     api_key = config.market_api_key()
-    provider_symbol = _provider_symbol(symbol)
-
-    # 0: market session gate — never manufacture signals from a closed market
     mrow = _market_row(symbol)
+    provider_symbol = (mrow or {}).get("provider_symbol") or symbol
     state = market_data.market_state((mrow or {}).get("category") or instruments.spec(symbol).category)
     if state is False and not force:
         # v8.14.5 — name the pause honestly: a closed-market rejection DURING

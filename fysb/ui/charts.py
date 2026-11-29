@@ -1314,17 +1314,74 @@ def render_analysis_chart(an: dict, market_row=None) -> bytes | None:
 # v8.14.25 — «لوحة الميزان الملكي» — the Royal Scale public board
 # ---------------------------------------------------------------------------
 
+def _bidi_fallback(txt: str) -> str:
+    """v8.15.2 — pure-Python bidi reorder (no dependency, no compiler).
+
+    `python-bidi` was a HARD requirement until v8.15.1: on a Python 3.14 host
+    with no Rust toolchain its maturin build dies at
+    "metadata-generation-failed", pip exits 1, and `exec python3` never runs —
+    i.e. a typography helper could stop the WHOLE bot from booting.
+
+    This fallback reproduces the only thing the boards need: Arabic/Persian/
+    Hebrew text drawn left-to-right instead of reversed. It walks the string
+    and emits each maximal run of RTL characters reversed, leaving digits,
+    Latin, punctuation, slashes and currency signs in logical (LTR) order —
+    which is exactly how a bidi run keeps its embedded numbers readable.
+    """
+    RTL_RANGES = (
+        (0x0590, 0x05FF),   # Hebrew
+        (0x0600, 0x06FF),   # Arabic
+        (0x0700, 0x074F),   # Syriac
+        (0x0750, 0x077F),   # Arabic Supplement
+        (0x08A0, 0x08FF),   # Arabic Extended-A
+        (0xFB50, 0xFDFF),   # Arabic Presentation Forms-A
+        (0xFE70, 0xFEFF),   # Arabic Presentation Forms-B
+    )
+
+    def _is_rtl(ch: str) -> bool:
+        o = ord(ch)
+        return any(lo <= o <= hi for lo, hi in RTL_RANGES)
+
+    out, run = [], []
+    for ch in str(txt):
+        if _is_rtl(ch):
+            run.append(ch)
+        else:
+            if run:
+                out.append("".join(reversed(run)))
+                run = []
+            out.append(ch)
+    if run:
+        out.append("".join(reversed(run)))
+    return "".join(out)
+
+
 def _ar(txt: str) -> str:
     """Shape Arabic text for Pillow (contextual forms + visual bidi order).
 
-    Falls back to the plain string when the shaping libraries are absent —
-    image rendering never crashes the bot because of typography."""
+    Tries the real libraries first (`arabic_reshaper` links the letters into
+    presentation forms; `python-bidi` orders the runs). v8.15.2 pins
+    `python-bidi==0.4.2` — pure Python, builds anywhere — and this function
+    ALSO degrades in three safe steps so that image typography can never
+    crash the bot:
+        1. reshaper + real bidi          (best shaping)
+        2. reshaper + built-in bidi      (no python-bidi needed)
+        3. plain string                  (no libraries at all)
+    """
+    raw = str(txt)
     try:
         import arabic_reshaper
-        from bidi.algorithm import get_display
-        return get_display(arabic_reshaper.reshape(str(txt)))
+        shaped = arabic_reshaper.reshape(raw)
     except Exception:
-        return str(txt)
+        return raw
+    try:
+        from bidi.algorithm import get_display
+        return get_display(shaped)
+    except Exception:
+        try:
+            return _bidi_fallback(shaped)
+        except Exception:
+            return shaped
 
 
 def _ema_series(values: list[float], period: int) -> list[float]:

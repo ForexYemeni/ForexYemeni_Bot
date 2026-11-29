@@ -20,6 +20,7 @@
 """
 import hashlib
 import json
+import logging
 import os
 import pathlib
 import re
@@ -45,6 +46,17 @@ PRESERVE_DIRS = {"database", "logs", "backups", "__pycache__", ".git", ".pytest_
 TIMEOUT_JSON = 25      # ثوانٍ — فحص الإصدار
 TIMEOUT_ZIP = 180      # ثوانٍ — تنزيل الحزمة
 MAX_ZIP_BYTES = 30 * 1024 * 1024   # حارس حجم معقول — الحزم الحقيقية أقل من 2MB
+
+_log = logging.getLogger("FOREXYEMENI")
+
+
+def _stage(msg: str) -> None:
+    """v8.17.2 — console-visible install stages: the owner's hosting console
+    shows EXACTLY where the installer is, always."""
+    try:
+        _log.info("UPDATE STAGE | %s", msg)
+    except Exception:
+        pass
 
 
 def _config():
@@ -613,7 +625,9 @@ def self_update(dest_root=None, target_tag: str = "", force: bool = False, *, be
                 return result
         tmp_dir = pathlib.Path(tempfile.mkdtemp(prefix="fysb_upd_"))
         tmp_zip = tmp_dir / "update.zip"
+        _stage(f"download started: {rel.get('tag')} -> {rel.get('name')}")
         _download(rel["url"], tmp_zip)
+        _stage(f"download complete: {tmp_zip.stat().st_size} bytes")
         try:
             if tmp_zip.stat().st_size > MAX_ZIP_BYTES:
                 result["detail"] = "حجم الحزمة أكبر من الحد المسموح — أُلغي التثبيت"
@@ -631,10 +645,12 @@ def self_update(dest_root=None, target_tag: str = "", force: bool = False, *, be
                     expected_sha = ""
             require_sha = (os.getenv("UPDATE_REQUIRE_SHA256", "0").strip() == "1")
             if expected_sha:
+                _stage("sha256 verification started")
                 if not verify_sha256(tmp_zip, expected_sha):
                     result["detail"] = "فشل التحقق من بصمة SHA-256 للحزمة — أُلغي التثبيت لحماية النظام"
                     return result
                 result["sha256_verified"] = True
+                _stage("sha256 verified OK")
             elif require_sha:
                 result["detail"] = "بصمة SHA-256 مطلوبة (UPDATE_REQUIRE_SHA256=1) ولم تتوفر في الإصدار — أُلغي التثبيت"
                 return result
@@ -646,10 +662,13 @@ def self_update(dest_root=None, target_tag: str = "", force: bool = False, *, be
             if before_install is not None:
                 before_install(dict(result))
             # Save automatic pre-update rollback snapshot of current live code
+            _stage("rollback snapshot started")
             snap = create_rollback_snapshot(dest_root, result["local"] or "")
             if snap is not None:
                 result["rollback_backup"] = snap.name
+            _stage("rollback snapshot done")
             result["files"] = safe_extract(tmp_zip, dest_root)
+            _stage(f"extract complete: {result['files']} files")
             # v7.0.1: ensure newly added requirements (e.g. Pillow) are installed
             # on existing hosts updating via /update without manual pip commands.
             try:
@@ -672,6 +691,7 @@ def self_update(dest_root=None, target_tag: str = "", force: bool = False, *, be
             except Exception:
                 pass
         result["status"] = "updated"
+        _stage(f"install OK: {result.get('local')} -> {result.get('remote')}")
         return result
     except Exception as exc:
         result["detail"] = f"{type(exc).__name__}: {exc}"
@@ -728,6 +748,7 @@ def _prepare_for_restart() -> None:
 
 
 def restart() -> None:
+    _stage("restart requested (os.execve)")
     """إعادة تشغيل العملية نفسها لتحميل الكود الجديد (استبدال فوري آمن للعملية)."""
     _prepare_for_restart()
     env = os.environ.copy()

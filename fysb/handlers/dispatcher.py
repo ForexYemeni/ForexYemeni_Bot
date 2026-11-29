@@ -979,6 +979,8 @@ async def _route_admin(q, context, uid: int, action: str):
         await admin_system.admin_button_eye_clear(q, uid, context, bot)
     elif act == "togglestalegate":
         await admin_system.admin_toggle_stale_gate(q, uid, context, bot)
+    elif act == "togglereplace":
+        await admin_system.admin_toggle_replace(q, uid, context, bot)
     elif act == "togglerepaint":
         await admin_system.admin_toggle_repaint(q, uid, context, bot)
     elif act == "togglelock50":

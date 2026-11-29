@@ -54,6 +54,36 @@ def safe(s) -> str:
     return html.escape(str(s if s is not None else ""))
 
 
+# v8.14.27 — «الاستبدال الملكي» — قائمة بطاقات المحتوى الدائم التي لا تُحذف
+# أبداً حتى مع تفعيل الوضع (قاعدة الأمان: عند الشك يُضاف البند هنا).
+_REPLACE_KEEP_ACTIONS = frozenset({
+    "signalview",       # بطاقة الإشارة وتفاصيلها (a: و u:) — المتتبع الحي يثبّت مراجعها ويعيد رسمها
+    "scale",            # a:scale:* — بطاقات الميزان الملكي (v8.14.23–25): صفحات القياس والمشغول والنتائج
+    "reports",          # مركز التقارير الملكي
+    "repfb",            # صفحات مركز التقارير الفرعية (التقارير والدِجِست وبطاقات الصور)
+    "enginediagprobe",  # بطاقة /probe التشخيصية للمحرك
+})
+# fyprobe (اختبار الحرس الملكي — بطاقة الدليل) يُحمى مباشرة بالبيانات الكاملة أدناه.
+
+
+def _replace_act_of(data: str) -> str:
+    """The action token of a callback (`a:scale:run` -> `scale`, `fyprobe` -> itself)."""
+    parts = (data or "").split(":")
+    return parts[1] if len(parts) >= 2 else (data or "")
+
+
+async def _royal_replace_delete(q) -> None:
+    """v8.14.27 — حذف الصفحة القديمة بعد وصول الجديدة كاملة (تزيين لا أساس).
+    كل استثناء يُبتلع بصمت (التسليم لا يعتمد على الحذف أبداً)، ولا تُلمس
+    إلا q.message (الضغطات المتسارعة لا تقتل بعضها — أسوأ حالة: صفحتان)."""
+    try:
+        deleter = getattr(q.message, "delete", None)
+        if callable(deleter):
+            await deleter()
+    except Exception:
+        pass
+
+
 async def _send_guarded(send_fn, text: str, markup=None):
     """Bulletproof Telegram sender: tries full HTML + styled buttons first,
     then automatically degrades (strip Bot API 9.4 styles -> repaired HTML ->
@@ -106,6 +136,14 @@ async def render(q, text: str, markup=None, bot=None, force_new: bool = False):
         callback_feedback.page_delivered(q)
         log.info("PAGE RENDERED | user=%s | method=new_message | %.0fms",
                  q.from_user.id, (time.monotonic() - t0) * 1000)
+        # v8.14.27 — «الاستبدال الملكي»: عند تفعيل nav_replace_mode (لجميع
+        # الحسابات — هذا المسار مركزي لكل المستخدمين) تُحاول حذف الصفحة القديمة
+        # بعد نجاح الإرسال بالكامل فقط. بطاقات المحتوى الدائم (القائمة أعلاه +
+        # fyprobe) لا تُحذف أبداً، والفشل هنا يبتلع بصمت — التسليم أساس والحذف تزيين.
+        if (db.get_setting("nav_replace_mode", "0") == "1"
+                and (q.data or "") != "fyprobe"
+                and _replace_act_of(q.data or "") not in _REPLACE_KEEP_ACTIONS):
+            await _royal_replace_delete(q)
         return msg
 
     chat = getattr(q.message, "chat", None) if q.message is not None \

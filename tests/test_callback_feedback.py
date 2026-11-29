@@ -414,6 +414,10 @@ def test_full_dispatcher_renders_while_default_pool_is_busy(monkeypatch):
 
 def test_error_response_finishes_watchdog_without_repeating_action(monkeypatch):
     async def run():
+        # v8.17.2 — deterministic under loaded CI runners: the 0.75s progress
+        # notice must NOT race this test's intent (the error card alone). The
+        # watchdog still finishes honestly; the progress path is pinned HIGH.
+        monkeypatch.setattr(feedback, "PROGRESS_DELAY_SECONDS", 30)
         q = query()
         actions = []
 

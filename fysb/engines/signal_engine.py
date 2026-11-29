@@ -181,6 +181,53 @@ def _no_setup_reason_ar(allowed: list[str], diag: list[dict]) -> str:
             "فور اكتمال الشروط تُولَّد الإشارة فوراً وبكل حقيقة")
 
 
+def _private_dup_verdict(c, dup, created_by: int, *, grace_seconds: int = 120) -> str:
+    """v8.14.26 — verdict for a private SIGNAL_NOW duplicate row:
+      * 'fresh'       — born within the grace window (a delivery may be in
+                        flight RIGHT NOW): treated as an honest duplicate,
+                        never touched (fail-closed).
+      * 'delivered'   — actually delivered to its requester: the honest
+                        duplicate answer stands.
+      * 'undelivered' — born but never delivered: it must NEVER block the
+                        requester's next chance on this market — the caller
+                        closes it honestly and continues the fresh scan.
+    """
+    try:
+        born = _parse_iso_utc(dup["created_at"] or "")
+        if born is not None and (config_now() - born).total_seconds() < grace_seconds:
+            return "fresh"
+    except Exception:
+        return "fresh"   # unknown age → never touch (fail closed to duplicate)
+    got = c.execute("SELECT 1 FROM signal_deliveries WHERE user_id=? AND signal_id=? LIMIT 1",
+                    (int(created_by), int(dup["id"]))).fetchone()
+    return "delivered" if got else "undelivered"
+
+
+def _close_undelivered_row(c, user_id: int, signal_id: int) -> bool:
+    got = c.execute("SELECT 1 FROM signal_deliveries WHERE user_id=? AND signal_id=? LIMIT 1",
+                    (int(user_id), int(signal_id))).fetchone()
+    if got:
+        return False
+    cur = c.execute(
+        """UPDATE signals SET status='EXPIRED', closed_at=?
+           WHERE id=? AND (closed_at IS NULL OR closed_at='')
+           AND source='SIGNAL_NOW' AND created_by=?""",
+        (config.now(), int(signal_id), int(user_id)))
+    return bool(cur.rowcount)
+
+
+def close_undelivered_private_signal(user_id: int, signal_id: int, conn=None) -> bool:
+    """v8.14.26 — «الفرصة لا تُحبس»: close a born-but-never-delivered private
+    signal as EXPIRED (honest death) so it can never hold the requester's
+    duplicate key hostage. Returns True when a row was closed. Idempotent —
+    delivered and already-closed rows are never touched."""
+    if conn is not None:
+        return _close_undelivered_row(conn, user_id, signal_id)
+    from fysb.engines import issuance
+    with issuance.serialized() as _c:
+        return _close_undelivered_row(_c, user_id, signal_id)
+
+
 def generate_signal(symbol: str, timeframe: str = "", force: bool = False,
                     only_strategies: list[str] | None = None,
                     source: str = "AUTO", created_by: int = 0) -> dict:
@@ -635,7 +682,7 @@ def generate_signal(symbol: str, timeframe: str = "", force: bool = False,
             return {"status": "REJECTED", "signal_id": None, "reason": final_risk.reason, "score": best.score}
         if sig_source == "SIGNAL_NOW" and int(created_by or 0) > 0:
             dup = c.execute(
-                """SELECT id FROM signals WHERE source='SIGNAL_NOW' AND created_by=? AND symbol=?
+                """SELECT id, created_at FROM signals WHERE source='SIGNAL_NOW' AND created_by=? AND symbol=?
                    AND direction=? AND timeframe=?
                    AND (
                        ((closed_at IS NULL OR closed_at='')
@@ -658,8 +705,22 @@ def generate_signal(symbol: str, timeframe: str = "", force: bool = False,
                    ) LIMIT 1""",
                 (symbol, best.direction, entry_tf, open_cutoff, closed_cutoff),
             ).fetchone()
+        is_private_press = (sig_source == "SIGNAL_NOW" and int(created_by or 0) > 0)
         if dup and not force:
-            return {"status": "DUPLICATE", "signal_id": dup["id"], "reason": "recent duplicate", "score": best.score}
+            if is_private_press:
+                verdict = _private_dup_verdict(c, dup, int(created_by or 0))
+                if verdict == "delivered" or verdict == "fresh":
+                    return {"status": "DUPLICATE", "signal_id": dup["id"], "reason": "recent duplicate", "score": best.score}
+                # v8.14.26 — «الفرصة لا تُحبس»: the previous private signal was
+                # born but NEVER delivered to its requester — it closes honestly
+                # and the fresh scan continues; a failed delivery never holds
+                # the chance hostage.
+                close_undelivered_private_signal(int(created_by or 0), dup["id"], conn=c)
+                _log_run(symbol, entry_tf, "PRIVATE_DUP_CLOSED_UNDELIVERED",
+                         f"signal #{dup['id']} closed undelivered — the chance is freed")
+                dup = None
+            else:
+                return {"status": "DUPLICATE", "signal_id": dup["id"], "reason": "recent duplicate", "score": best.score}
 
         # 15: store (full precision floats; formatting happens only at display).
         # Birth truth: the birth quote is stored (live_px) and an at-market or

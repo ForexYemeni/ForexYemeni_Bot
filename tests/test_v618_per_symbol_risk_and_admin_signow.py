@@ -18,14 +18,14 @@ from fysb.services import users as users_service
 
 
 def _insert_sig(symbol="XAUUSD", direction="BUY", tf="M15", entry=2600.0,
-                source="AUTO", created_by=0, status="ACTIVE"):
+                source="AUTO", created_by=0, status="ACTIVE", hit_tp=0):
     with db.tx(immediate=True) as c:
         cur = c.execute(
             """INSERT INTO signals(symbol,direction,timeframe,entry,stop,tp1,tp2,tp3,targets,
-               rr,score,strategy,reason,status,source,created_by,created_at)
-               VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+               rr,score,strategy,reason,status,source,created_by,created_at,hit_tp)
+               VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
             (symbol, direction, tf, entry, entry - 10, entry + 20, entry + 40, entry + 60, "",
-             2.5, 85, "SMC", "test", status, source, created_by, config.now()),
+             2.5, 85, "SMC", "test", status, source, created_by, config.now(), hit_tp),
         )
         return cur.lastrowid
 
@@ -98,9 +98,12 @@ class TestV618MultiMarketRiskAndAdminSignow(unittest.TestCase):
         self.assertEqual(db.get_setting_int("max_open_signals", 0), 12)
 
         # Open 3 XAUUSD AUTO signals -> XAUUSD hits per-symbol cap (3/3)
-        _insert_sig(symbol="XAUUSD", entry=2600.0, source="AUTO")
-        _insert_sig(symbol="XAUUSD", entry=2610.0, source="AUTO")
-        _insert_sig(symbol="XAUUSD", entry=2620.0, source="AUTO")
+        # v8.14.26 — SECURED opens (TP1 banked): this test isolates the
+        # per-symbol CAP; the insurance gate legitimately refuses unsecured
+        # stacks, so the seeds stand above the breakeven floor.
+        _insert_sig(symbol="XAUUSD", entry=2600.0, source="AUTO", status="TP1_HIT", hit_tp=1)
+        _insert_sig(symbol="XAUUSD", entry=2610.0, source="AUTO", status="TP1_HIT", hit_tp=1)
+        _insert_sig(symbol="XAUUSD", entry=2620.0, source="AUTO", status="TP1_HIT", hit_tp=1)
 
         gold_dec = risk.check_signal("XAUUSD", rr=2.5, atr_pct_value=1.0, source="AUTO")
         self.assertFalse(gold_dec.allowed)

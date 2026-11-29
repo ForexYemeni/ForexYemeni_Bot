@@ -21,6 +21,7 @@ STALE_GATE_KEY = "honesty_stale_gate"        # "1" = law active (default)
 CLOSED_ONLY_KEY = "no_repaint_closed_only"   # "1" = law active (default)
 LOCK50_KEY = "lock_50_enabled"               # "1" = royal lock armed (default)
 LOCK_PIPS_KEY = "lock_pips"                  # v8.14.17 — the owner's editable threshold
+TP1_BE_KEY = "tp1_be_default"                # v8.14.26 — الخروج الملكي الكامل (default ON)
 
 
 def lock_pips() -> int:
@@ -49,6 +50,15 @@ def lock50_enabled() -> bool:
     threshold at 0.01 lot is LOCKED — it can never close below it, whatever
     the retrace."""
     return (db.get_setting(LOCK50_KEY, "1") or "1") == "1"
+
+
+def tp1_be_default() -> bool:
+    """v8.14.26 — الخروج الملكي الكامل: the moment TP1 banks, the stop is
+    DECLARED live at the entry price (the breakeven floor becomes visible on
+    every surface). ON by default — the measured TP1-bank floor of the Royal
+    Scale is exactly this construction; the return-to-entry close machinery
+    (never a loss after TP1) always governs regardless of this flag."""
+    return (db.get_setting(TP1_BE_KEY, "1") or "1") == "1"
 
 
 def stale_gate_enabled() -> bool:

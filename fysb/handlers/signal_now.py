@@ -543,10 +543,19 @@ async def pick_strategy(q, uid: int, context, bot, strategy: str) -> None:
             # v6.14.0 PRIVACY: regular user's Signal-Now is delivered PRIVATELY
             # to the requester only — never broadcast publicly to other users/channels.
             delivered = await _deliver_private_signal(bot, uid, sig) if sig else False
+            closed_undelivered = False
+            if sig and not delivered:
+                # v8.14.26 — «الفرصة لا تُحبس»: an undelivered newborn closes
+                # honestly and frees the requester's next chance immediately.
+                from fysb.engines.signal_engine import close_undelivered_private_signal
+                closed_undelivered = await afn.run(close_undelivered_private_signal, uid, sig["id"])
             delivery_line = (
                 "▎🔒 إشارة خاصة لك وحدك — وصلتك أعلاه (استُهلكت من حدك اليومي)"
                 if delivered else
-                "▎⚠️ تعذر تسليم الإشارة (تأكد من توفر رصيد في حدك اليومي)"
+                ("▎⚠️ تعذر تسليم الإشارة (حدك اليومي على الأرجح) — أُغلقت بأدب ولم تُحجز فرصتك: "
+                 "اضغط «⚡ إشارة الآن» مجدداً فوراً"
+                 if closed_undelivered else
+                 "▎⚠️ تعذر تسليم الإشارة (تأكد من توفر رصيد في حدك اليومي)")
             )
         win_strat = sig.get("strategy") or strategy
         strat_disp = (
@@ -666,6 +675,11 @@ async def run_due_watchers(app) -> None:
             else:
                 ok_priv = await _deliver_private_signal(app.bot, uid, sig)
                 sent_n = 1 if ok_priv else 0
+                if not ok_priv:
+                    # v8.14.26 — «الفرصة لا تُحبس»: the watcher's undelivered
+                    # newborn closes honestly instead of blocking the user.
+                    from fysb.engines.signal_engine import close_undelivered_private_signal
+                    await afn.run(close_undelivered_private_signal, uid, sig["id"])
             try:
                 await app.bot.send_message(uid,
                     f"🔔 <b>البحث التلقائي أثمر — صدرت الإشارة الحقيقية #{seq_of(sig['id'])}</b> "

@@ -2011,6 +2011,8 @@ def risk_board_text() -> str:
     from both the admin callback and the EOD renewal in the tracker loop)."""
     ks = db.kill_switch_on()
     vf = db.get_setting("volatility_filter", "1")
+    be_def = db.get_setting("tp1_be_default", "1") == "1"
+    ins_g = db.get_setting("insurance_gate", "1") == "1"
     eod_t = db.get_setting("eod_close_utc", "21:30")
     eod_on = db.get_setting("eod_close_enabled", "1") == "1"
     last = db.get_setting("eod_last_close_date", "—")
@@ -2030,6 +2032,8 @@ def risk_board_text() -> str:
     lines = ["🛡 <b>محرك إدارة المخاطر</b>",
              f"⛔ Kill Switch: <b>{'مفعل — يمنع أي إشارة جديدة' if ks else 'غير مفعل'}</b>",
              f"🌊 فلتر التقلب: <b>{'مفعل' if vf == '1' else 'متوقف'}</b>",
+             f"🔒 الخروج الملكي الكامل (TP1→تعادل): <b>{'مفعل — الوقف يُعلن عند نقطة الدخول فور تحقق الهدف الأول' if be_def else 'موقف الإعلان (حماية عودة التعادل باقية دائماً)'}</b>",
+             f"⚖️ بوابة التأمين: <b>{'مفعلة — لا توليد AUTO جديد على سوق فيه صفقة مفتوحة غير مؤمّنة' if ins_g else 'متوقفة (سقف السوق فقط يحكم)'}</b>",
              f"🌙 إغلاق يوم التداول اليومي: <b>{'مفعل ' + eod_t + ' UTC' if eod_on else 'متوقف'}</b>"
              f" · آخر إغلاق: <b>{last}</b>",
              "<blockquote>▎💡 <b>مفتاح القتل للطوارئ فقط</b>: يوقف إصدار كل الإشارات الجديدة فوراً "
@@ -2046,6 +2050,8 @@ def risk_board_text() -> str:
 
 
 async def admin_risk(q, uid, context, bot):
+    be_on = await afn.run(db.get_setting, "tp1_be_default", "1") == "1"
+    ins_on = await afn.run(db.get_setting, "insurance_gate", "1") == "1"
     keys = [
         ("risk_per_signal_pct", "المخاطرة لكل إشارة", 0.1, 0.1),
         ("max_daily_risk_pct", "أقصى مخاطرة يومية", 0.5, 0.5),
@@ -2065,6 +2071,8 @@ async def admin_risk(q, uid, context, bot):
         val = await afn.run(db.get_setting_float, key, 0)
         rows_kb.append([kb.btn("➖", f"a:riskadj:{key}:-{step}"), kb.btn(f"{title} {val:g}", "a:plannoop"), kb.btn("➕", f"a:riskadj:{key}:{step}")])
     rows_kb.append([kb.btn("🌙 إغلاق يوم التداول الآن", "a:eodclosenow", style="success")])
+    rows_kb.append([kb.btn(f"{'🔒' if be_on else '🔓'} الخروج الملكي TP1→تعادل", "a:tp1be"),
+                    kb.btn(f"{'⚖️' if ins_on else '🚫'} بوابة التأمين", "a:insgate")])
     rows_kb.append([kb.btn("🧹 صفحة جديدة — مسح تاريخ الإشارات", "a:freshpage", style="danger")])
     rows_kb.append([kb.btn("⛔ تبديل Kill Switch", "a:killswitch", style="danger"),
                     kb.btn("🌊 فلتر التقلب", "a:volfilter", style="primary")])
@@ -2147,6 +2155,26 @@ async def admin_vol_filter(q, uid, context, bot):
     val = "0" if await afn.run(db.get_setting, "volatility_filter", "1") == "1" else "1"
     await afn.run(db.set_setting, "volatility_filter", val)
     await afn.run(audit_log.log, uid, f"volatility_filter:{val}")
+    await admin_risk(q, uid, context, bot)
+
+
+async def admin_tp1_be(q, uid, context, bot):
+    """v8.14.26 — الخروج الملكي الكامل: toggle the live TP1→breakeven stop
+    declaration. The return-to-entry close (never a loss after TP1) always
+    governs — this flag controls the visible royal declaration only."""
+    val = "0" if await afn.run(db.get_setting, "tp1_be_default", "1") == "1" else "1"
+    await afn.run(db.set_setting, "tp1_be_default", val)
+    await afn.run(audit_log.log, uid, f"tp1_be_default:{val}")
+    await admin_risk(q, uid, context, bot)
+
+
+async def admin_insgate(q, uid, context, bot):
+    """v8.14.26 — بوابة التأمين: toggle the AUTO-only issuance gate (a market
+    with open UNSECURED engine signals refuses new engine signals until they
+    bank TP1 or close). ⚡ إشارة الآن is NEVER touched by this gate."""
+    val = "0" if await afn.run(db.get_setting, "insurance_gate", "1") == "1" else "1"
+    await afn.run(db.set_setting, "insurance_gate", val)
+    await afn.run(audit_log.log, uid, f"insurance_gate:{val}")
     await admin_risk(q, uid, context, bot)
 
 

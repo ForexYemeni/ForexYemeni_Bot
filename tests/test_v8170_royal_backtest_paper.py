@@ -264,6 +264,57 @@ def _fire(data: str, ctx=None):
     return q, ctx
 
 
+def _canned_suite():
+    agg = {"strategy": "ALL", "trades": 12, "wins": 7, "win_rate": 58.3,
+           "tp1_pct": 66.7, "tp2_pct": 50.0, "tp3_pct": 33.3, "sl_pct": 25.0,
+           "be_pct": 8.3, "open_n": 0, "avg_r": 0.42, "total_r": 5.0,
+           "pf": 1.6, "max_consec_losses": 3, "avg_mae_r": 0.31,
+           "by_direction": {"BUY": {"trades": 7, "win_rate": 57.1, "avg_r": 0.5},
+                            "SELL": {"trades": 5, "win_rate": 60.0, "avg_r": 0.3}}}
+    return {"params": {"symbol": "XAUUSD", "tf": "H1", "code": "ALL", "days": 90,
+                       "title": "XAUUSD", "bars": 2200, "bias_tf": "H4"},
+            "per_strategy": {"TREND": dict(agg, strategy="TREND")},
+            "aggregate": agg}
+
+
+async def _scenario(data: str, suite=None, card_png=None, fail=None):
+    """Fire a button AND drain its detached royal job on the SAME loop — the
+    exact production shape (spawn → await), so the valve contract is provable."""
+    q = MockQuery(data, ADMIN)
+    ctx = MockContext(bot=MockBot())
+    upd = type("Update", (), {})()
+    upd.callback_query = q
+    upd.effective_user = q.from_user
+    tasks = []
+    real_spawn = admin_royal_reports._spawn_bt_job
+
+    def capturing(bot, ud, sym, tf, code, days, deliver_to="me"):
+        t = real_spawn(bot, ud, sym, tf, code, days, deliver_to)
+        tasks.append(t)
+        return t
+
+    patches = [patch.object(admin_royal_reports, "_spawn_bt_job", capturing)]
+    if suite is not None:
+        patches.append(patch("fysb.services.backtest.run_backtest_suite",
+                             return_value=suite))
+    if fail is not None:
+        patches.append(patch("fysb.services.backtest.run_backtest_suite",
+                             side_effect=fail))
+    if card_png is not None:
+        patches.append(patch("fysb.ui.report_cards.render_backtest_card",
+                             return_value=card_png))
+    try:
+        for pm in patches:
+            pm.start()
+        await dispatcher.buttons(upd, ctx)
+        for t in tasks:
+            await t
+    finally:
+        for pm in patches:
+            pm.stop()
+    return q, ctx
+
+
 def test_backtest_page_royal_and_exact_routes():
     q, ctx = _fire("a:rbt")
     page = page_for(q, ctx)
@@ -276,29 +327,36 @@ def test_backtest_page_royal_and_exact_routes():
     assert any("شغّل الباك-تست الآن" in l for l in labels)
 
 
-def test_bt_run_delivers_png_and_persists_preset():
-    with patch("fysb.services.backtest.run_backtest_suite", return_value=_canned_suite()), \
-         patch("fysb.ui.report_cards.render_backtest_card",
-               return_value=b"\x89PNG\r\n\x1a\n" + b"0" * 20000):
-        q, ctx = _fire("a:rbtrun:XAUUSD:H1:ALL:90")
-    assert any(str(p["chat_id"]) == str(ADMIN) for p in ctx.bot.photos)
+def test_bt_run_instant_ack_then_png_delivery():
+    """THE VALVE CONTRACT: the route answers instantly (waiting page) and the
+    heavy job runs detached — the finished card is delivered to the owner chat
+    with share buttons."""
+    png = b"\x89PNG\r\n\x1a\n" + b"0" * 20000
+    q, ctx = asyncio.run(_scenario("a:rbtrun:XAUUSD:H1:ALL:90",
+                                   suite=_canned_suite(), card_png=png))
+    # the waiting page is what the PRESS delivered (fast, before any work)
     page = page_for(q, ctx)
-    assert "صفقات مُحاكاة: <b>12</b>" in page and "PF <b>1.6" in page
-    assert db.get_setting("bt_last_sym") == "XAUUSD"
-    assert db.get_setting("bt_last_days") == "90"
-    datas = [b.callback_data for row in page_markup_for(q, ctx).inline_keyboard
-             for b in row]
+    assert "جارٍ التنفيذ" in page and "ستصل البطاقة الفاخرة هنا" in page
+    # the detached job delivered the card + the follow-up with share buttons
+    assert any(str(p["chat_id"]) == str(ADMIN) for p in ctx.bot.photos)
+    follow = [m for m in ctx.bot.sent
+              if str(m.get("chat_id")) == str(ADMIN) and "اكتمل الباك-تست" in str(m.get("text", ""))]
+    assert follow, "the completion follow-up with share buttons must arrive"
+    mk = follow[-1].get("reply_markup")
+    datas = [b.callback_data for row in mk.inline_keyboard for b in row]
     assert "a:rbtshare:ch:XAUUSD:H1:ALL:90" in datas
     assert "a:rbtshare:all:XAUUSD:H1:ALL:90" in datas
+    assert db.get_setting("bt_last_sym") == "XAUUSD"
+    assert db.get_setting("bt_last_days") == "90"
 
 
 def test_bt_run_failure_is_honest_zero_fabrication():
-    with patch("fysb.services.backtest.run_backtest_suite",
-               side_effect=RuntimeError("yahoo unreachable")):
-        q, ctx = _fire("a:rbtrun:XAUUSD:H1:ALL:90")
-    page = page_for(q, ctx)
-    assert "فشل صادق" in page and "yahoo unreachable" in page
+    q, ctx = asyncio.run(_scenario("a:rbtrun:XAUUSD:H1:ALL:90",
+                                   fail=RuntimeError("yahoo unreachable")))
     assert ctx.bot.photos == []                        # no fake image, ever
+    honest = [m for m in ctx.bot.sent
+              if "فشل صادق" in str(m.get("text", "")) and "yahoo unreachable" in str(m.get("text", ""))]
+    assert honest, "the honest failure must reach the owner chat"
 
 
 def test_bt_share_to_channels_reaches_enabled_channels():
@@ -313,6 +371,19 @@ def test_bt_share_to_channels_reaches_enabled_channels():
     assert "-100777" in chats
     page = page_for(q, ctx2)
     assert "تم الإرسال (ch)" in page
+
+
+def test_bt_share_without_cache_spawns_the_royal_job():
+    """No cache ⇒ the share press NEVER blocks: instant ack + detached job
+    delivering straight to the target."""
+    png = b"\x89PNG\r\n\x1a\n" + b"9" * 15000
+    with db.conn() as c:
+        c.execute("INSERT INTO broadcast_channels(chat_id,title,enabled,created_at,updated_at) "
+                  "VALUES('-100999','Royal',1,'2026-01-01','2026-01-01')")
+    q, ctx = asyncio.run(_scenario("a:rbtshare:ch:XAUUSD:H1:ALL:90",
+                                   suite=_canned_suite(), card_png=png))
+    assert "-100999" in [str(p["chat_id"]) for p in ctx.bot.photos]
+    assert "جارٍ التنفيذ" in page_for(q, ctx)          # the instant share ack
 
 
 def test_paper_ui_toggle_report_and_schedule():
@@ -349,6 +420,27 @@ class _App:
         self.bot = MockBot()
 
 
+async def _tick_scenario(app):
+    """Run the tick AND drain its detached scheduled jobs on the SAME loop —
+    the exact production shape (spawn → await)."""
+    tasks = []
+    real = background._sched_job
+
+    def capturing(bot, family, per, target):
+        t = asyncio.get_running_loop().create_task(real(bot, family, per, target))
+        tasks.append(t)
+        return t
+
+    pm = patch.object(background, "_spawn_sched_job", capturing)
+    pm.start()
+    try:
+        await background._royal_reports_tick(app)
+        for t in tasks:
+            await t
+    finally:
+        pm.stop()
+
+
 def test_scheduler_delivers_backtest_once_per_period():
     db.set_setting("bt_sched_enabled", "1")
     db.set_setting("bt_sched_period", "daily")
@@ -358,15 +450,18 @@ def test_scheduler_delivers_backtest_once_per_period():
     db.set_setting("bt_last_code", "ALL")
     db.set_setting("bt_sched_days", "90")
     app = _App()
-    with patch("fysb.services.backtest.run_backtest_suite", return_value=_canned_suite()), \
-         patch("fysb.ui.report_cards.render_backtest_card",
-               return_value=b"\x89PNG\r\n\x1a\n" + b"0" * 18000):
-        asyncio.run(background._royal_reports_tick(app))
-        assert app.bot.photos and str(app.bot.photos[0]["chat_id"]) == str(ADMIN)
-        n = len(app.bot.photos)
-        asyncio.run(background._royal_reports_tick(app))     # same period → silent
-        assert len(app.bot.photos) == n
-    assert db.get_setting("bt_sched_last")                    # stamped honestly
+
+    async def run():
+        with patch("fysb.services.backtest.run_backtest_suite", return_value=_canned_suite()), \
+             patch("fysb.ui.report_cards.render_backtest_card",
+                   return_value=b"\x89PNG\r\n\x1a\n" + b"0" * 18000):
+            await _tick_scenario(app)
+            assert app.bot.photos and str(app.bot.photos[0]["chat_id"]) == str(ADMIN)
+            n = len(app.bot.photos)
+            await _tick_scenario(app)                    # same period → silent
+            assert len(app.bot.photos) == n
+    asyncio.run(run())
+    assert db.get_setting("bt_sched_last")                # launch-stamped honestly
 
 
 def test_scheduler_paper_report_and_channel_target():
@@ -377,9 +472,12 @@ def test_scheduler_paper_report_and_channel_target():
         c.execute("INSERT INTO broadcast_channels(chat_id,title,enabled,created_at,updated_at) "
                   "VALUES('-100888','R',1,'2026-01-01','2026-01-01')")
     app = _App()
-    with patch("fysb.ui.report_cards.render_paper_card",
-               return_value=b"\x89PNG\r\n\x1a\n" + b"0" * 12000):
-        asyncio.run(background._royal_reports_tick(app))
+
+    async def run():
+        with patch("fysb.ui.report_cards.render_paper_card",
+                   return_value=b"\x89PNG\r\n\x1a\n" + b"0" * 12000):
+            await _tick_scenario(app)
+    asyncio.run(run())
     chats = [str(p["chat_id"]) for p in app.bot.photos]
     assert "-100888" in chats
     assert db.get_setting("paper_sched_last")
@@ -389,10 +487,55 @@ def test_scheduler_failure_never_fabricates_and_never_dies():
     db.set_setting("bt_sched_enabled", "1")
     db.set_setting("bt_sched_period", "daily")
     app = _App()
-    with patch("fysb.services.backtest.run_backtest_suite",
-               side_effect=RuntimeError("offline")):
-        asyncio.run(background._royal_reports_tick(app))     # swallowed + logged
-    assert app.bot.photos == [] and db.get_setting("bt_sched_last", "") == ""
+
+    async def run():
+        with patch("fysb.services.backtest.run_backtest_suite",
+                   side_effect=RuntimeError("offline")):
+            await _tick_scenario(app)                     # swallowed + logged
+    asyncio.run(run())
+    assert app.bot.photos == []
+    assert db.get_setting("bt_sched_last", "") != ""      # stamped at launch (once per period)
+
+
+def test_legacy_btrun_route_never_blocks_the_valve():
+    """The OWNER's log showed the legacy a:btrun timing out — its route must
+    ack instantly and deliver detached, engine untouched."""
+    import sys as _sys
+    fake = _sys.modules.setdefault("fysb.engines.backtest", type(_sys)("fysb.engines.backtest"))
+    fake.run_backtest = lambda *a, **k: (_ for _ in ()).throw(AssertionError("must run detached"))
+    fake.format_report = lambda rep: "🧪 legacy report"
+    from fysb.handlers import admin_trading
+    real = admin_trading._legacy_bt_job
+
+    async def scenario():
+        q = MockQuery("a:btrun:BTCUSD:M15", ADMIN)
+        ctx = MockContext(bot=MockBot())
+        upd = type("Update", (), {})()
+        upd.callback_query = q
+        upd.effective_user = q.from_user
+        tasks = []
+
+        async def capturing(bot, uid, sym, tf, sc_mode, strats, min_sc):
+            # the route create_task()s us — so we must be a COROUTINE function
+            t = asyncio.get_running_loop().create_task(
+                real(bot, uid, sym, tf, sc_mode, strats, min_sc))
+            tasks.append(t)
+            return t
+
+        with patch.object(admin_trading, "_legacy_bt_job", capturing), \
+             patch("fysb.engines.backtest.run_backtest",
+                   side_effect=lambda *a, **k: type("R", (), {"filled_trades": 3, "net_r": 1.5})()):
+            await dispatcher.buttons(upd, ctx)
+            page = page_for(q, ctx)
+            assert "جارٍ تشغيل الاختبار التاريخي" in page      # instant ack
+            for t in tasks:
+                await t
+        return q, ctx
+
+    q, ctx = asyncio.run(scenario())
+    delivered = [m for m in ctx.bot.sent
+                 if str(m.get("chat_id")) == str(ADMIN) and "legacy report" in str(m.get("text", ""))]
+    assert delivered, "the detached legacy report must reach the owner chat"
 
 
 def test_trading_hub_carries_royal_reports():

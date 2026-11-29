@@ -692,14 +692,15 @@ async def tracker_loop(app):
         await asyncio.sleep(60)
 
 
-async def _royal_report_send(app, png: bytes, caption: str, target: str) -> tuple[int, int]:
-    """v8.17.0 — deliver a scheduled royal report PNG: me / channels / all."""
+async def _royal_report_send(bot, png: bytes, caption: str, target: str) -> tuple[int, int]:
+    """v8.17.1 — deliver a scheduled royal report PNG: me / channels / all
+    (bot passed directly — one delivery truth shared with the button flows)."""
     sent = failed = 0
     import io as _io
     if target == "me":
         try:
-            await app.bot.send_photo(config.ADMIN_ID, _io.BytesIO(png),
-                                     caption=caption[:1024], parse_mode="HTML")
+            await bot.send_photo(config.ADMIN_ID, _io.BytesIO(png),
+                                 caption=caption[:1024], parse_mode="HTML")
             sent += 1
         except Exception:
             failed += 1
@@ -709,8 +710,8 @@ async def _royal_report_send(app, png: bytes, caption: str, target: str) -> tupl
         targets = await afn.run(_active_channel_chat_ids)
         for t in targets:
             try:
-                await app.bot.send_photo(t, _io.BytesIO(png), caption=caption[:1024],
-                                         parse_mode="HTML")
+                await bot.send_photo(t, _io.BytesIO(png), caption=caption[:1024],
+                                     parse_mode="HTML")
                 sent += 1
             except Exception:
                 failed += 1
@@ -719,8 +720,8 @@ async def _royal_report_send(app, png: bytes, caption: str, target: str) -> tupl
     from fysb.services import broadcast as _bc
     fid = ""
     try:
-        m = await app.bot.send_photo(config.ADMIN_ID, _io.BytesIO(png),
-                                     caption=caption[:1024], parse_mode="HTML")
+        m = await bot.send_photo(config.ADMIN_ID, _io.BytesIO(png),
+                                 caption=caption[:1024], parse_mode="HTML")
         fid = getattr(getattr(m, "photo", None)[-1] if getattr(m, "photo", None) else None,
                       "file_id", "") or ""
     except Exception:
@@ -728,21 +729,16 @@ async def _royal_report_send(app, png: bytes, caption: str, target: str) -> tupl
     if fid:
         bid = await afn.run(_bc.create, config.ADMIN_ID, "all", "", caption, fid)
         targets = await afn.run(_bc.audience_ids, "all", "")
-        asyncio.create_task(_bc.run_broadcast(bid, app.bot, targets))
+        asyncio.create_task(_bc.run_broadcast(bid, bot, targets))
         return len(targets), 0
     return 0, 0
 
 
 async def _royal_reports_tick(app):
-    """v8.17.0 — the owner's scheduled royal reports: the REAL backtest and the
-    WATCHED-PAPER monitor, delivered automatically daily/weekly/monthly to
-    me / channels / everyone. Once per period (guarded by *_sched_last)."""
-    from fysb.services import backtest as _bt
-    from fysb.services import paper as _pp
-    from fysb.ui import report_cards as _rc
-    now = datetime.now(timezone.utc)
-    stamps = {"daily": now.strftime("%Y-%m-%d"), "weekly": now.strftime("%G-W%V"),
-              "monthly": now.strftime("%Y-%m")}
+    """v8.17.1 — the owner's scheduled royal reports: LAUNCH-AND-STAMP with a
+    detached job — the tracker pulse NEVER blocks on the heavy fetch/replay
+    (stamped at launch = once per period; failures are logged honestly)."""
+    bot = app.bot
 
     async def _one(family: str, enabled_key: str, last_key: str,
                    period_key: str, target_key: str):
@@ -750,43 +746,60 @@ async def _royal_reports_tick(app):
         if en != "1":
             return
         per = await afn.run(db.get_setting, period_key, "daily")
-        stamp = stamps.get(per)
+        now = datetime.now(timezone.utc)
+        stamp = {"daily": now.strftime("%Y-%m-%d"), "weekly": now.strftime("%G-W%V"),
+                 "monthly": now.strftime("%Y-%m")}.get(per)
         if not stamp:
             return
         last = await afn.run(db.get_setting, last_key, "")
         if last == stamp:
             return
-        try:
-            if family == "bt":
-                sym = await afn.run(db.get_setting, "bt_last_sym", "XAUUSD")
-                tf = await afn.run(db.get_setting, "bt_last_tf", "H1")
-                code = await afn.run(db.get_setting, "bt_last_code", "ALL")
-                days = int(await afn.run(db.get_setting, "bt_sched_days", "90"))
-                suite = await afn.run(_bt.run_backtest_suite, sym, tf, days, code)
-                png = await afn.run(_rc.render_backtest_card, suite["params"], suite)
-                caption = (f"🧪 <b>الباك-تست الملكي التلقائي ({per})</b> — "
-                           f"{sym} · {tf}")[:1024]
-            else:
-                days = _PERIOD_WINDOW.get(per, 1)
-                st = await afn.run(_pp.paper_state)
-                stats = await afn.run(_pp.paper_stats, days, st["symbol"], st["tf"])
-                png = await afn.run(_rc.render_paper_card,
-                                    {"symbol": st["symbol"], "tf": st["tf"],
-                                     "days": days, "active": st["active"]}, stats)
-                caption = (f"📄 <b>الورقي المراقب التلقائي ({per})</b> — "
-                           f"{st['symbol']} · {st['tf']}")[:1024]
-            if png:
-                target = await afn.run(db.get_setting, target_key, "me")
-                sent, failed = await _royal_report_send(app, png, caption, target)
-                log.info("royal report %s (%s) sent=%s failed=%s", family, per, sent, failed)
-            await afn.run(db.set_setting, last_key, stamp)
-        except Exception:
-            log.exception("royal report %s failed (honest, no fabrication)", family)
+        target = await afn.run(db.get_setting, target_key, "me")
+        await afn.run(db.set_setting, last_key, stamp)      # launch-stamp: once per period
+        _spawn_sched_job(bot, family, per, target)
 
     await _one("bt", "bt_sched_enabled", "bt_sched_last",
                "bt_sched_period", "bt_sched_target")
     await _one("paper", "paper_sched_enabled", "paper_sched_last",
                "paper_sched_period", "paper_sched_target")
+
+
+def _spawn_sched_job(bot, family: str, per: str, target: str):
+    """v8.17.1 — the detached royal report launcher (module-level so the tests
+    can drain it deterministically on the same loop)."""
+    import asyncio as _aio
+    return _aio.get_running_loop().create_task(_sched_job(bot, family, per, target))
+
+
+async def _sched_job(bot, family: str, per: str, target: str) -> None:
+    """The detached scheduled royal report — build + deliver, honest failures."""
+    from fysb.services import backtest as _bt
+    from fysb.services import paper as _pp
+    from fysb.ui import report_cards as _rc
+    try:
+        if family == "bt":
+            sym = await afn.run(db.get_setting, "bt_last_sym", "XAUUSD")
+            tf = await afn.run(db.get_setting, "bt_last_tf", "H1")
+            code = await afn.run(db.get_setting, "bt_last_code", "ALL")
+            days = int(await afn.run(db.get_setting, "bt_sched_days", "90"))
+            suite = await afn.run(_bt.run_backtest_suite, sym, tf, days, code)
+            png = await afn.run(_rc.render_backtest_card, suite["params"], suite)
+            caption = (f"🧪 <b>الباك-تست الملكي التلقائي ({per})</b> — "
+                       f"{sym} · {tf}")[:1024]
+        else:
+            days = _PERIOD_WINDOW.get(per, 1)
+            st = await afn.run(_pp.paper_state)
+            stats = await afn.run(_pp.paper_stats, days, st["symbol"], st["tf"])
+            png = await afn.run(_rc.render_paper_card,
+                                {"symbol": st["symbol"], "tf": st["tf"],
+                                 "days": days, "active": st["active"]}, stats)
+            caption = (f"📄 <b>الورقي المراقب التلقائي ({per})</b> — "
+                       f"{st['symbol']} · {st['tf']}")[:1024]
+        if png:
+            sent, failed = await _royal_report_send(bot, png, caption, target)
+            log.info("royal report %s (%s) sent=%s failed=%s", family, per, sent, failed)
+    except Exception:
+        log.exception("royal report %s failed (honest, no fabrication)", family)
 
 
 _PERIOD_WINDOW = {"daily": 1, "weekly": 7, "monthly": 30}

@@ -29,6 +29,11 @@ BARS_PER_DAY = {"M1": 1440, "M5": 288, "M15": 96, "M30": 48,
                 "H1": 24, "H4": 6, "D1": 1, "W1": 1 / 5}
 
 WARMUP_BARS = 60          # minimum closed-bar window handed to a strategy
+# v8.17.1 — the live engine hands strategies ~150-300 closed bars (its fetch
+# outputsize); the replay matches that reality (last STRATEGY_WINDOW bars) —
+# this keeps long replays O(n*W) instead of O(n²) without changing any verdict
+# for strategies whose lookback fits the live window (all implemented ones).
+STRATEGY_WINDOW = 300
 DEFAULT_MAX_HOLD = 200    # bars a simulated trade may run before "open" state
 QUICK_CODES = ("ALL", "TREND", "CLASSIC", "SK", "ICHIMOKU",
                "PRICE_ACTION", "FIBONACCI", "ICT", "SMC")
@@ -194,11 +199,16 @@ def run_backtest(candles: list[dict], bias_candles: list[dict],
         raise RuntimeError("شموع غير كافية للباك-تست (أقل من نافذة الإحماء).")
 
     trades: list[dict] = []
+    bp0 = 0                         # moving bias pointer — both series are time-sorted
     i = WARMUP_BARS
     while i < len(candles) - 2:
-        window = candles[:i]                       # bars 0..i-1 CLOSED — bar i-1 is the signal bar
+        # bars i-STRATEGY_WINDOW..i-1 CLOSED — bar i-1 is the signal bar; the
+        # capped window is EXACTLY what the live engine hands its strategies.
+        window = candles[max(0, i - STRATEGY_WINDOW):i]
         dt_last = window[-1]["datetime"]
-        bias_win = [b for b in bias_candles if b["datetime"] <= dt_last] or window
+        while bp0 + 1 < len(bias_candles) and bias_candles[bp0 + 1]["datetime"] <= dt_last:
+            bp0 += 1
+        bias_win = bias_candles[max(0, bp0 + 1 - STRATEGY_WINDOW):bp0 + 1] or window
         ctx = Ctx(symbol=symbol, timeframe=timeframe, candles=window,
                   bias_candles=bias_win, market_row=market_row)
         try:

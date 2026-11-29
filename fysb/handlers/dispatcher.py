@@ -245,11 +245,15 @@ async def _buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
         except Exception:
             pass
         try:
-            await q.message.reply_text(
-                "⏱ <b>الضغطة تجاوزت المهلة الملكية</b> — المسار كان عالقاً وأُلغي تلقائياً.\n"
-                "✨ السبب الحقيقي سُجّل في «🩺 عين الأزرار» — أعد المحاولة، وإن تكررت "
-                "الضغطات الصامتة أرسل <code>/fix</code> للإصلاح الذاتي الفوري.",
-                parse_mode="HTML")
+            # v8.17.3 — the owner's decree: the valve TIMEOUT card is ADMIN-ONLY.
+            # Regular users NEVER see it (their evidence still lands in the eye);
+            # the spinner clears silently and their next press works normally.
+            if uid == config.ADMIN_ID:
+                await q.message.reply_text(
+                    "⏱ <b>الضغطة تجاوزت المهلة الملكية</b> — المسار كان عالقاً وأُلغي تلقائياً.\n"
+                    "✨ السبب الحقيقي سُجّل في «🩺 عين الأزرار» — أعد المحاولة، وإن تكررت "
+                    "الضغطات الصامتة أرسل <code>/fix</code> للإصلاح الذاتي الفوري.",
+                    parse_mode="HTML")
             feedback.page_delivered()
         except Exception:
             pass

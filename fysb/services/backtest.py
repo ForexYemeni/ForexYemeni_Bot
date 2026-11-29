@@ -23,6 +23,9 @@ HONESTY CONTRACT (the «مضمون 100%» law = zero errors + full honesty):
 """
 from __future__ import annotations
 
+import os
+import threading
+
 from fysb import config, db
 
 BARS_PER_DAY = {"M1": 1440, "M5": 288, "M15": 96, "M30": 48,
@@ -276,10 +279,102 @@ def _metrics(trades: list[dict], code: str, symbol: str, tf: str) -> dict:
     }
 
 
-def run_backtest_suite(symbol: str, tf: str, days: int,
-                       code: str = "ALL", max_hold: int = DEFAULT_MAX_HOLD) -> dict:
-    """Fetch real history once, replay ONE strategy or ALL of the registry."""
-    hist = fetch_history_sync(symbol, tf, days)
+# --- v8.17.3 «العزل الملكي» — the heavy replay NEVER touches the bot process ---
+BT_PROCESS_TIMEOUT_ALL = 300      # seconds — the ALL-strategies ceiling
+BT_PROCESS_TIMEOUT_ONE = 120      # seconds — one strategy ceiling
+
+_SLOT = threading.BoundedSemaphore(1)   # ONE backtest computation at a time, ever
+
+
+def try_acquire_slot() -> bool:
+    """The single-flight royal slot: stacked presses can NEVER multiply the
+    heavy CPU (the v8.17.2-era emergency root cause)."""
+    return _SLOT.acquire(blocking=False)
+
+
+def release_slot() -> None:
+    try:
+        _SLOT.release()
+    except ValueError:
+        pass
+
+
+def slot_free() -> bool:
+    acquired = try_acquire_slot()
+    if acquired:
+        release_slot()
+    return acquired
+
+
+_WORKER_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(
+    os.path.abspath(__file__))))
+
+
+def _worker_spec(fn, args, kwargs) -> dict:
+    """Export the computation as plain JSON data for the isolated worker."""
+    module = getattr(fn, "__module__", None)
+    qual = getattr(fn, "__qualname__", None)
+    if not module or not qual or "<locals>" in qual:
+        raise RuntimeError(
+            "الغرض المطلوب حسابه غير قابل للتصدير إلى العامل المنفصل.")
+    spec = {"module": module, "func": qual,
+            "args": list(args), "kwargs": dict(kwargs)}
+    code = getattr(fn, "__code__", None)
+    path = getattr(code, "co_filename", None)
+    if path:
+        spec["path"] = os.path.dirname(path)   # lets the child import the module
+    return spec
+
+
+def run_in_process(fn, *args, timeout: float = BT_PROCESS_TIMEOUT_ONE, **kwargs):
+    """The heavy royal computation in a DEDICATED WORKER PROCESS
+    (python -m fysb.services.backtest_worker): true parallelism — the bot's
+    event loop, memory and latency stay UNTOUCHED (no GIL fight, no GC storms
+    in the bot, and the child NEVER imports main.py or boots the bot). The
+    timeout kills the worker stone dead; a crashed worker is reported
+    honestly — never a silent stall, never a thread fallback that could stall
+    the bot again."""
+    import json
+    import subprocess
+    import sys as _sys
+    spec = _worker_spec(fn, args, kwargs)
+    try:
+        proc = subprocess.run(
+            [_sys.executable, "-m", "fysb.services.backtest_worker"],
+            input=json.dumps(spec, ensure_ascii=False).encode("utf-8"),
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            timeout=float(timeout), cwd=_WORKER_ROOT)
+    except subprocess.TimeoutExpired:
+        raise RuntimeError(
+            f"تجاوز الحساب المهلة الملكية ({int(timeout)} ثانية) — "
+            "قلّص النافذة أو اختر استراتيجية واحدة وأعد المحاولة.")
+    except OSError as e:
+        raise RuntimeError(f"تعذر تشغيل عامل الحساب المنفصل: {type(e).__name__}")
+    if proc.returncode != 0:
+        tail = (proc.stderr or b"")[-300:].decode("utf-8", "replace").strip()
+        raise RuntimeError(
+            f"انهار عامل الحساب المنفصل (exit {proc.returncode})"
+            + (f": {tail}" if tail else "") + " — أعد المحاولة.")
+    try:
+        out = json.loads(proc.stdout.decode("utf-8"))
+    except Exception:
+        raise RuntimeError(
+            "رد عامل الحساب المنفصل غير مفهوم — أُلغي الحساب بأمان؛ أعد المحاولة.")
+    if "error" in out:
+        raise RuntimeError(f"فشل الحساب في العامل المنفصل: {out['error']}")
+    return out.get("value")
+
+
+def run_backtest_suite_core(provider_symbol: str, title: str, symbol: str,
+                            tf: str, days: int, code: str = "ALL",
+                            max_hold: int = DEFAULT_MAX_HOLD) -> dict:
+    """v8.17.3 — the DB-FREE suite core: fetch + replay + metrics ONLY.
+
+    Deliberately free of any database touch so it can run inside the ISOLATED
+    worker process (the child must never need the bot's database)."""
+    hist = fetch_history_sync(provider_symbol, tf, days)
+    hist["symbol"] = symbol
+    hist["title"] = title or symbol
     if code == "ALL":
         from fysb.engines.strategies import REGISTRY
         codes = [c for c in REGISTRY if hasattr(REGISTRY[c], "evaluate")]
@@ -304,3 +399,27 @@ def run_backtest_suite(symbol: str, tf: str, days: int,
                        "bars": len(hist["entry"]), "bias_tf": hist["bias_tf"]},
             "per_strategy": per, "aggregate": agg}
 
+
+def run_backtest_suite(symbol: str, tf: str, days: int,
+                       code: str = "ALL", max_hold: int = DEFAULT_MAX_HOLD) -> dict:
+    """DB-aware in-process wrapper (tests and diagnostics; the BUTTONS use the
+    offloaded process path instead)."""
+    row = _catalog_row(symbol)
+    return run_backtest_suite_core(row.get("provider_symbol") or symbol,
+                                   row.get("title") or symbol,
+                                   symbol, tf, days, code, max_hold)
+
+
+def run_backtest_suite_offloaded(symbol: str, tf: str, days: int,
+                                 code: str = "ALL") -> dict:
+    """The SUITE in the isolated worker process — the ONLY path the buttons
+    use. The catalog row (provider/title) is resolved HERE in the parent (the
+    single DB touch) so the child never needs the database."""
+    row = _catalog_row(symbol)
+    timeout = BT_PROCESS_TIMEOUT_ALL if code == "ALL" else BT_PROCESS_TIMEOUT_ONE
+    return run_in_process(
+        run_backtest_suite_core,
+        row.get("provider_symbol") or symbol,
+        row.get("title") or symbol,
+        symbol, tf, int(days), code, DEFAULT_MAX_HOLD,
+        timeout=timeout)

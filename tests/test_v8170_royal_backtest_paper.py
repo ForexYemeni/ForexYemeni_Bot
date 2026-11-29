@@ -295,10 +295,10 @@ async def _scenario(data: str, suite=None, card_png=None, fail=None):
 
     patches = [patch.object(admin_royal_reports, "_spawn_bt_job", capturing)]
     if suite is not None:
-        patches.append(patch("fysb.services.backtest.run_backtest_suite",
+        patches.append(patch("fysb.services.backtest.run_backtest_suite_offloaded",
                              return_value=suite))
     if fail is not None:
-        patches.append(patch("fysb.services.backtest.run_backtest_suite",
+        patches.append(patch("fysb.services.backtest.run_backtest_suite_offloaded",
                              side_effect=fail))
     if card_png is not None:
         patches.append(patch("fysb.ui.report_cards.render_backtest_card",
@@ -452,7 +452,7 @@ def test_scheduler_delivers_backtest_once_per_period():
     app = _App()
 
     async def run():
-        with patch("fysb.services.backtest.run_backtest_suite", return_value=_canned_suite()), \
+        with patch("fysb.services.backtest.run_backtest_suite_offloaded", return_value=_canned_suite()), \
              patch("fysb.ui.report_cards.render_backtest_card",
                    return_value=b"\x89PNG\r\n\x1a\n" + b"0" * 18000):
             await _tick_scenario(app)
@@ -489,7 +489,7 @@ def test_scheduler_failure_never_fabricates_and_never_dies():
     app = _App()
 
     async def run():
-        with patch("fysb.services.backtest.run_backtest_suite",
+        with patch("fysb.services.backtest.run_backtest_suite_offloaded",
                    side_effect=RuntimeError("offline")):
             await _tick_scenario(app)                     # swallowed + logged
     asyncio.run(run())

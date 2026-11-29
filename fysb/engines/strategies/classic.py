@@ -16,6 +16,9 @@ from fysb.engines.strategies.base import (
     diagnosis_record, diagnosis_refuse,
     Ctx, StrategyResult, cap_stop, ensure_min_tp_rr, normalized_score, checked_strategy,
 )
+from fysb.engines.strategies.zones import (
+    build_zone, limit_entry, origin_index_for_level, structural_stop,
+)
 
 PROXIMITY_ATR = 2.0
 
@@ -107,12 +110,25 @@ def evaluate(ctx: Ctx) -> StrategyResult | None:
     earned += 4 if checks["vol_ok"] else 0
 
     recent = candles[-6:]
-    if direction == "BUY":
-        stop = min(level, min(float(c["low"]) for c in recent)) - 0.5 * a
-    else:
-        stop = max(level, max(float(c["high"]) for c in recent)) + 0.5 * a
+    raw_stop = (min(level, min(float(c["low"]) for c in recent)) - 0.5 * a) if direction == "BUY" \
+        else (max(level, max(float(c["high"]) for c in recent)) + 0.5 * a)
+    # v8.15.3 — «المنطقة البنيوية الملكية»: the BROKEN LEVEL's retest is the
+    # real entry zone (limit edge waits for the flip); close when already in.
+    zone_lo = zone_hi = 0.0
     entry = close
-    stop = cap_stop(entry, stop, direction, a, min_atr=0.8, fallback_atr=1.4, max_atr=2.8, cap_atr=2.4)
+    lv_idx = origin_index_for_level(candles, level, direction)
+    if lv_idx >= 0:
+        z = build_zone(candles, direction, origin_px=float(level), origin_idx=lv_idx,
+                       atr_val=a, provenance="المستوى المكسور (تقليب دعم/مقاومة)")
+        if z is not None:
+            z_entry = limit_entry(z, direction, close)
+            if abs(close - z_entry) <= 2.0 * a:
+                entry = z_entry
+            zone_lo, zone_hi = z.lo, z.hi
+            structural = structural_stop(z, direction, a, buffer_atr=0.5)
+            raw_stop = (min(raw_stop, structural) if direction == "BUY"
+                        else max(raw_stop, structural))
+    stop = cap_stop(entry, raw_stop, direction, a, min_atr=0.8, fallback_atr=1.4, max_atr=2.8, cap_atr=2.4)
     risk = abs(entry - stop)
     if risk <= 0:
         diagnosis_refuse("CLASSIC", "حساب الوقف غير سليم (مخاطرة صفرية)")
@@ -167,4 +183,5 @@ def evaluate(ctx: Ctx) -> StrategyResult | None:
         code="CLASSIC", direction=direction, entry=entry, stop=stop,
         tp1=tp1, tp2=tp2, tp3=tp3, rr=rr,
         score=score, reasons=reasons, checks=checks,
+        entry_zone_lo=zone_lo, entry_zone_hi=zone_hi,
     )

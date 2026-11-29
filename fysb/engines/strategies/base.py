@@ -184,6 +184,10 @@ class StrategyResult:
     score: int                # checklist merit, never a calibrated probability
     reasons: list[str] = field(default_factory=list)
     checks: dict = field(default_factory=dict)
+    # v8.15.3 — «المنطقة البنيوية الملكية»: the REAL tested zone the entry
+    # waits at (0.0 = strategy did not declare one — legacy behaviour).
+    entry_zone_lo: float = 0.0
+    entry_zone_hi: float = 0.0
 
     def summary(self) -> str:
         return f"{self.code}:{self.direction}:{self.score} ({'; '.join(self.reasons[:3])})"

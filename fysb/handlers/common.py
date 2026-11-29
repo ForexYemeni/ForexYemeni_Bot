@@ -226,28 +226,101 @@ def _admin_home_snapshot() -> dict:
         return {}
 
 
-async def build_admin_home_card() -> str:
-    """v8.6.0: Sovereign Ultra-Luxury Super Admin Command Center header."""
+async def _admin_home_delivery_parts() -> tuple[str, bytes | None, str]:
+    """v8.15.4 — unified admin-home parts: (card_text, emblem_png|None,
+    new_release_tag). Shared by every admin-home entry (callback render,
+    /start, /panel) so NO caller can ever mistake the tuple for plain text."""
+    text, emblem = await build_admin_home_card()
+    new_tag = ""
+    try:
+        from fysb.ui import update_emblem as _uem
+        rel = await afn.run(_uem.latest_remote_release)
+        new_tag = str((rel or {}).get("tag") or "")
+    except Exception:
+        new_tag = ""
+    return text, emblem, new_tag
+
+
+async def _send_update_emblem_photo(bot, chat_id: int, text: str, emblem) -> None:
+    """v8.15.4 — photo-first royal emblem delivery; a photo failure NEVER
+    blocks the card (guarded, warning-only)."""
+    if emblem is None:
+        return
+    try:
+        from fysb.handlers import admin_reports_ui
+        cap = text.split("✨ <i>")[0]
+        await admin_reports_ui.await_bot_photo(bot, chat_id, emblem,
+                                               caption=cap[:1024])
+    except Exception as e:
+        log.warning("update emblem delivery failed (%s); text card only", type(e).__name__)
+
+
+async def deliver_admin_home(q, bot) -> None:
+    """v8.15.3 — the royal home delivery: when a newer release exists, the
+    luxury update emblem goes FIRST as a photo (caption = the update banner
+    via await_bot_photo) and the full command-center card follows as the
+    fresh page; otherwise the card is delivered exactly as before (zero
+    visual change when up-to-date). A photo failure never blocks the card."""
+    text, emblem, new_tag = await _admin_home_delivery_parts()
+    await _send_update_emblem_photo(bot, config.ADMIN_ID, text, emblem)
+    await render(q, text, kb.admin_menu(new_tag), bot)
+
+
+async def build_admin_home_card() -> tuple[str, bytes | None]:
+    """v8.6.0: Sovereign Ultra-Luxury Super Admin Command Center header.
+    v8.15.3: returns (card_text, update_emblem_png|None) — when a newer
+    GitHub release exists, the card carries the ultra-luxury royal update
+    banner («لديك إصدار جديد — اضغط للتحديث») AND its luxury emblem image
+    (delivered photo-first with the card as caption; detection is cached
+    and the update flow itself stays the existing verified installer)."""
+    emblem = None
+    try:
+        from fysb.ui import update_emblem
+        rel = await afn.run(update_emblem.latest_remote_release)
+        if rel:
+            banner_line = (f"🚨 <b>لديك إصدار جديد:</b> <code>v"
+                           f"{str(rel['tag']).lstrip('vV')}</code> — اضغط للتحديث الآن")
+            try:
+                emblem = await afn.run(update_emblem.render_update_emblem,
+                                       config.VERSION, str(rel["tag"]),
+                                       str(rel.get("title") or ""))
+            except Exception:
+                emblem = None
+        else:
+            banner_line = ""
+    except Exception:
+        banner_line = ""
     snap = await afn.run(_admin_home_snapshot)
     now_ksa = config.mecca_time_12h()
     brand_e = html.escape(str(config.BRAND or "FOREXYEMENI"))
     ver_e = html.escape(str(config.VERSION or ""))
     if not snap:
-        return (
+        body = (
             f"👑 <b><u>{brand_e} | SUPER ADMIN COMMAND CENTER</u></b>\n"
             f"🕒 <code>{html.escape(now_ksa)}</code> · <code>v{ver_e}</code>\n"
-            "اختر القسم من لوحة التحكم الرئيسية:"
+            + (banner_line + "\n" if banner_line else "")
+            + "اختر القسم من لوحة التحكم الرئيسية:"
         )
+        return body, emblem
     eng = "🟢 يعمل" if snap["engine_on"] else "⚪ متوقف"
     ng = "🟢 مفعّل" if snap["news_on"] else "⚪ متوقف"
     ks = "⛔ مفعّل" if snap["kill_on"] else "🟢 آمن"
     pay_badge = f"🔔 <b>{snap['pending_pay']}</b>" if snap["pending_pay"] else "<b>0</b>"
     tkt_badge = f"🔔 <b>{snap['tickets']}</b>" if snap["tickets"] else "<b>0</b>"
-    return (
+    banner_block = ""
+    if banner_line:
+        banner_block = (
+            "<blockquote>"
+            f"▎{banner_line}\n"
+            "▎💎 التحديث عبر القناة الموثقة (بصمة SHA-256) — إعادة تشغيل قصيرة"
+            "</blockquote>\n"
+        )
+    body = (
         f"👑 <b><u>{brand_e} | SUPER ADMIN COMMAND CENTER</u></b>\n"
         "━━━━━━━━━━━━━━━━━━\n"
         f"🕒 <code>{html.escape(now_ksa)}</code>  ·  🏷 <code>v{ver_e}</code>\n\n"
-        "<blockquote>"
+        + banner_block
+        + "<blockquote>"
         f"▎🧠 المحرك الآلي: <b>{eng}</b>  ·  📰 درع الأخبار: <b>{ng}</b>\n"
         f"▎🛡 Kill Switch: <b>{ks}</b>  ·  📺 قنوات نشطة: <b>{snap['ch_on']}</b>\n"
         f"▎📡 إشارات مفتوحة: <b>{snap['open_sigs']}</b>  ·  👁‍🗨 رادارات حقيقية: <b>{snap['ta_radars']}</b>"
@@ -258,6 +331,7 @@ async def build_admin_home_card() -> str:
         "</blockquote>\n"
         "✨ <i>غرفة القيادة المؤسسية جاهزة — اختر الوحدة المطلوبة من الأزرار بالأسفل:</i>"
     )
+    return body, emblem
 
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -293,11 +367,12 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         except Exception:
             log.exception("referral capture failed")
     if uid == config.ADMIN_ID:
-        admin_home_txt = await build_admin_home_card()
+        txt, emblem, new_tag = await _admin_home_delivery_parts()
+        await _send_update_emblem_photo(context.bot, uid, txt, emblem)
         await _send_guarded(
             update.effective_message.reply_text,
-            admin_home_txt,
-            kb.admin_menu(),
+            txt,
+            kb.admin_menu(new_tag),
         )
         await afn.run(audit_log.log, uid, "admin_panel_open")
         return
@@ -641,11 +716,12 @@ async def admin_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await afn.run(audit_log.log, uid, "security:admin_command_denied")
         await update.effective_message.reply_text("⛔ هذا الأمر للإدارة المخولة فقط.")
         return
-    admin_home_txt = await build_admin_home_card()
+    txt, emblem, new_tag = await _admin_home_delivery_parts()
+    await _send_update_emblem_photo(context.bot, uid, txt, emblem)
     sent = await _send_guarded(
         update.effective_message.reply_text,
-        admin_home_txt,
-        kb.admin_menu(),
+        txt,
+        kb.admin_menu(new_tag),
     )
     if sent is not None:
         register_panel(getattr(sent, "chat_id", None), getattr(sent, "message_id", None))

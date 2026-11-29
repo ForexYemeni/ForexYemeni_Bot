@@ -118,6 +118,14 @@ def evaluate(ctx: Ctx) -> StrategyResult | None:
     earned += 4 if checks["vol_ok"] else 0
 
     entry = close
+    # v8.15.3 — «المنطقة البنيوية الملكية»: the golden pocket IS the tested
+    # zone — the close inside it is the entry; its real bounds are stored.
+    if direction == "BUY":
+        zone_lo = extreme_px - POCKET_HI * impulse
+        zone_hi = extreme_px - POCKET_LO * impulse
+    else:
+        zone_lo = extreme_px + POCKET_LO * impulse
+        zone_hi = extreme_px + POCKET_HI * impulse
     stop = (origin_px - 0.5 * a) if direction == "BUY" else (origin_px + 0.5 * a)
     stop = cap_stop(entry, stop, direction, a, min_atr=0.8, fallback_atr=1.5, max_atr=2.8, cap_atr=2.4)
     risk = abs(entry - stop)
@@ -177,4 +185,5 @@ def evaluate(ctx: Ctx) -> StrategyResult | None:
         code="FIBONACCI", direction=direction, entry=entry, stop=stop,
         tp1=tp1, tp2=tp2, tp3=tp3, rr=round(rr, 2),
         score=score, reasons=reasons, checks=checks,
+        entry_zone_lo=zone_lo, entry_zone_hi=zone_hi,
     )

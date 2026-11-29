@@ -390,8 +390,8 @@ async def _route_admin(q, context, uid: int, action: str):
         arg, arg2 = arg.split(":", 1)
 
     if act == "home":
-        from fysb.handlers.common import build_admin_home_card, render
-        await render(q, await build_admin_home_card(), kb.admin_menu(), bot)
+        from fysb.handlers.common import deliver_admin_home
+        await deliver_admin_home(q, bot)
     elif act in ("bridge", "promos", "promo_new") or act.startswith("br_"):
         from fysb.handlers import auto_bridge_bot
         await auto_bridge_bot.handle_admin_bridge(q, uid, act, arg, arg2, context, bot)
@@ -399,14 +399,15 @@ async def _route_admin(q, context, uid: int, action: str):
         from fysb.handlers import true_analysis_ui
         await true_analysis_ui.handle_admin_true_analysis(q, uid, act, arg, arg2, context, bot)
     elif act == "hub":
-        from fysb.handlers.common import build_admin_home_card, render
+        from fysb.handlers.common import render
         hub = kb.ADMIN_HUBS.get(arg)
         if hub:
             title, builder = hub
             now_ksa = config.mecca_time_12h()
             await render(q, f"{title}\n🕒 <code>{now_ksa}</code>", builder(), bot)
         else:
-            await render(q, await build_admin_home_card(), kb.admin_menu(), bot)
+            from fysb.handlers.common import deliver_admin_home
+            await deliver_admin_home(q, bot)
     # --- core ---
     elif act == "stats":
         await admin_core.admin_stats(q, uid, context, bot)

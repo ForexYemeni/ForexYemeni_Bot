@@ -150,6 +150,11 @@ def evaluate(ctx: Ctx) -> StrategyResult | None:
         diagnosis_refuse("PRICE_ACTION", "تأكيد الإغلاق ضعيف البنية")
         return None
     entry = close
+    # v8.15.3 — «المنطقة البنيوية الملكية»: the trigger pattern's OWN candle
+    # range is the tested zone (the close is inside it at confirmation) and
+    # the stop anchors behind the pattern structure already (recent 6 extremes).
+    zone_lo = float(last_bar["low"])
+    zone_hi = float(last_bar["high"])
     raw_stop = (min(c["low"] for c in candles[-6:]) - 0.85 * a) if direction == "BUY" else (max(c["high"] for c in candles[-6:]) + 0.85 * a)
     stop = cap_stop(entry, raw_stop, direction, a, min_atr=1.2, fallback_atr=1.8, max_atr=2.6, cap_atr=2.4)
 
@@ -229,4 +234,5 @@ def evaluate(ctx: Ctx) -> StrategyResult | None:
         code="PRICE_ACTION", direction=direction, entry=entry, stop=stop,
         tp1=tp1, tp2=tp2, tp3=tp3, rr=round(rr, 2),
         score=score, reasons=reasons, checks=checks,
+        entry_zone_lo=zone_lo, entry_zone_hi=zone_hi,
     )

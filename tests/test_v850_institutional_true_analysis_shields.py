@@ -621,7 +621,7 @@ def test_v860_partner_true_analysis_all_markets_and_luxury_dashboards(tmp_path):
     asyncio.run(user_pages.user_page(q6, "dashboard", regular_uid, ctx6))
     assert "لوحة التحكم" in bot6.sent[-1]["text"] and "بتوقيت مكة" in bot6.sent[-1]["text"]
 
-    a_home = asyncio.run(common.build_admin_home_card())
+    a_home, _emblem = asyncio.run(common.build_admin_home_card())
     assert "SUPER ADMIN" in a_home and "بتوقيت مكة" in a_home
     a_dash = reports.dashboard_view()
     assert "لوحة المعلومات المباشرة" in a_dash and "بتوقيت مكة" in a_dash

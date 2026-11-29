@@ -107,8 +107,16 @@ async def _bt_select(q, uid, context, bot, key: str, val: str) -> None:
 
 # --- the run -------------------------------------------------------------------
 async def _run_suite(sym: str, tf: str, code: str, days: int) -> dict:
+    """v8.17.3 — the suite runs in the ISOLATED worker process (zero impact on
+    the bot's loop/latency) under the single-flight royal slot."""
     from fysb.services import backtest
-    return await afn.run(backtest.run_backtest_suite, sym, tf, int(days), code)
+    if not await afn.run(backtest.try_acquire_slot):
+        raise RuntimeError("يوجد حساب باك-تست جارٍ الآن — انتظر رسالة نتيجته ثم أعد المحاولة.")
+    try:
+        return await afn.run(backtest.run_backtest_suite_offloaded,
+                             sym, tf, int(days), code)
+    finally:
+        await afn.run(backtest.release_slot)
 
 
 def _suite_text(suite: dict) -> str:
@@ -136,6 +144,17 @@ async def admin_bt_run(q, uid, context, bot, sym, tf, code, days) -> None:
     20s-stuck routes) — the owner gets a luxury waiting page in <100ms and the
     finished card is DELIVERED to his chat the moment it is ready. Honesty is
     untouched: failures arrive as honest messages, never fabricated."""
+    from fysb.services import backtest as _bt
+    if not await afn.run(_bt.try_acquire_slot):
+        await render(q,
+                     "⏳ <b><u>يوجد حساب باك-تست جارٍ الآن</u></b>\n"
+                     f"🕒 <code>{config.mecca_time_12h()}</code> · <code>v{config.VERSION}</code>\n"
+                     "<blockquote>▎عامل واحد ملكي في وقت واحد — حماية لسرعة البوت\n"
+                     "▎📬 انتظر رسالة نتيجة الحساب الحالي ثم أعد الضغط</blockquote>",
+                     kb.admin_nav([[kb.btn("📄 الورقي المراقب", "a:paper", style="primary"),
+                                    kb.btn("↩️ تغيير الإعدادات", "a:rbt", style="success")]]), bot)
+        return
+    await afn.run(_bt.release_slot)
     await afn.run(audit_log.log, uid, f"rbtrun:{sym}:{tf}:{code}:{days}:queued")
     await render(q, _waiting_text(sym, tf, code, days), kb.admin_nav([
         [kb.btn("📄 الورقي المراقب", "a:paper", style="primary"),

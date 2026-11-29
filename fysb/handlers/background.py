@@ -778,11 +778,20 @@ async def _sched_job(bot, family: str, per: str, target: str) -> None:
     from fysb.ui import report_cards as _rc
     try:
         if family == "bt":
-            sym = await afn.run(db.get_setting, "bt_last_sym", "XAUUSD")
-            tf = await afn.run(db.get_setting, "bt_last_tf", "H1")
-            code = await afn.run(db.get_setting, "bt_last_code", "ALL")
-            days = int(await afn.run(db.get_setting, "bt_sched_days", "90"))
-            suite = await afn.run(_bt.run_backtest_suite, sym, tf, days, code)
+            # v8.17.3 — the scheduled suite also runs in the ISOLATED process
+            # under the single-flight slot (skipped honestly when busy).
+            if not await afn.run(_bt.try_acquire_slot):
+                log.info("royal report bt skipped: another computation holds the slot")
+                return
+            try:
+                sym = await afn.run(db.get_setting, "bt_last_sym", "XAUUSD")
+                tf = await afn.run(db.get_setting, "bt_last_tf", "H1")
+                code = await afn.run(db.get_setting, "bt_last_code", "ALL")
+                days = int(await afn.run(db.get_setting, "bt_sched_days", "90"))
+                suite = await afn.run(_bt.run_backtest_suite_offloaded,
+                                      sym, tf, days, code)
+            finally:
+                await afn.run(_bt.release_slot)
             png = await afn.run(_rc.render_backtest_card, suite["params"], suite)
             caption = (f"🧪 <b>الباك-تست الملكي التلقائي ({per})</b> — "
                        f"{sym} · {tf}")[:1024]

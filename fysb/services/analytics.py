@@ -78,6 +78,43 @@ def _headline_price(symbol: str, fallback_close: float) -> tuple[float, bool]:
     return (live_px if live_px > 0 else fallback_close), bool(live_px > 0)
 
 
+# v8.17.5 — «عقد أساس السعر الواحد»: the owner caught ONE analysis card showing
+# THREE prices at the same moment (headline 3,697.95 from a premium/offset
+# quote basis, activation live 3,668.50 from the candle series, real market
+# 3,672). A quote that disagrees with the analyzed series' close by more than
+# the same-basis tolerance is a DIFFERENT instrument basis — it may never
+# headline the analysis card.
+PRICE_BASIS_TOL_RATIO = 0.0025     # 0.25% — fresh-spot vs recent-close noise
+PRICE_BASIS_FLOOR_USD = 6.0        # …absolute floor component
+
+
+def _basis_gated_headline(symbol: str, basis_close: float) -> tuple[float, bool, str]:
+    """The ONE price basis contract: the live quote headlines the card ONLY
+    when it agrees with the analyzed series' last confirmed close inside
+    max($6, 0.25%) — otherwise the quote is a different basis (futures
+    premium, stale offset) and the card shows the honest candle close the
+    analysis actually used, with its real candle time."""
+    basis_close = float(basis_close or 0.0)
+    live_px, source = 0.0, ""
+    try:
+        _q = market_data.execution_quote(symbol, config.market_api_key())
+        if _q.get("ok"):
+            live_px = float(_q.get("price") or 0.0)
+            source = str(_q.get("provider") or _q.get("source") or "LIVE")
+    except Exception:
+        live_px, source = 0.0, ""
+    if live_px > 0 and basis_close > 0:
+        tol = max(PRICE_BASIS_FLOOR_USD, basis_close * PRICE_BASIS_TOL_RATIO)
+        if abs(live_px - basis_close) <= tol:
+            return live_px, True, source
+        import logging
+        logging.getLogger(__name__).warning(
+            "PRICE BASIS MISMATCH | %s | quote=%.2f (%s) vs analyzed-close=%.2f "
+            "beyond %.2f — the candle close headlines the card honestly",
+            symbol, live_px, source, basis_close, tol)
+    return basis_close, False, ""
+
+
 def _fetch(symbol: str, tf_code: str, size: int = 150):
     row = _market_row(symbol)
     provider = row["provider_symbol"] if row else symbol
@@ -274,11 +311,16 @@ def _build_real_confirmation_spec(
     activation_px: float,
     invalidation_px: float,
     fmt,
+    display_px: float = 0.0,
 ) -> dict:
     """Derive 100% real, closed-candle-grounded confirmation type, stability TF,
     ATR anti-fakeout filter, institutional pullback zone, and live activation state.
     Zero placeholder or synthetic claims — every figure comes from real OHLC data
     and matches True Analysis live radar 100%.
+
+    v8.17.5 — `display_px` (the basis-gated headline) is the ONLY price the
+    «السعر الحي … يبعد …» line may show, so the card carries ONE price, never
+    two bases. The signal math itself stays closed-candle grounded.
     """
     tf_u = str(tf or "M15").upper()
     stab_tf, stab_ar, conf_tf_ar = _CONFIRM_TF_SPEC.get(
@@ -407,7 +449,13 @@ def _build_real_confirmation_spec(
             conf_type = f"إغلاق شمعة {stab_tf} كاملة بجسم حقيقي (≥ 55%) {rel_word} {lvl_txt} لتأكيد استمرارية الكسر الهيكلي"
         else:
             conf_type = f"كسر حقيقي وإغلاق جسم شمعة {stab_tf} كاملة (≥ 55%) {rel_word} {lvl_txt} + ثبات شمعة {conf_tf_ar} تالية"
-        live_state = f"⏳ بانتظار التفعيل الفعلي — السعر الحي (<code>{fmt(cur_close)}</code>) يبعد <b>{dist_pips:.1f} نقطة</b> عن مستوى التفعيل"
+        # v8.17.5 — ONE price on the card: the live line shows the SAME
+        # basis-gated headline the header shows, and its distance is computed
+        # from THAT price (the signal math above stays candle-grounded).
+        px_now = float(display_px) if (display_px and display_px > 0) else cur_close
+        live_dist = round(instruments.pips(symbol, px_now, activation_px, row), 1) \
+            if (activation_px > 0 and px_now > 0) else dist_pips
+        live_state = f"⏳ بانتظار التفعيل الفعلي — السعر الحي (<code>{fmt(px_now)}</code>) يبعد <b>{live_dist:.1f} نقطة</b> عن مستوى التفعيل"
 
     return {
         "stability_tf": stab_tf,
@@ -630,6 +678,11 @@ def run_analysis(user_id: int, symbol: str, timeframe: str, analysis_type: str =
         activation = "انتظار كسر مؤكد لأحد طرفي النطاق مع إغلاق خارج النطاق"
         invalidation = "غير منطبق في الوضع الانتظاري"
 
+    # v8.17.5 — «عقد أساس السعر الواحد»: the headline is decided HERE (before
+    # the confirmation spec is built) and GATED against the analyzed series'
+    # last confirmed close — a different-basis quote never headlines anything.
+    headline_px, headline_is_live, quote_source = _basis_gated_headline(
+        symbol, float(main["close"]))
     confirmation = _build_real_confirmation_spec(
         symbol=symbol,
         row=row,
@@ -640,6 +693,7 @@ def run_analysis(user_id: int, symbol: str, timeframe: str, analysis_type: str =
         activation_px=activation_px,
         invalidation_px=invalidation_px,
         fmt=fmt,
+        display_px=headline_px if headline_is_live else 0.0,
     )
 
     risk_note = ("⚠️ شموع مشتقة/بديلة وليست XAU spot مباشرًا؛ لا تعتمد كدليل تنفيذ. " if payload.get("is_proxy") else "") + "التزم بحجم مخاطرة 1-2% من رأس المال لكل فكرة، وطبّق وقف الخسارة المخطط بلا مساومة — الانضباط التنفيذي هو ما يحول التحليل إلى نتائج."
@@ -692,7 +746,6 @@ def run_analysis(user_id: int, symbol: str, timeframe: str, analysis_type: str =
     }
 
     tf_label = "متعدد الأطباق (من الأدنى للأعلى)" if multi_tf else main["tf"]
-    headline_px, headline_is_live = _headline_price(symbol, float(main["close"]))
     analysis = {
         "symbol": symbol, "timeframe": tf_label, "tool": "", "tool_name": "منظومة مؤسسية مركبة",
         "analysis_type": analysis_type, "strategy": strategy,
@@ -700,6 +753,11 @@ def run_analysis(user_id: int, symbol: str, timeframe: str, analysis_type: str =
         "price": headline_px,
         "price_time": config.now() if headline_is_live else candles[-1]["datetime"],
         "live_quote": headline_is_live,
+        # v8.17.5 — the ONE price basis contract fields: the card shows the
+        # candle basis honestly alongside any live quote, never a mixed story.
+        "candle_close": float(main["close"]),
+        "candle_time": candles[-1]["datetime"],
+        "quote_source": quote_source if headline_is_live else "",
         "data_provider": payload.get("provider") or payload.get("source") or "UNKNOWN",
         "is_proxy": bool(payload.get("is_proxy")),
         "direction": direction, "quality": quality,

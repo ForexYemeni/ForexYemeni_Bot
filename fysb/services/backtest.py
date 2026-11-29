@@ -62,13 +62,18 @@ def _outputsize(tf: str, days: int) -> int:
     return max(160, min(4000, int(days * BARS_PER_DAY.get(tf, 24) * 1.3) + 80))
 
 
-def fetch_history_sync(symbol: str, tf: str, days: int) -> dict:
+def fetch_history_sync(symbol: str, tf: str, days: int,
+                       row: dict | None = None) -> dict:
     """REAL candles for symbol/tf covering ~days — {entry, bias, bias_tf, bars}.
 
     Raises RuntimeError honestly when the providers are unreachable — the UI
-    renders that failure; the engine NEVER fabricates data."""
+    renders that failure; the engine NEVER fabricates data. When the caller
+    passes a pre-resolved catalog `row` (the isolated-worker contract: the
+    child NEVER opens the database), the catalog lookup is skipped entirely.
+    """
     from fysb.engines import market_data
-    row = _catalog_row(symbol)
+    if row is None:
+        row = _catalog_row(symbol)
     provider = row.get("provider_symbol") or symbol
     api_key = getattr(config, "TWELVEDATA_API_KEY", "") or ""
     entry = market_data.fetch_candles(provider, market_data.parse_interval(tf),
@@ -367,14 +372,17 @@ def run_in_process(fn, *args, timeout: float = BT_PROCESS_TIMEOUT_ONE, **kwargs)
 
 def run_backtest_suite_core(provider_symbol: str, title: str, symbol: str,
                             tf: str, days: int, code: str = "ALL",
-                            max_hold: int = DEFAULT_MAX_HOLD) -> dict:
+                            max_hold: int = DEFAULT_MAX_HOLD,
+                            market_row: dict | None = None) -> dict:
     """v8.17.3 — the DB-FREE suite core: fetch + replay + metrics ONLY.
 
     Deliberately free of any database touch so it can run inside the ISOLATED
-    worker process (the child must never need the bot's database)."""
-    hist = fetch_history_sync(provider_symbol, tf, days)
+    worker process (the child must never need the bot's database): the caller
+    passes the pre-resolved catalog `market_row` (provider/title/spread/pip
+    specs) and the candles fetch uses it instead of any catalog lookup."""
+    hist = fetch_history_sync(provider_symbol, tf, days, row=market_row)
     hist["symbol"] = symbol
-    hist["title"] = title or symbol
+    hist["title"] = title or (market_row or {}).get("title") or symbol
     if code == "ALL":
         from fysb.engines.strategies import REGISTRY
         codes = [c for c in REGISTRY if hasattr(REGISTRY[c], "evaluate")]
@@ -384,7 +392,8 @@ def run_backtest_suite_core(provider_symbol: str, title: str, symbol: str,
     for c in codes:
         try:
             per[c] = run_backtest(hist["entry"], hist["bias"], c,
-                                  symbol, tf, max_hold=max_hold)
+                                  symbol, tf, market_row=market_row,
+                                  max_hold=max_hold)
         except RuntimeError:
             raise
         except Exception as e:            # a single strategy never sinks the suite
@@ -407,14 +416,17 @@ def run_backtest_suite(symbol: str, tf: str, days: int,
     row = _catalog_row(symbol)
     return run_backtest_suite_core(row.get("provider_symbol") or symbol,
                                    row.get("title") or symbol,
-                                   symbol, tf, days, code, max_hold)
+                                   symbol, tf, days, code, max_hold,
+                                   market_row=dict(row))
 
 
 def run_backtest_suite_offloaded(symbol: str, tf: str, days: int,
                                  code: str = "ALL") -> dict:
     """The SUITE in the isolated worker process — the ONLY path the buttons
-    use. The catalog row (provider/title) is resolved HERE in the parent (the
-    single DB touch) so the child never needs the database."""
+    use. The catalog row (provider/title/spread/pip specs) is resolved HERE in
+    the parent (the single DB touch) and INJECTED into the child, so the
+    worker never needs the database — the v8.17.3-era «لا يوجد XAU/USD في
+    كتالوج الأسواق» child-side catalog re-lookup is dead forever."""
     row = _catalog_row(symbol)
     timeout = BT_PROCESS_TIMEOUT_ALL if code == "ALL" else BT_PROCESS_TIMEOUT_ONE
     return run_in_process(
@@ -422,4 +434,5 @@ def run_backtest_suite_offloaded(symbol: str, tf: str, days: int,
         row.get("provider_symbol") or symbol,
         row.get("title") or symbol,
         symbol, tf, int(days), code, DEFAULT_MAX_HOLD,
+        market_row=dict(row),
         timeout=timeout)

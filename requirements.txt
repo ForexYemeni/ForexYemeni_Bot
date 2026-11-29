@@ -8,10 +8,14 @@ psycopg[binary]==3.3.9
 Pillow>=10.4.0
 
 # Arabic shaping for Pillow boards (v8.14.25 — luxury Arabic text in PNGs)
-# v8.15.1 — python-bidi pinned to the PURE-PYTHON 0.4.2 (same `bidi.algorithm`
-# API). 0.6.x is a Rust/maturin build: on Python 3.14 hosts with no Rust
-# toolchain pip dies at "metadata-generation-failed" and the WHOLE bot never
-# starts (the arabic-reshaper line above is never even reached). 0.4.2 needs
-# no compiler anywhere; `fysb/ui/charts._ar()` already degrades gracefully.
+#
+# v8.15.2 — BOTH lines stay, but neither can ever stop the bot again:
+#   * `arabic-reshaper` is pure Python (no build step on any Python version).
+#   * `python-bidi` is OPTIONAL — pinned to the pure-Python 0.4.2 (0.6.x is a
+#     Rust/maturin build: with no Rust toolchain on the host, pip dies at
+#     "metadata-generation-failed", exits 1, and `exec python3` never runs, so
+#     the WHOLE bot never boots). `fysb/ui/charts._ar()` now falls back to a
+#     built-in bidi reorder when `bidi` is absent, so the boards keep rendering
+#     even if this line is skipped entirely on the host.
 arabic-reshaper==3.0.0
 python-bidi==0.4.2

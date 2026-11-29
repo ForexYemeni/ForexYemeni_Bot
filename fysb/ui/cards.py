@@ -120,10 +120,24 @@ def render_analysis_card(an: dict, market_row=None) -> str:
     head = (f"{ICON['lab']} <b><u>تحليل {esc(an['symbol'])}</u></b> · <b>{esc(an['timeframe'])}</b>\n"
             f"🧠 <b>المنهجية:</b> <b>{esc(an.get('strategy_name') or 'قراءة مؤسسية شاملة')}</b>")
 
-    price_block = [
-        f"💰 <b>سعر السوق الحقيقي الآن:</b> <code>{fmt_sym_price(an['symbol'], an['price'], market_row)}</code>",
-        f"🕐 <b>وقت آخر شمعة سوق فعلية:</b> {human_dt(an.get('price_time') or '')}",
-    ]
+    price_block = []
+    if an.get("live_quote"):
+        # v8.17.5 — ONE price basis, honestly labeled: a LIVE quote shows its
+        # own fetch moment (never labeled as a candle time) PLUS the candle
+        # basis of the analysis right beside it — the owner's card can never
+        # again mix two bases silently.
+        src = f" · <i>المصدر: {esc(an['quote_source'])}</i>" if an.get("quote_source") else ""
+        price_block.append(
+            f"💰 <b>سعر السوق الحقيقي الآن:</b> <code>{fmt_sym_price(an['symbol'], an['price'], market_row)}</code>{src}")
+        price_block.append(f"🕐 <b>لحظة الاقتباس الحي:</b> {human_dt(an.get('price_time') or '')}")
+        if an.get("candle_close"):
+            price_block.append(
+                f"🕯 <b>آخر شمعة مغلقة (أساس التحليل):</b> <code>{fmt_sym_price(an['symbol'], an['candle_close'], market_row)}</code>"
+                f" · {human_dt(an.get('candle_time') or '')}")
+    else:
+        price_block.append(
+            f"💰 <b>سعر آخر شمعة مغلقة — أساس التحليل نفسه:</b> <code>{fmt_sym_price(an['symbol'], an['price'], market_row)}</code>")
+        price_block.append(f"🕐 <b>وقت إغلاق آخر شمعة سوق فعلية:</b> {human_dt(an.get('price_time') or '')}")
     if an.get("market_open") is False:
         price_block.append("🔴 <b>السوق مغلق حالياً</b> — التحليل على آخر أسعار إغلاق فعلية (لا تخمين).")
 

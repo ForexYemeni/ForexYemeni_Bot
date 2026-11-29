@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FOREXYEMENI — الدليل الملكي: كيف تستخدم البوت</title>
+<meta name="description" content="الدليل الملكي الرسمي لاستخدام بوت FOREXYEMENI: التحليل المؤسسي متعدد الأطباق، الإشارات الآلية، سلّم الخروج الملكي، الحساب التجريبي، الأكاديمية، الباقات والدعم — كل شيء خطوة بخطوة.">
+<meta property="og:title" content="FOREXYEMENI — الدليل الملكي للاستخدام">
+<meta property="og:description" content="تعلّم كل شيء عن بوت التحليل المؤسسي الملكي في دليل واحد فاخر: البداية، قراءة البطاقة، الإشارات، إدارة المخاطر، الأسواق، الباقات والدعم.">
+<meta property="og:type" content="website">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Kufi+Arabic:wght@300;400;600;800&display=swap" rel="stylesheet">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebSite","name":"FOREXYEMENI الدليل الملكي","inLanguage":"ar","description":"دليل استخدام بوت التحليل المؤسسي الملكي على تيليجرام"}
+</script>
+<style>
+:root{
+  --bg:#0b0e14; --bg2:#0d1119; --panel:rgba(17,22,34,.72); --panel2:rgba(24,30,46,.85);
+  --gold:#d4af37; --gold2:#f5c542; --gold3:#ffe9a3; --line:rgba(212,175,55,.28);
+  --txt:#eef2f8; --muted:#92a0b8; --green:#16c784; --red:#e87474;
+  --shadow:0 24px 60px rgba(0,0,0,.5);
+  --f:"Noto Kufi Arabic","Segoe UI",Tahoma,Arial,sans-serif;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{background:var(--bg);color:var(--txt);font-family:var(--f);line-height:1.9;overflow-x:hidden}
+/* --- royal aurora background --- */
+.aurora{position:fixed;inset:0;z-index:-2;background:
+ radial-gradient(60% 40% at 80% -10%,rgba(212,175,55,.14),transparent 60%),
+ radial-gradient(50% 35% at 10% 110%,rgba(212,175,55,.10),transparent 60%),
+ linear-gradient(180deg,#0b0e14,#0d1119 60%,#0b0e14)}
+.grain{position:fixed;inset:0;z-index:-1;opacity:.05;background-image:radial-gradient(rgba(255,255,255,.7) 1px,transparent 1px);background-size:28px 28px}
+.wrap{max-width:1180px;margin:0 auto;padding:0 22px}
+/* --- top bar --- */
+.top{position:sticky;top:0;z-index:50;backdrop-filter:blur(14px);background:rgba(11,14,20,.82);border-bottom:1px solid var(--line)}
+.top .wrap{display:flex;align-items:center;gap:14px;height:64px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800;letter-spacing:.12em;color:var(--gold2);white-space:nowrap}
+.brand .crown{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:linear-gradient(135deg,var(--gold),#8a6d1d);color:#12100a;font-size:17px;box-shadow:0 6px 18px rgba(212,175,55,.35)}
+.top nav{display:flex;gap:4px;margin-inline-start:auto;overflow-x:auto;scrollbar-width:none}
+.top nav::-webkit-scrollbar{display:none}
+.top nav a{color:var(--muted);text-decoration:none;font-size:.86rem;padding:8px 12px;border-radius:10px;white-space:nowrap;transition:.25s}
+.top nav a:hover{color:var(--gold2);background:rgba(212,175,55,.08)}
+.top .cta{background:linear-gradient(135deg,var(--gold),#a8842a);color:#12100a;font-weight:800;border-radius:12px;padding:9px 16px;text-decoration:none;white-space:nowrap;font-size:.88rem;box-shadow:0 8px 22px rgba(212,175,55,.30);transition:.25s}
+.top .cta:hover{transform:translateY(-2px)}
+@media(max-width:760px){.top nav{display:none}}
+/* --- hero --- */
+.hero{padding:84px 0 56px;text-align:center;position:relative}
+.hero .kicker{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:99px;padding:7px 16px;color:var(--gold2);font-size:.85rem;background:rgba(212,175,55,.06)}
+.hero .kicker i{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 12px var(--green);animation:pulse 2s infinite}
+@keyframes pulse{50%{opacity:.35}}
+.hero h1{font-size:clamp(2rem,6vw,3.6rem);font-weight:800;margin:22px auto 10px;max-width:900px;line-height:1.5}
+.hero h1 .g{background:linear-gradient(120deg,var(--gold3),var(--gold) 45%,#fff3c4 80%);-webkit-background-clip:text;background-clip:text;color:transparent}
+.hero p.sub{color:var(--muted);max-width:720px;margin:0 auto;font-size:1.06rem}
+.badges{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin:30px 0 8px}
+.badge{border:1px solid var(--line);background:var(--panel);border-radius:14px;padding:10px 18px;font-size:.9rem;color:var(--txt)}
+.badge b{color:var(--gold2);font-size:1.15rem;margin-inline-end:6px}
+.hero-actions{display:flex;gap:14px;justify-content:center;flex-wrap:wrap;margin-top:30px}
+.btn{display:inline-flex;align-items:center;gap:9px;text-decoration:none;font-weight:800;border-radius:14px;padding:14px 26px;transition:.25s;font-size:1rem}
+.btn.gold{background:linear-gradient(135deg,var(--gold2),#a8842a);color:#14110a;box-shadow:0 14px 34px rgba(212,175,55,.35)}
+.btn.gold:hover{transform:translateY(-3px);box-shadow:0 18px 44px rgba(212,175,55,.45)}
+.btn.ghost{border:1px solid var(--line);color:var(--gold2);background:rgba(212,175,55,.05)}
+.btn.ghost:hover{background:rgba(212,175,55,.12)}
+/* --- sections --- */
+section{padding:64px 0}
+.sec-head{text-align:center;margin-bottom:38px}
+.sec-head .num{color:var(--gold);font-size:.85rem;letter-spacing:.35em}
+.sec-head h2{font-size:clamp(1.5rem,4vw,2.3rem);font-weight:800;margin:8px 0 6px}
+.sec-head h2 .u{position:relative;display:inline-block}
+.sec-head h2 .u::after{content:"";position:absolute;inset-inline:0;bottom:-6px;height:3px;border-radius:3px;background:linear-gradient(90deg,transparent,var(--gold),transparent)}
+.sec-head p{color:var(--muted);max-width:640px;margin:0 auto}
+.grid{display:grid;gap:16px}
+.g2{grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
+.g3{grid-template-columns:repeat(auto-fit,minmax(250px,1fr))}
+.g4{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+.card{background:var(--panel);border:1px solid rgba(46,56,80,.9);border-radius:18px;padding:24px;position:relative;transition:.3s;backdrop-filter:blur(6px)}
+.card:hover{transform:translateY(-4px);border-color:var(--line);box-shadow:var(--shadow)}
+.card .ic{width:46px;height:46px;border-radius:13px;display:grid;place-items:center;font-size:22px;background:linear-gradient(135deg,rgba(212,175,55,.22),rgba(212,175,55,.06));border:1px solid var(--line);margin-bottom:14px}
+.card h3{font-size:1.06rem;margin-bottom:8px;color:var(--gold2)}
+.card p{color:var(--muted);font-size:.92rem}
+.card .tag{position:absolute;top:18px;inset-inline-end:18px;font-size:.72rem;color:var(--gold);border:1px solid var(--line);border-radius:99px;padding:3px 10px}
+/* steps */
+.steps{counter-reset:st;display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
+.step{background:var(--panel);border:1px solid rgba(46,56,80,.9);border-radius:18px;padding:26px 22px;position:relative}
+.step::before{counter-increment:st;content:counter(st);position:absolute;top:-16px;inset-inline-start:20px;width:40px;height:40px;border-radius:12px;display:grid;place-items:center;font-weight:800;color:#14110a;background:linear-gradient(135deg,var(--gold2),#a8842a);box-shadow:0 10px 24px rgba(212,175,55,.35)}
+.step h3{margin:14px 0 8px;font-size:1rem;color:var(--gold2)}
+.step p{color:var(--muted);font-size:.9rem}
+.step code{background:rgba(212,175,55,.12);color:var(--gold3);border-radius:8px;padding:2px 8px;font-family:ui-monospace,monospace;font-size:.9em}
+/* analysis card replica */
+.replica{max-width:560px;margin:0 auto;background:linear-gradient(180deg,#111622,#0c1017);border:2px solid rgba(212,175,55,.55);border-radius:22px;padding:22px;box-shadow:0 30px 70px rgba(0,0,0,.55),inset 0 0 0 1px rgba(212,175,55,.14);position:relative}
+.replica::before{content:"";position:absolute;inset-inline:40px;top:0;height:3px;border-radius:3px;background:linear-gradient(90deg,transparent,var(--gold),transparent)}
+.replica .r-top{font-size:.72rem;letter-spacing:.3em;color:var(--gold);margin-bottom:14px}
+.replica .r-title{font-weight:800;font-size:1.15rem;color:var(--gold2);margin-bottom:4px}
+.replica .r-sub{color:var(--muted);font-size:.8rem;margin-bottom:16px}
+.replica .r-row{display:flex;justify-content:space-between;gap:10px;border:1px solid rgba(46,56,80,.8);background:rgba(17,22,34,.6);border-radius:12px;padding:10px 14px;margin-bottom:8px;font-size:.88rem}
+.replica .r-row .k{color:var(--muted)}
+.replica .r-row .v{font-weight:700}
+.replica .r-row .v.gold{color:var(--gold2)} .replica .r-row .v.green{color:var(--green)} .replica .r-row .v.red{color:var(--red)}
+.replica .r-quote{border-inline-start:3px solid var(--gold);background:rgba(212,175,55,.06);border-radius:10px;padding:10px 14px;color:var(--txt);font-size:.86rem;margin:12px 0}
+.replica .r-foot{color:var(--muted);font-size:.72rem;border-top:1px solid rgba(212,175,55,.2);margin-top:14px;padding-top:12px;text-align:center}
+.legend{max-width:760px;margin:34px auto 0;display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(280px,1fr))}
+.legend .lg{display:flex;gap:12px;align-items:flex-start;background:var(--panel);border:1px solid rgba(46,56,80,.8);border-radius:14px;padding:14px 16px}
+.legend .lg b{color:var(--gold2);white-space:nowrap}
+.legend .lg span{color:var(--muted);font-size:.88rem}
+/* strategies chips */
+.chips{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
+.chip{border:1px solid var(--line);background:var(--panel);color:var(--gold3);border-radius:99px;padding:9px 18px;font-size:.88rem;font-weight:600;transition:.25s;font-family:ui-monospace,"Segoe UI",monospace}
+.chip:hover{background:rgba(212,175,55,.14);transform:translateY(-2px)}
+/* markets table */
+.mkt{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}
+.mkt .mc{text-align:center;background:var(--panel);border:1px solid rgba(46,56,80,.9);border-radius:16px;padding:20px 14px;transition:.3s}
+.mkt .mc:hover{border-color:var(--line);transform:translateY(-3px)}
+.mkt .mc .em{font-size:26px}
+.mkt .mc b{display:block;color:var(--gold2);font-size:1.5rem;margin-top:6px}
+.mkt .mc span{color:var(--muted);font-size:.82rem}
+/* ladder */
+.ladder{display:flex;flex-wrap:wrap;gap:12px;justify-content:center}
+.ladder .lv{flex:1;min-width:180px;max-width:250px;background:var(--panel);border:1px solid rgba(46,56,80,.9);border-radius:16px;padding:18px;text-align:center;position:relative}
+.ladder .lv::after{content:"→";position:absolute;inset-inline-end:-16px;top:45%;color:var(--gold);font-size:1.1rem}
+.ladder .lv:last-child::after{display:none}
+.ladder .lv .tp{font-weight:800;color:var(--gold2);font-size:1.05rem}
+.ladder .lv p{color:var(--muted);font-size:.82rem;margin-top:6px}
+/* faq */
+details{background:var(--panel);border:1px solid rgba(46,56,80,.9);border-radius:14px;margin-bottom:12px;overflow:hidden}
+details summary{cursor:pointer;padding:16px 20px;font-weight:700;color:var(--txt);list-style:none;position:relative}
+details summary::-webkit-details-marker{display:none}
+details summary::after{content:"＋";position:absolute;inset-inline-end:18px;color:var(--gold2);font-size:1.1rem;transition:.25s}
+details[open] summary::after{transform:rotate(45deg)}
+details .body{padding:0 20px 18px;color:var(--muted);font-size:.92rem}
+/* cta band */
+.band{background:linear-gradient(135deg,rgba(212,175,55,.14),rgba(212,175,55,.04));border:1px solid var(--line);border-radius:24px;padding:44px 26px;text-align:center}
+.band h2{font-size:clamp(1.4rem,3.5vw,2rem);margin-bottom:10px}
+.band p{color:var(--muted);max-width:560px;margin:0 auto 24px}
+/* footer */
+footer{border-top:1px solid var(--line);padding:34px 0 44px;text-align:center;color:var(--muted);font-size:.86rem}
+footer .honesty{color:var(--gold2);font-size:.9rem;margin-bottom:8px}
+footer .rights{margin-top:6px}
+/* reveal */
+.reveal{opacity:0;transform:translateY(26px);transition:.7s cubic-bezier(.2,.7,.3,1)}
+.reveal.in{opacity:1;transform:none}
+@media(prefers-reduced-motion:reduce){.reveal{transition:none;opacity:1;transform:none}}
+</style>
+</head>
+<body>
+<div class="aurora"></div><div class="grain"></div>
+
+<header class="top">
+  <div class="wrap">
+    <div class="brand"><span class="crown">♛</span> FOREXYEMENI</div>
+    <nav>
+      <a href="#start">البداية</a>
+      <a href="#sections">أقسام البوت</a>
+      <a href="#card">بطاقة التحليل</a>
+      <a href="#signals">الإشارات</a>
+      <a href="#risk">المخاطر</a>
+      <a href="#markets">الأسواق</a>
+      <a href="#strategies">الاستراتيجيات</a>
+      <a href="#faq">الأسئلة</a>
+    </nav>
+    <a class="cta" href="https://t.me/ForexYemeni1_BOT" target="_blank" rel="noopener">🚀 افتح البوت</a>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <!-- HERO -->
+  <div class="hero">
+    <div class="kicker"><i></i> البوت يعمل الآن على تيليجرام — @ForexYemeni1_BOT</div>
+    <h1>الدليل الملكي لاستخدام<br><span class="g">بوت التحليل المؤسسي الملكي</span></h1>
+    <p class="sub">كل ما تحتاجه لاستخدام FOREXYEMENI باحتراف كامل: من أول /start إلى قراءة بطاقة التحليل، والإشارات الآلية، وسلّم الخروج الملكي، وإدارة المخاطر — في دليل واحد فاخر.</p>
+    <div class="badges">
+      <div class="badge"><b>101</b> سوقاً مدعوماً</div>
+      <div class="badge"><b>18</b> محرك استراتيجية منفذاً</div>
+      <div class="badge"><b>6</b> فئات: معادن · فوركس · عملات · أسهم · مؤشرات · سلع</div>
+      <div class="badge"><b>100%</b> شموع حقيقية مغلقة — لا اختلاق</div>
+    </div>
+    <div class="hero-actions">
+      <a class="btn gold" href="https://t.me/ForexYemeni1_BOT" target="_blank" rel="noopener">🚀 ابدأ الآن على تيليجرام</a>
+      <a class="btn ghost" href="#start">📖 ابدأ الدليل</a>
+    </div>
+  </div>
+
+  <!-- START -->
+  <section id="start">
+    <div class="sec-head reveal">
+      <div class="num">— 01 —</div>
+      <h2><span class="u">ابدأ في 60 ثانية</span></h2>
+      <p>أربع خطوات فقط تفصلك عن أول تحليل مؤسسي ملكي.</p>
+    </div>
+    <div class="steps reveal">
+      <div class="step"><h3>افتح البوت</h3><p>اضغط زر «افتح البوت» هنا أو ابحث عن <code>@ForexYemeni1_BOT</code> في تيليجرام ثم اضغط <code>/start</code>.</p></div>
+      <div class="step"><h3>اختر خطتك</h3><p>من «💎 الباقات والاشتراك» — ابدأ بالباقة المجانية أو قارن جميع الباقات واختر ما يناسبك.</p></div>
+      <div class="step"><h3>اضبط تفضيلاتك</h3><p>السوق والإطار الزمني ومستوى المخاطرة — كل شيء قابل للتخصيص من «⚙️ التفضيلات» داخل البوت.</p></div>
+      <div class="step"><h3>اطلب أول تحليل</h3><p>من «🔬 التحليلات» اختر أي سوق من الـ101 — وستصلك بطاقة تحليل مؤسسي فاخرة بجودة سياق معلنة.</p></div>
+    </div>
+  </section>
+
+  <!-- SECTIONS OF THE BOT -->
+  <section id="sections">
+    <div class="sec-head reveal">
+      <div class="num">— 02 —</div>
+      <h2><span class="u">أقسام البوت — كل شيء بين يديك</span></h2>
+      <p>هذه هي الأقسام الحقيقية داخل البوت، بنفس أسمائها وأزرارها.</p>
+    </div>
+    <div class="grid g3 reveal">
+      <div class="card"><div class="ic">🔬</div><h3>التحليلات المؤسسية</h3><p>تحليل متعدد الأطباق (M5→H4) لأي سوق: انحياز، جودة سياق /100، مناطق الأوامر وفجوات القيمة، التفعيل والإبطال — كل رقم من شموع حقيقية.</p></div>
+      <div class="card"><div class="ic">📡</div><h3>الإشارات المباشرة</h3><p>إشارات آلية فورية مع درجة /100 ونقاط الدخول والأهداف — «⚡ إشارة الآن» للطلب الفوري حسب باقتك.</p></div>
+      <div class="card"><div class="ic">🧪</div><h3>الحساب التجريبي</h3><p>تدرب بلا مخاطرة حقيقية: رصيد تجريبي (250$ حتى 10K$)، رافعة، نسبة مخاطرة، فتح وإغلاق وإدارة صفقات كاملة.</p></div>
+      <div class="card"><div class="ic">🎓</div><h3>الأكاديمية الملكية</h3><p>دروس متدرجة في القراءة المؤسسية: الهيكل، السيولة، المناطق، وإدارة الصفقة — من الصفر إلى الاحتراف.</p></div>
+      <div class="card"><div class="ic">🛡</div><h3>درع الأخبار</h3><p>حماية ذكية من التقلبات الاخبارية: البوت يمنع الإشارات حول الأخبار عالية التأثير تلقائياً.</p></div>
+      <div class="card"><div class="ic">⚡</div><h3>جسر النسخ للمنصات</h3><p>انسخ إشاراتك لمنصتك بضغطة: cTrader · TradeLocker · Deriv · MT5.</p></div>
+      <div class="card"><div class="ic">🎁</div><h3>الإحالات وأكواد الهدايا</h3><p>شارك رابط إحالتك واكسب، وفعّل أكواد الهدايا من «🎁 تفعيل كود هدية».</p></div>
+      <div class="card"><div class="ic">💎</div><h3>الباقات والاشتراك</h3><p>مقارنة جميع الباقات، طرق الدفع (USDT — TRC20)، وسجل مدفوعاتك كاملاً داخل البوت.</p></div>
+      <div class="card"><div class="ic">🎧</div><h3>الدعم الفني ومركز المساعدة</h3><p>تذاكر دعم مباشرة داخل البوت + مركز مساعدة سريع لأي سؤال.</p></div>
+    </div>
+  </section>
+
+  <!-- CARD READING -->
+  <section id="card">
+    <div class="sec-head reveal">
+      <div class="num">— 03 —</div>
+      <h2><span class="u">كيف تقرأ بطاقة التحليل الملكية؟</span></h2>
+      <p>هذه نسخة مطابقة لشكل البطاقة الحقيقية — وشرح كل عنصر تحتها.</p>
+    </div>
+    <div class="replica reveal">
+      <div class="r-top">FOREXYEMENI · ROYAL ANALYSIS</div>
+      <div class="r-title">🔬 تحليل XAUUSD · متعدد الأطباق</div>
+      <div class="r-sub">منظومة مؤسسية مركبة · الهيكل من الأدنى للأعلى</div>
+      <div class="r-row"><span class="k">سعر السوق الحقيقي الآن</span><span class="v gold">سعر واحد متسق مع الشموع</span></div>
+      <div class="r-row"><span class="k">الانحياز متعدد الأطباق</span><span class="v green">صاعد ▲</span></div>
+      <div class="r-row"><span class="k">جودة السياق</span><span class="v">95/100 ▰▰▰▰▰▰▰▰▰▰</span></div>
+      <div class="r-quote">💎 المناطق: مقاومة هيكلية · دعم هيكلي · فجوات قيمة (FVG) · مناطق أوامر مؤسسية (OB) · نطاق التعامل · سحب سيولة</div>
+      <div class="r-row"><span class="k">شرط التفعيل</span><span class="v">إغلاق جسم إطار الثبات ≥55%</span></div>
+      <div class="r-row"><span class="k">الإبطال</span><span class="v red">بإغلاق كامل خلف المستوى</span></div>
+      <div class="r-foot">الدرجة استيفاء شروط وليست احتمال فوز ولا ضمان ربح</div>
+    </div>
+    <div class="legend reveal">
+      <div class="lg"><b>💰 السعر</b><span>سعر واحد صادق على البطاقة، متسق مع سلسلة الشموع نفسها — أي مصدر سعر مختلف الأساس لا يظهر أبداً.</span></div>
+      <div class="lg"><b>🟢 الانحياز</b><span>اتجاه القراءة المؤسسية بعد تصويت أطباق متعددة من M5 حتى H4.</span></div>
+      <div class="lg"><b>⭐ الجودة /100</b><span>استيفاء شروط السياق المؤسسي (هيكل + مناطق + سيولة + تقلب). رقم صدق، ليس احتمال فوز.</span></div>
+      <div class="lg"><b>💎 المناطق</b><span>المستويات الهيكلية وفجوات القيمة ومناطق الأوامر — أدوات انتظار السعر لا مطاردته.</span></div>
+      <div class="lg"><b>✅ التفعيل</b><span>شرط حقيقي قابل للقياس: إغلاق جسم كامل ≥55% بفارق ≥0.15×ATR — لا يُعتد بالذيل ولا بالشمعة قبل إغلاقها.</span></div>
+      <div class="lg"><b>❌ الإبطال</b><span>المستوى الذي تُلغى عنده الفكرة بإغلاق كامل — نقطة انضباطك الأول.</span></div>
+    </div>
+  </section>
+
+  <!-- SIGNALS -->
+  <section id="signals">
+    <div class="sec-head reveal">
+      <div class="num">— 04 —</div>
+      <h2><span class="u">الإشارات الآلية ودرجات الصدق</span></h2>
+      <p>لا إشارات يدوية ولا رأي شخصي — منظومة آلية صارمة.</p>
+    </div>
+    <div class="grid g2 reveal">
+      <div class="card"><div class="ic">🤖</div><h3>إصدار آلي فقط (AUTO)</h3><p>كل إشارة تمر عبر بوابات آلية: جودة السياق، انحياز الإطار الأعلى، فلتر التذبذب، ودرع الأخبار — لا تُصدر إشارة إلا إذا استوفت الشروط كلها. الباقة المجانية معفاة من بعض البوابات وفق وثيقتها.</p></div>
+      <div class="card"><div class="ic">📜</div><h3>الدرجة = استيفاء شروط</h3><p>درجة الإشارة (مثال 87/100) تعني كم شرطاً مؤسسياً استوفاه السياق — وليست احتمال فوز ولا ضمان ربح. هذا عقد صدق مثبت على كل بطاقة.</p></div>
+      <div class="card"><div class="ic">🪜</div><h3>سلّم الخروج الملكي</h3><p>خروج على ثلاث دفعات: الثلث عند TP1، الثلث عند TP2، الثلث عند TP3 — وبعد TP1 يُنقل الوقف للتعادل تلقائياً (حماية رأس المال).</p></div>
+      <div class="card"><div class="ic">🔒</div><h3>قانون الخمسين (LOCKED_50)</h3><p>عند تجاوز الربح 50R في الصفقات الممكنة تُقفل الأرباح جزئياً بقواعد معلنة — لا أماني، قواعد.</p></div>
+    </div>
+    <div style="margin-top:26px" class="reveal">
+      <div class="ladder">
+        <div class="lv"><div class="tp">TP1 — ⅓</div><p>أول ثلث يُغلق، والوقف ينتقل للتعادل فوراً</p></div>
+        <div class="lv"><div class="tp">TP2 — ⅓</div><p>الثلث الثاني عند امتداد الهيكل</p></div>
+        <div class="lv"><div class="tp">TP3 — ⅓</div><p>الثلث الأخير للهدف الممتد</p></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- RISK -->
+  <section id="risk">
+    <div class="sec-head reveal">
+      <div class="num">— 05 —</div>
+      <h2><span class="u">إدارة المخاطر — عقد الانضباط</span></h2>
+      <p>الانضباط التنفيذي هو ما يحوّل التحليل إلى نتائج.</p>
+    </div>
+    <div class="grid g3 reveal">
+      <div class="card"><div class="ic">⚖️</div><h3>1–2% لكل فكرة</h3><p>حجم مخاطرة 1–2% من رأس المال كحد أقصى لكل صفقة — وطبّق وقف الخسارة المخطط بلا مساومة.</p></div>
+      <div class="card"><div class="ic">🕯</div><h3>لا مطاردة ولا انتقام</h3><p>انتظر السعر عند المناطق ولا تلاحق الشموع؛ وبعد خسارة متتالية توقف وراجع — لا تضاعف للانتقام.</p></div>
+      <div class="card"><div class="ic">🧪</div><h3>تدرّب تجريبياً أولاً</h3><p>قبل الحقيقي: شغّل الحساب التجريبي بنفس إعدادات مخاطرتك واختبر انضباطك 30 صفقة على الأقل.</p></div>
+    </div>
+  </section>
+
+  <!-- MARKETS -->
+  <section id="markets">
+    <div class="sec-head reveal">
+      <div class="num">— 06 —</div>
+      <h2><span class="u">الأسواق المدعومة — 101 سوقاً</span></h2>
+      <p>كل الفئات الحقيقية داخل البوت، بمواصفات لكل سوق (بِب، سبريد مرجعي، مصدر بيانات حي).</p>
+    </div>
+    <div class="mkt reveal">
+      <div class="mc"><div class="em">🥇</div><b>5</b><span>المعادن (ذهب، فضة، بلاتين، بالاديوم، نحاس)</span></div>
+      <div class="mc"><div class="em">💱</div><b>34</b><span>الفوركس (رئيسي + تقاطعات G8 كاملة + ناشئة)</span></div>
+      <div class="mc"><div class="em">🪙</div><b>25</b><span>العملات الرقمية (BTC، ETH، SOL، XRP وغيرها)</span></div>
+      <div class="mc"><div class="em">📈</div><b>22</b><span>الأسهم العالمية (AAPL، TSLA، NVDA، MSFT…)</span></div>
+      <div class="mc"><div class="em">🏦</div><b>10</b><span>المؤشرات (US30، NAS100، SPX500، DAX40…)</span></div>
+      <div class="mc"><div class="em">🛢️</div><b>5</b><span>السلع والطاقة (نفط، غاز، قمح، ذرة)</span></div>
+    </div>
+  </section>
+
+  <!-- STRATEGIES -->
+  <section id="strategies">
+    <div class="sec-head reveal">
+      <div class="num">— 07 —</div>
+      <h2><span class="u">18 محرك استراتيجية منفذاً</span></h2>
+      <p>محركات حقيقية مبرمجة ومختبَرة آلياً — كل محرك بمنطقه الخاص ودخوله ووقفته وأهدافه.</p>
+    </div>
+    <div class="chips reveal">
+      <span class="chip">ICT</span><span class="chip">SMC</span><span class="chip">PRICE_ACTION</span>
+      <span class="chip">CRT</span><span class="chip">AMD — Power of Three</span><span class="chip">TURTLE_SOUP</span>
+      <span class="chip">SILVER_BULLET</span><span class="chip">FIBONACCI</span><span class="chip">TREND</span>
+      <span class="chip">ICHIMOKU</span><span class="chip">CLASSIC</span><span class="chip">SK — Scalper Key</span>
+      <span class="chip">WYCKOFF</span><span class="chip">HARMONIC</span><span class="chip">VWAP_RECLAIM</span>
+      <span class="chip">LONDON_BREAKOUT</span><span class="chip">DIVERGENCE</span><span class="chip">SQUEEZE</span>
+    </div>
+    <p style="text-align:center;color:var(--muted);font-size:.88rem;margin-top:18px" class="reveal">
+      تستخدم «مصفوفة الاستراتيجيات» داخل البوت لتفعيل ما يناسب أسلوبك، و«الباك-تست الملكي» يقيّم أداء أي استراتيجية على شموع تاريخية حقيقية بلا أي نظرة مستقبلية.</p>
+  </section>
+
+  <!-- SUBSCRIPTION -->
+  <section id="plans">
+    <div class="sec-head reveal">
+      <div class="num">— 08 —</div>
+      <h2><span class="u">الاشتراك والدفع — بضغطات داخل البوت</span></h2>
+      <p>كل شيء يُنجز داخل تيليجرام: مقارنة، دفع، تفعيل، وسجل كامل.</p>
+    </div>
+    <div class="steps reveal">
+      <div class="step"><h3>قارن الباقات</h3><p>«💎 مقارنة جميع الباقات» تعرض حدود كل باقة: عدد التحليلات اليومية، الأسواق، والخصائص.</p></div>
+      <div class="step"><h3>اختر وادفع</h3><p>اختر باقتك ثم أكمل الدفع بـ USDT عبر شبكة TRC20 — الصفحة تعرض عنوان الدفع ومراحل التحقق.</p></div>
+      <div class="step"><h3>التفعيل التلقائي</h3><p>بعد تأكيد الشبكة تُفعّل باقتك تلقائياً وترتفع حدودك فوراً دون إعادة تشغيل.</p></div>
+      <div class="step"><h3>سجلك دائماً معك</h3><p>«🧾 مدفوعاتي» تحفظ كل عمليات الدفع والتفعيل — شفافية كاملة.</p></div>
+    </div>
+  </section>
+
+  <!-- FAQ -->
+  <section id="faq">
+    <div class="sec-head reveal">
+      <div class="num">— 09 —</div>
+      <h2><span class="u">الأسئلة الشائعة</span></h2>
+    </div>
+    <div class="reveal">
+      <details open><summary>هل الدرجة 95/100 تعني أن الصفقة مضمونة؟</summary><div class="body">لا — أبداً. الدرجة تعني عدد شروط السياق المؤسسي المستوفاة (هيكل، مناطق، سيولة، تقلب). نتائج تاريخية ليست ضماناً للمستقبل، والدرجة استيفاء شروط وليست احتمال فوز ولا ضمان ربح.</div></details>
+      <details><summary>لماذا لم تصلني إشارة رغم أن السوق يتحرك؟</summary><div class="body">المنظومة إصدار آلي صارم: لا تُصدر إشارة إلا عند استيفاء كل البوابات (جودة، انحياز الإطار الأعلى، فلتر التذبذب، درع الأخبار). صمت المنظومة أثناء الفوضى ميزة حماية، لا عيب.</div></details>
+      <details><summary>متى ينتقل الوقف للتعادل؟</summary><div class="body">بعد إغلاق الثلث الأول عند TP1 يُنقل الوقف إلى سعر الدخول (التعادل) تلقائياً حسب سلّم الخروج الملكي — فتصبح الصفقة بلا مخاطرة أصل.</div></details>
+      <details><summary>هل الأسعار حقيقية أم تقديرية؟</summary><div class="body">كل شموع البوت حقيقية مغلقة من مزودات حية (بلا نظرة مستقبلية)، وسعر البطاقة سعر واحد متسق مع سلسلة الشموع نفسها. عند غياب البيانات يعلن البوت بصدق — لا يختلق أرقاماً أبداً.</div></details>
+      <details><summary>كيف أتدرب دون مخاطرة؟</summary><div class="body">افتح «🧪 الحساب التجريبي»: رصيد تجريبي يبدأ من 250$ حتى 10K$، رافعة قابلة للتخصيص، ونسبة مخاطرة 0.5%–3% — وجرّب الفتح والإغلاق والإدارة الجزئية كما في الحقيقي تماماً.</div></details>
+      <details><summary>واجهت مشكلة — أين الدعم؟</summary><div class="body">من داخل البوت: «🎧 الدعم الفني» لفتح تذكرة مباشرة، أو «❓ مركز المساعدة» للأسئلة السريعة. ردود الدعم تصل داخل البوت نفسه.</div></details>
+    </div>
+  </section>
+
+  <!-- CTA -->
+  <section>
+    <div class="band reveal">
+      <h2>جاهز لتجربة القراءة المؤسسية الملكية؟</h2>
+      <p>افتح البوت الآن على تيليجرام — أول تحليل لك يفصلك عنه أمر واحد.</p>
+      <a class="btn gold" href="https://t.me/ForexYemeni1_BOT" target="_blank" rel="noopener">🚀 @ForexYemeni1_BOT</a>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="honesty">نتائج تاريخية ليست ضماناً للمستقبل — الدرجة استيفاء شروط وليست احتمال فوز ولا ضمان ربح.</div>
+  <div>FOREXYEMENI · ROYAL GUIDE · تداول العقود مقابل الفروقات يحمل مخاطر عالية وقد يؤدي لخسارة رأس المال — تعلّم وتدرّب أولاً.</div>
+  <div class="rights">كل الحقوق للمالك — FOREXYEMENI © 2026</div>
+</footer>
+
+<script>
+const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target)}}),{threshold:.12});
+document.querySelectorAll('.reveal').forEach(el=>io.observe(el));
+</script>
+</body>
+</html>

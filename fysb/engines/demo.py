@@ -22,17 +22,25 @@ PARTIAL_FRACTION = 0.5       # close 50% at half-TP1 (secure profit rule)
 HALF_TP1_TRIGGER = 0.5       # progress ratio entry->TP1
 
 
-def get_or_create_account(user_id: int) -> dict:
-    with db.conn() as c:
-        r = c.execute("SELECT * FROM demo_accounts WHERE user_id=?", (user_id,)).fetchone()
-        if r:
-            return dict(r)
-        bal = db.get_setting_float("demo_start_balance", DEMO_DEFAULT_BALANCE)
-        cur = c.execute("INSERT INTO demo_accounts(user_id,balance,peak_equity,created_at) VALUES(?,?,?,?)",
-                        (user_id, bal, bal, config.now()))
-        return {"id": cur.lastrowid, "user_id": user_id, "balance": bal, "peak_equity": bal,
-                "currency": "USD", "leverage": 100, "created_at": config.now(),
-                "risk_pct": 1.0, "lot_mode": "auto", "fixed_lot": 0.01, "auto_trade": 0, "partial_tp_be": 1}
+def get_or_create_account(user_id: int, conn_obj=None) -> dict:
+    """The user's demo account row, created on first touch.
+
+    v8.15.0 — accepts an existing connection so read paths (`account_overview`)
+    do not pay an extra round trip just to learn the account id.
+    """
+    if conn_obj is None:
+        with db.conn() as c:
+            return get_or_create_account(user_id, conn_obj=c)
+    r = conn_obj.execute("SELECT * FROM demo_accounts WHERE user_id=?", (user_id,)).fetchone()
+    if r:
+        return dict(r)
+    bal = db.get_setting_float("demo_start_balance", DEMO_DEFAULT_BALANCE)
+    cur = conn_obj.execute(
+        "INSERT INTO demo_accounts(user_id,balance,peak_equity,created_at) VALUES(?,?,?,?)",
+        (user_id, bal, bal, config.now()))
+    return {"id": cur.lastrowid, "user_id": user_id, "balance": bal, "peak_equity": bal,
+            "currency": "USD", "leverage": 100, "created_at": config.now(),
+            "risk_pct": 1.0, "lot_mode": "auto", "fixed_lot": 0.01, "auto_trade": 0, "partial_tp_be": 1}
 
 
 def demo_settings(user_id: int) -> dict:
@@ -616,8 +624,8 @@ def auto_close_on_targets(user_id: int, api_key: str = "") -> list[dict]:
 
 def account_overview(user_id: int, api_key: str = "") -> dict:
     """Balance / Equity / floating P&L / drawdown — computed from real prices."""
-    acc = get_or_create_account(user_id)
     with db.conn() as c:
+        acc = get_or_create_account(user_id, conn_obj=c)   # v8.15.0 — same connection
         open_pos = [dict(r) for r in c.execute(
             "SELECT * FROM demo_positions WHERE account_id=? AND status='OPEN' ORDER BY opened_at DESC LIMIT 20", (acc["id"],)).fetchall()]
         closed_pos = [dict(r) for r in c.execute(

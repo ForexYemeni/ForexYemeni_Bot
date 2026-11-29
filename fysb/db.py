@@ -795,6 +795,15 @@ INDEXES = [
     "CREATE INDEX IF NOT EXISTS idx_aff_ms_user ON affiliate_milestones(user_id)",
     "CREATE INDEX IF NOT EXISTS idx_exch_keys_user ON user_exchange_keys(user_id, status)",
     "CREATE INDEX IF NOT EXISTS idx_exch_orders_user ON exchange_orders(user_id, created_at)",
+    # --- v8.15.0: the indexes the hot queries actually needed and never had.
+    # `signal_deliveries` is the busiest table in the bot (every signal card,
+    # every archive page, every quota check) and it was queried by `signal_id`
+    # with no index — a full scan per signal. The runner history and the demo
+    # win-rate aggregate had the same gap.
+    "CREATE INDEX IF NOT EXISTS idx_deliveries_signal ON signal_deliveries(signal_id)",
+    "CREATE INDEX IF NOT EXISTS idx_deliveries_user_time ON signal_deliveries(user_id, delivered_at)",
+    "CREATE INDEX IF NOT EXISTS idx_engine_runs_result ON engine_runs(result, created_at)",
+    "CREATE INDEX IF NOT EXISTS idx_demopos_account_closed ON demo_positions(account_id, closed_at)",
 ]
 
 DEFAULT_SETTINGS = {
@@ -914,6 +923,35 @@ DEFAULT_SETTINGS = {
     "auto_digest_enabled": "1",
     # Academy curriculum marker (written by academy.init_curriculum)
     "academy_curriculum_version": "",
+    # --- v8.15.0: the SAME class of bug, swept to zero. 17 further keys were
+    # read by the engine and never seeded, so every read was an uncached WAN
+    # round trip forever (a missing row can never be cached). Values are
+    # byte-identical to the code's own fallbacks ⇒ zero behaviour change.
+    # `eod_last_close_date`, `last_fix_probe`, `fresh_page_notice_*` and
+    # `last_weekly_digest_day` are runtime state seeded empty so the first
+    # write-through lands on an existing row instead of paying a miss.
+    "eod_close_enabled": "1",
+    "eod_close_utc": "21:30",
+    "eod_last_close_date": "",
+    "insurance_gate": "1",
+    "tp1_be_default": "1",
+    "news_guard_cache_max_hours": "48",
+    "news_guard_fail_open": "0",
+    "quarantine_n": "20",
+    "quarantine_wr_floor": "40.0",
+    "quarantine_pf_floor": "0.9",
+    # NOT seeded on purpose: this is a MIGRATION MARKER written once by
+    # init_db's `INSERT OR IGNORE ... VALUES('real_entry_protocol_since', now)`.
+    # Seeding it here would make the OR IGNORE a no-op and permanently blank the
+    # epoch — the tracker's legacy-salvage heuristic would then treat EVERY
+    # signal as pre-protocol. Bootstraps keyed on "row absent" must stay absent
+    # from this dict.
+    "fresh_page_notice_pending": "0",
+    "fresh_page_notice_holders": "[]",
+    "last_weekly_digest_day": "",
+    "last_fix_probe": "",
+    "true_analysis_enabled": "1",
+    "twelvedata_api_key_enc": "",
 }
 
 SEED_MARKETS = [

@@ -149,12 +149,13 @@ def _home_snapshot(uid: int, preloaded_u=None) -> tuple[dict | None, dict | None
         """, (uid, day, uid)).fetchone()
         used = int(counters["used"] or 0)
         ta_radars = int(counters["radars"] or 0)
-        ta_cfg = {
-            r["key"]: r["value"]
-            for r in c.execute(
-                "SELECT key, value FROM settings WHERE key IN ('true_analysis_enabled','true_analysis_trial_days')"
-            ).fetchall()
-        }
+    # v8.15.0 — these two keys are served by the in-process settings cache
+    # (db.get_setting); the inline SELECT was a duplicated WAN round trip that
+    # re-read values the cache already held.
+    ta_cfg = {
+        "true_analysis_enabled": db.get_setting("true_analysis_enabled", "1"),
+        "true_analysis_trial_days": db.get_setting("true_analysis_trial_days", "3"),
+    }
     quota = (max(1, int(plan["max_signals_per_day"] or 1))
              if (plan and plan["code"] != "FREE")
              else max(1, db.get_setting_int("free_daily_signals", int((plan or {}).get("max_signals_per_day") or 1))))
@@ -881,17 +882,23 @@ async def user_page(q, action: str, uid: int, context, preloaded_u=None) -> None
             page = max(0, page or 0)
 
         plan = await afn.run(subs.plan_for, uid)
-        state = await afn.run(subs.quota_state, uid, plan)
+        # v8.15.0 — `state` is resolved AFTER the counter aggregate below, and
+        # reuses its `today` number: quota_state must not count it twice.
         markets = [instruments.normalize(x) for x in (plan["markets"] or "XAUUSD").split(",") if x.strip()]
         timeframes = [x.strip() for x in (plan["timeframes"] or "M15").split(",") if x.strip()]
         strategies = [x.strip() for x in (plan["strategies"] or "ICT").split(",") if x.strip()]
         min_score = int(plan["min_score"] or 60)
 
         size = 8
-        counts = await afn.run(_sa.user_scope_counts, uid, markets, timeframes, strategies, min_score)
-        total, rows, summary, delivered_ids = await afn.run(
-            _sa.user_signals_page, uid, markets, timeframes, strategies, min_score, scope, page, size
+        # v8.15.0 — counters + page in ONE connection/round trip (was two).
+        counts, total, rows, summary, delivered_ids = await afn.run(
+            _sa.user_signals_page_with_counts,
+            uid, markets, timeframes, strategies, min_score, scope, page, size
         )
+        # v8.15.0 — the counter aggregate above already told us how many of
+        # today's signals were delivered to this user: reuse it instead of
+        # letting quota_state run the identical COUNT again.
+        state = await afn.run(subs.quota_state, uid, plan, counts["today"])
         total_pages = max(1, (total + size - 1) // size)
 
         day_iso = _sa.resolve_scope_date(scope)
@@ -1854,7 +1861,10 @@ async def user_page(q, action: str, uid: int, context, preloaded_u=None) -> None
                     f"<b>{lot_word}</b> · "
                     f"التنفيذ التلقائي: <b>{'مفعل 🤖' if s['auto_trade'] else 'متوقف'}</b>")
         from fysb.services import auto_bridge as _ab
-        br_visible = await afn.run(_ab.is_bridge_visible_to_user, uid)
+        # v8.15.0 — the dispatcher already loaded this user row; hand the blocked
+        # flag over so the bridge gate needs no extra round trip.
+        br_visible = await afn.run(_ab.is_bridge_visible_to_user, uid,
+                                   bool(int(u["is_blocked"] or 0)))
         demo_rows = [
             [kb.btn("🚀 فتح صفقة تجريبية", "u:demopick"), kb.btn("📂 الصفقات المفتوحة", "u:demoopen_list")],
             [kb.btn("📜 سجل الصفقات", "u:demohistory"), kb.btn("🔄 تصفير الحساب", "u:demoreset")],
@@ -2536,12 +2546,11 @@ def _dashboard_snapshot(uid: int, first_mkt: str, user_row=None) -> dict:
         anl_used = int(drow["analyses_today"] or 0)
         ta_radars = int(drow["radars"] or 0)
         mrow = c.execute("SELECT * FROM market_catalog WHERE symbol=?", (first_mkt,)).fetchone()
-        ta_cfg = {
-            r["key"]: r["value"]
-            for r in c.execute(
-                "SELECT key, value FROM settings WHERE key IN ('true_analysis_enabled','true_analysis_trial_days')"
-            ).fetchall()
-        }
+    # v8.15.0 — served from the settings cache (was a duplicated round trip).
+    ta_cfg = {
+        "true_analysis_enabled": db.get_setting("true_analysis_enabled", "1"),
+        "true_analysis_trial_days": db.get_setting("true_analysis_trial_days", "3"),
+    }
     used_today = int(drow["today"] or 0) if drow else 0
     delivered = int(drow["total"] or 0) if drow else 0
     quota = (max(int(plan["max_signals_per_day"] or 5), 5)

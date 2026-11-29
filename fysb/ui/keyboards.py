@@ -295,6 +295,9 @@ def admin_hub_trading() -> InlineKeyboardMarkup:
          btn("⏱ الأطر الزمنية", "a:timeframes", style="primary")],
         [btn("🛡 إدارة المخاطر", "a:risk", style="danger"),
          btn("⚙️ أوضاع التشغيل", "a:modes", style="primary")],
+        # v8.17.0 — «التقارير الملكية»: the REAL backtest + the watched paper
+        [btn("🧪 الباك-تست الملكي", "a:rbt", style="success"),
+         btn("📄 الورقي المراقب", "a:paper", style="primary")],
     ])
 
 

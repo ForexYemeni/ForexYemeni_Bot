@@ -682,11 +682,114 @@ async def tracker_loop(app):
                 except Exception:
                     pass
                 log.info("EOD royal close: %s open signals ended with the day", eod_n)
+            # v8.17.0 — «التقارير الملكية»: scheduled real backtest + watched
+            # paper reports (once per period, guarded internally, honest errors).
+            await _royal_reports_tick(app)
         except asyncio.CancelledError:
             raise
         except Exception:
             log.exception("tracker loop failed")
         await asyncio.sleep(60)
+
+
+async def _royal_report_send(app, png: bytes, caption: str, target: str) -> tuple[int, int]:
+    """v8.17.0 — deliver a scheduled royal report PNG: me / channels / all."""
+    sent = failed = 0
+    import io as _io
+    if target == "me":
+        try:
+            await app.bot.send_photo(config.ADMIN_ID, _io.BytesIO(png),
+                                     caption=caption[:1024], parse_mode="HTML")
+            sent += 1
+        except Exception:
+            failed += 1
+        return sent, failed
+    if target == "ch":
+        from fysb.handlers.admin_trading import _active_channel_chat_ids
+        targets = await afn.run(_active_channel_chat_ids)
+        for t in targets:
+            try:
+                await app.bot.send_photo(t, _io.BytesIO(png), caption=caption[:1024],
+                                         parse_mode="HTML")
+                sent += 1
+            except Exception:
+                failed += 1
+        return sent, failed
+    # all — the real broadcast audience: upload once, then the verified broadcaster
+    from fysb.services import broadcast as _bc
+    fid = ""
+    try:
+        m = await app.bot.send_photo(config.ADMIN_ID, _io.BytesIO(png),
+                                     caption=caption[:1024], parse_mode="HTML")
+        fid = getattr(getattr(m, "photo", None)[-1] if getattr(m, "photo", None) else None,
+                      "file_id", "") or ""
+    except Exception:
+        pass
+    if fid:
+        bid = await afn.run(_bc.create, config.ADMIN_ID, "all", "", caption, fid)
+        targets = await afn.run(_bc.audience_ids, "all", "")
+        asyncio.create_task(_bc.run_broadcast(bid, app.bot, targets))
+        return len(targets), 0
+    return 0, 0
+
+
+async def _royal_reports_tick(app):
+    """v8.17.0 — the owner's scheduled royal reports: the REAL backtest and the
+    WATCHED-PAPER monitor, delivered automatically daily/weekly/monthly to
+    me / channels / everyone. Once per period (guarded by *_sched_last)."""
+    from fysb.services import backtest as _bt
+    from fysb.services import paper as _pp
+    from fysb.ui import report_cards as _rc
+    now = datetime.now(timezone.utc)
+    stamps = {"daily": now.strftime("%Y-%m-%d"), "weekly": now.strftime("%G-W%V"),
+              "monthly": now.strftime("%Y-%m")}
+
+    async def _one(family: str, enabled_key: str, last_key: str,
+                   period_key: str, target_key: str):
+        en = await afn.run(db.get_setting, enabled_key, "0")
+        if en != "1":
+            return
+        per = await afn.run(db.get_setting, period_key, "daily")
+        stamp = stamps.get(per)
+        if not stamp:
+            return
+        last = await afn.run(db.get_setting, last_key, "")
+        if last == stamp:
+            return
+        try:
+            if family == "bt":
+                sym = await afn.run(db.get_setting, "bt_last_sym", "XAUUSD")
+                tf = await afn.run(db.get_setting, "bt_last_tf", "H1")
+                code = await afn.run(db.get_setting, "bt_last_code", "ALL")
+                days = int(await afn.run(db.get_setting, "bt_sched_days", "90"))
+                suite = await afn.run(_bt.run_backtest_suite, sym, tf, days, code)
+                png = await afn.run(_rc.render_backtest_card, suite["params"], suite)
+                caption = (f"🧪 <b>الباك-تست الملكي التلقائي ({per})</b> — "
+                           f"{sym} · {tf}")[:1024]
+            else:
+                days = _PERIOD_WINDOW.get(per, 1)
+                st = await afn.run(_pp.paper_state)
+                stats = await afn.run(_pp.paper_stats, days, st["symbol"], st["tf"])
+                png = await afn.run(_rc.render_paper_card,
+                                    {"symbol": st["symbol"], "tf": st["tf"],
+                                     "days": days, "active": st["active"]}, stats)
+                caption = (f"📄 <b>الورقي المراقب التلقائي ({per})</b> — "
+                           f"{st['symbol']} · {st['tf']}")[:1024]
+            if png:
+                target = await afn.run(db.get_setting, target_key, "me")
+                sent, failed = await _royal_report_send(app, png, caption, target)
+                log.info("royal report %s (%s) sent=%s failed=%s", family, per, sent, failed)
+            await afn.run(db.set_setting, last_key, stamp)
+        except Exception:
+            log.exception("royal report %s failed (honest, no fabrication)", family)
+
+    await _one("bt", "bt_sched_enabled", "bt_sched_last",
+               "bt_sched_period", "bt_sched_target")
+    await _one("paper", "paper_sched_enabled", "paper_sched_last",
+               "paper_sched_period", "paper_sched_target")
+
+
+_PERIOD_WINDOW = {"daily": 1, "weekly": 7, "monthly": 30}
 
 
 async def subscriptions_loop(app):

@@ -2006,9 +2006,38 @@ async def admin_mode_set(q, uid, context, bot, code: str):
 
 
 # --- Risk management -------------------------------------------------------------
+# v8.16.0 — «مركز المخاطر الملكي»: ONE truth, TWO luxury surfaces (card + keys).
+# (group_title, [(key, full_title, short_dial_label, step), ...]) — the keys,
+# short labels and steps are the verified ones; the adjuster bounds/routes
+# underneath stay untouched (a:riskadj → admin_risk_adjust).
+_RISK_GROUPS: list[tuple[str, list[tuple[str, str, str, float]]]] = [
+    ("💸 حدود المخاطرة", [
+        ("risk_per_signal_pct", "المخاطرة لكل إشارة", "🎯 لكل إشارة", 0.1),
+        ("max_daily_risk_pct", "أقصى مخاطرة يومية", "📊 مخاطرة يومية", 0.5),
+        ("max_daily_loss_pct", "أقصى خسارة يومية", "🛑 خسارة يومية", 0.5),
+    ]),
+    ("📂 حدود الفتح", [
+        ("max_open_per_symbol", "أقصى إشارات مفتوحة لكل سوق", "💠 فتح لسوق", 1),
+        ("max_open_signals", "أقصى إشارات مفتوحة (الكلي)", "🗂 فتح كلي", 1),
+        ("max_correlated_signals", "أقصى صفقات مترابطة بنفس الاتجاه", "🔗 مترابطة", 1),
+    ]),
+    ("🏆 جودة الفرص", [
+        ("min_rr", "أدنى عائد/مخاطرة", "💰 عائد/مخاطرة", 0.1),
+        ("atr_pct_max", "أقصى تقلب ATR%", "🌊 تقلب ATR%", 0.5),
+    ]),
+    ("🏛 الحجر الملكي", [
+        ("quarantine_wr_floor", "حجر: أدنى نجاح استراتيجية %", "🎓 حجر نجاح%", 5.0),
+        ("quarantine_pf_floor", "حجر: أدنى معامل ربح", "📈 حجر PF", 0.05),
+        ("quarantine_n", "حجر: أدنى عدد صفقات", "🔢 حجر عينة", 1),
+    ]),
+]
+
+
 def risk_board_text() -> str:
-    """v8.13.7 — the risk engine board, rebuilt daily (sync — runs via afn.run
-    from both the admin callback and the EOD renewal in the tracker loop)."""
+    """v8.16.0 — the ROYAL risk command center card (sync — runs via afn.run
+    from both the admin callback and the EOD renewal in the tracker loop):
+    luxury house header + live status blockquote + the limits grouped in four
+    royal sections — one truth with the keyboard (identical values)."""
     ks = db.kill_switch_on()
     vf = db.get_setting("volatility_filter", "1")
     be_def = db.get_setting("tp1_be_default", "1") == "1"
@@ -2016,66 +2045,65 @@ def risk_board_text() -> str:
     eod_t = db.get_setting("eod_close_utc", "21:30")
     eod_on = db.get_setting("eod_close_enabled", "1") == "1"
     last = db.get_setting("eod_last_close_date", "—")
-    keys = [
-        ("risk_per_signal_pct", "المخاطرة لكل إشارة"),
-        ("max_daily_risk_pct", "أقصى مخاطرة يومية"),
-        ("max_daily_loss_pct", "أقصى خسارة يومية"),
-        ("max_open_per_symbol", "أقصى إشارات مفتوحة لكل سوق"),
-        ("max_open_signals", "أقصى إشارات مفتوحة (الكلي)"),
-        ("max_correlated_signals", "أقصى صفقات مترابطة بنفس الاتجاه"),
-        ("min_rr", "أدنى عائد/مخاطرة"),
-        ("atr_pct_max", "أقصى تقلب ATR%"),
-        ("quarantine_wr_floor", "حجر: أدنى نجاح %"),
-        ("quarantine_pf_floor", "حجر: أدنى PF"),
-        ("quarantine_n", "حجر: أدنى عينة"),
+    brand_e = esc(str(config.BRAND or "FOREXYEMENI"))
+    ver_e = esc(str(config.VERSION or ""))
+    lines = [
+        f"🛡 <b><u>{brand_e} | محرك إدارة المخاطر الملكي</u></b>",
+        f"🕒 <code>{config.mecca_time_12h()}</code> · <code>v{ver_e}</code>",
+        "<blockquote>"
+        f"▎⛔ Kill Switch: <b>{'مفعل — يمنع أي إشارة جديدة' if ks else 'غير مفعل'}</b>\n"
+        f"▎🌊 فلتر التقلب: <b>{'مفعل' if vf == '1' else 'متوقف'}</b>\n"
+        f"▎🔒 الخروج الملكي الكامل (TP1→تعادل): <b>{'مفعل — الوقف يُعلن عند نقطة الدخول فور تحقق الهدف الأول' if be_def else 'موقف الإعلان (حماية عودة التعادل باقية دائماً)'}</b>\n"
+        f"▎⚖️ بوابة التأمين: <b>{'مفعلة — لا توليد AUTO جديد على سوق فيه صفقة مفتوحة غير مؤمّنة' if ins_g else 'متوقفة (سقف السوق فقط يحكم)'}</b>\n"
+        f"▎🌙 إغلاق يوم التداول: <b>{'مفعل ' + eod_t + ' UTC' if eod_on else 'متوقف'}</b>"
+        f" · آخر إغلاق: <b>{last}</b>"
+        "</blockquote>",
+        "<blockquote>▎💡 <b>Kill Switch للطوارئ فقط</b>: يوقف إصدار كل الإشارات الجديدة فوراً "
+        "(الصادرة تُتابع) — لخطر بنيوي كارثي، لا للاستخدام اليومي؛ نهاية اليوم الصحيحة هي "
+        "زر «إغلاق يوم التداول».\n"
+        "▎✨ <b>سقف السوق</b> يمنع تكدّس الإشارات على سوق واحد دون خنق باقي الأسواق.\n"
+        "▎👑 <b>⚡ إشارة الآن للإدارة</b> مستثناة من سقف الإشارات الآلية ولا تستهلك حصتها.\n"
+        "▎🌙 <b>اللوحة تتجدد يومياً</b> مع إغلاق السوق: العدّادات تصفر ويبدأ يوم جديد بنظام جديد.</blockquote>",
+        "<b>الحدود الملكية (تطبق على السيرفر قبل أي إشارة):</b>",
     ]
-    lines = ["🛡 <b>محرك إدارة المخاطر</b>",
-             f"⛔ Kill Switch: <b>{'مفعل — يمنع أي إشارة جديدة' if ks else 'غير مفعل'}</b>",
-             f"🌊 فلتر التقلب: <b>{'مفعل' if vf == '1' else 'متوقف'}</b>",
-             f"🔒 الخروج الملكي الكامل (TP1→تعادل): <b>{'مفعل — الوقف يُعلن عند نقطة الدخول فور تحقق الهدف الأول' if be_def else 'موقف الإعلان (حماية عودة التعادل باقية دائماً)'}</b>",
-             f"⚖️ بوابة التأمين: <b>{'مفعلة — لا توليد AUTO جديد على سوق فيه صفقة مفتوحة غير مؤمّنة' if ins_g else 'متوقفة (سقف السوق فقط يحكم)'}</b>",
-             f"🌙 إغلاق يوم التداول اليومي: <b>{'مفعل ' + eod_t + ' UTC' if eod_on else 'متوقف'}</b>"
-             f" · آخر إغلاق: <b>{last}</b>",
-             "<blockquote>▎💡 <b>مفتاح القتل للطوارئ فقط</b>: يوقف إصدار كل الإشارات الجديدة فوراً "
-             "(الصادرة تُتابع) — لخطر بنيوي كارثي، لا للاستخدام اليومي؛ نهاية اليوم الصحيحة هي "
-             "زر «إغلاق يوم التداول».\n"
-             "▎✨ <b>سقف السوق</b> يمنع تكدّس الإشارات على سوق واحد دون خنق باقي الأسواق.\n"
-             "▎👑 <b>⚡ إشارة الآن للإدارة</b> مستثناة من سقف الإشارات الآلية ولا تستهلك حصتها.\n"
-             "▎🌙 <b>اللوحة تتجدد يومياً</b> مع إغلاق السوق: العدّادات تصفر ويبدأ يوم جديد بنظام جديد.</blockquote>",
-             "<b>الحدود (تطبق على السيرفر قبل أي إشارة):</b>"]
-    for key, title in keys:
-        val = db.get_setting_float(key, 0)
-        lines.append(f"  {title}: <b>{val:g}</b>")
+    for gtitle, items in _RISK_GROUPS:
+        lines.append("")
+        lines.append(f"{gtitle}")
+        for _key, full, _short, _step in items:
+            val = db.get_setting_float(_key, 0)
+            lines.append(f"  • {full}: <b>{val:g}</b>")
     return "\n".join(lines)
 
 
 async def admin_risk(q, uid, context, bot):
+    """v8.16.0 — the ROYAL risk keyboard: four luxury section banners, per-dial
+    (− / value / +) triples with SHORT untruncatable labels (the old long
+    titles clipped on phones), state-aware action rows, and a clearly isolated
+    danger zone — while EVERY verified route underneath stays untouched
+    (a:riskadj keys/steps/bounds · killswitch · tp1be · insgate · volfilter ·
+    eodclosenow · freshpage). Dial and banner taps refresh the live board
+    (a:risk) instead of the old dead-end plannoop."""
     be_on = await afn.run(db.get_setting, "tp1_be_default", "1") == "1"
     ins_on = await afn.run(db.get_setting, "insurance_gate", "1") == "1"
-    keys = [
-        ("risk_per_signal_pct", "المخاطرة لكل إشارة", 0.1, 0.1),
-        ("max_daily_risk_pct", "أقصى مخاطرة يومية", 0.5, 0.5),
-        ("max_daily_loss_pct", "أقصى خسارة يومية", 0.5, 1.0),
-        ("max_open_per_symbol", "أقصى إشارات مفتوحة لكل سوق", 1, 3),
-        ("max_open_signals", "أقصى إشارات مفتوحة (الكلي)", 1, 12),
-        ("max_correlated_signals", "أقصى صفقات مترابطة بنفس الاتجاه", 1, 3),
-        ("min_rr", "أدنى عائد/مخاطرة", 0.1, 0.5),
-        ("atr_pct_max", "أقصى تقلب ATR%", 0.5, 1.0),
-        # v8.14.23 — the owner's sharp quarantine floors (royal settings)
-        ("quarantine_wr_floor", "حجر: أدنى نجاح استراتيجية %", 5.0, 40.0),
-        ("quarantine_pf_floor", "حجر: أدنى معامل ربح", 0.05, 0.9),
-        ("quarantine_n", "حجر: أدنى عدد صفقات", 1, 20),
-    ]
+    vf = await afn.run(db.get_setting, "volatility_filter", "1")
+    ks = await afn.run(db.kill_switch_on)
+    eod_t = await afn.run(db.get_setting, "eod_close_utc", "21:30")
     rows_kb = []
-    for key, title, step, _d in keys:
-        val = await afn.run(db.get_setting_float, key, 0)
-        rows_kb.append([kb.btn("➖", f"a:riskadj:{key}:-{step}"), kb.btn(f"{title} {val:g}", "a:plannoop"), kb.btn("➕", f"a:riskadj:{key}:{step}")])
-    rows_kb.append([kb.btn("🌙 إغلاق يوم التداول الآن", "a:eodclosenow", style="success")])
-    rows_kb.append([kb.btn(f"{'🔒' if be_on else '🔓'} الخروج الملكي TP1→تعادل", "a:tp1be"),
-                    kb.btn(f"{'⚖️' if ins_on else '🚫'} بوابة التأمين", "a:insgate")])
+    for gtitle, items in _RISK_GROUPS:
+        rows_kb.append([kb.btn(f"✦ {gtitle} ✦", "a:risk", style="primary")])
+        for key, _full, short, step in items:
+            val = await afn.run(db.get_setting_float, key, 0)
+            rows_kb.append([
+                kb.btn("➖", f"a:riskadj:{key}:-{step}", style="danger"),
+                kb.btn(f"{short} {val:g}", "a:risk", style="primary"),
+                kb.btn("➕", f"a:riskadj:{key}:{step}", style="success"),
+            ])
+    rows_kb.append([kb.btn(f"🌙 إغلاق يوم التداول الآن ({eod_t} UTC)", "a:eodclosenow", style="success")])
+    rows_kb.append([kb.btn("🔒 الخروج الملكي TP1→تعادل ✓" if be_on else "🔓 الخروج الملكي TP1→تعادل", "a:tp1be", style="primary"),
+                    kb.btn("⚖️ بوابة التأمين ✓" if ins_on else "🚫 بوابة التأمين", "a:insgate", style="primary")])
+    rows_kb.append([kb.btn("🌊 فلتر التقلب ✓" if vf == "1" else "🌊 فلتر التقلب ✕", "a:volfilter", style="primary")])
+    rows_kb.append([kb.btn("⛔ تفعيل Kill Switch (للطوارئ)" if not ks else "✅ إيقاف Kill Switch — مفعل الآن", "a:killswitch", style="danger")])
     rows_kb.append([kb.btn("🧹 صفحة جديدة — مسح تاريخ الإشارات", "a:freshpage", style="danger")])
-    rows_kb.append([kb.btn("⛔ تبديل Kill Switch", "a:killswitch", style="danger"),
-                    kb.btn("🌊 فلتر التقلب", "a:volfilter", style="primary")])
     text = await afn.run(risk_board_text)
     await render(q, text, kb.admin_nav(rows_kb), bot)
 

@@ -542,6 +542,17 @@ async def admin_settings(q, uid, context, bot):
                            style="danger" if st_gate else "success"),
                     kb.btn("🧊 عدم إعادة الرسم: " + ("إيقاف" if no_re else "تفعيل"), "a:togglerepaint",
                            style="danger" if no_re else "success")])
+    # v8.14.27 — «الاستبدال الملكي»: التحكم للإدارة، والأثر لجميع الحسابات —
+    # الشات النظيف (الجديدة أولاً ثم حذف القديمة) يخدم كل مستخدم عند التفعيل.
+    rep_on = (await afn.run(db.get_setting, "nav_replace_mode", "0")) == "1"
+    lines.append("🔄 الاستبدال الملكي (شات نظيف لكل الحسابات): " + (
+        "<b>مفعّل</b> — الصفحة الجديدة تُرسل أولاً (مضمونة 100%) ثم تُحذف القديمة؛ "
+        "بطاقات الإشارات والتقارير والميزان المحمية لا تُحذف أبداً"
+        if rep_on else
+        "<b>موقف</b> — السلوك الافتراضي: كل ضغطة تفتح صفحة جديدة حية تحت الضغطة"))
+    rows_kb.append([kb.btn("🔄 التنقل الملكي (الاستبدال): " + ("مفعّل" if rep_on else "موقف"),
+                           "a:togglereplace",
+                           style="success" if rep_on else "primary")])
     lock50 = (await afn.run(db.get_setting, "lock_50_enabled", "1")) == "1"
     # v8.14.17 — the lock threshold is the OWNER-EDITABLE setting (20–500
     # gold pips; default 50 = $5 at 0.01 lot). The line and buttons are live.
@@ -621,6 +632,18 @@ async def admin_button_eye_clear(q, uid, context, bot):
 
 # v8.14.16 — admin_toggle_ui_mode() EXECUTED: the toggle that could switch the
 # whole bot into invisible edit-in-place delivery no longer exists.
+
+
+async def admin_toggle_replace(q, uid, context, bot):
+    """v8.14.27 — 🔄 الاستبدال الملكي: flip nav_replace_mode (default OFF),
+    audit-log it, and re-render the FULL settings page as a fresh live page
+    showing the new state. The answer fires instantly inside render
+    (page_delivered) — the button can never die."""
+    cur = (await afn.run(db.get_setting, "nav_replace_mode", "0")) == "1"
+    new_val = "0" if cur else "1"
+    await afn.run(db.set_setting, "nav_replace_mode", new_val)
+    await afn.run(audit_log.log, uid, f"nav_replace_mode:{new_val}")
+    await admin_settings(q, uid, context, bot)
 
 
 async def admin_toggle_stale_gate(q, uid, context, bot):

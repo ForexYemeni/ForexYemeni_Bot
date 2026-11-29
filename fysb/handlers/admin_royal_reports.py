@@ -17,13 +17,19 @@ from fysb import afn, config, db
 from fysb.handlers.common import render
 from fysb.services import audit as audit_log
 from fysb.theme import esc
+from fysb.engines.strategies import REGISTRY
 from fysb.ui import keyboards as kb
 from fysb.ui import report_cards
 
-BT_CODES = ("ALL", "TREND", "CLASSIC", "SK", "ICHIMOKU",
-            "PRICE_ACTION", "FIBONACCI", "ICT", "SMC")
+# v8.17.4 — EVERY implemented strategy is selectable (the owner's decree:
+# «لايوجد الاستراتيجيات كاملة» — dead forever): ALL + all 18 REGISTRY engines.
+BT_CODES = ("ALL",) + tuple(c for c in REGISTRY if hasattr(REGISTRY[c], "evaluate"))
 BT_TFS = ("M15", "H1", "H4", "D1")
 BT_DAYS = (30, 90, 180, 365)
+BT_MARKET_CATS = (("metal", "🥇 المعادن", "معادن"), ("forex", "💱 الفوركس", "فوركس"),
+                  ("crypto", "🪙 العملات الرقمية", "عملات رقمية"), ("stock", "📈 الأسهم", "أسهم"),
+                  ("index", "🏦 المؤشرات", "مؤشرات"), ("commodity", "🛢️ السلع والطاقة", "سلع وطاقة"))
+BT_SYM_PAGE = 12                 # markets per page in the category browser
 PERIODS = ("off", "daily", "weekly", "monthly")
 PERIOD_AR = {"off": "إيقاف", "daily": "يومي", "weekly": "أسبوعي", "monthly": "شهري"}
 TARGETS = ("me", "ch", "all")
@@ -31,29 +37,67 @@ TARGET_AR = {"me": "لي", "ch": "القنوات", "all": "الكل (بث)"}
 PAPER_DURATIONS = (7, 14, 30, 90)
 
 
-def _quick_symbols() -> list[str]:
+def _catalog_categories() -> list[tuple[str, str, int]]:
+    """(cat, arabic label, count) for every populated catalog category —
+    ALL markets the admin seeded, not just the enabled ones."""
+    counts: dict[str, int] = {}
     try:
         with db.conn() as c:
-            rows = c.execute("SELECT symbol FROM market_catalog WHERE enabled=1 "
-                             "ORDER BY symbol LIMIT 8").fetchall()
-        syms = [r["symbol"] for r in rows]
+            for r in c.execute("SELECT category, COUNT(*) n FROM market_catalog "
+                               "GROUP BY category"):
+                counts[str(r["category"] or "other")] = int(r["n"] or 0)
     except Exception:
-        syms = []
-    if "XAUUSD" not in syms:
-        syms.insert(0, "XAUUSD")
-    return syms[:8]
+        counts = {}
+    out = []
+    for cat, _btn, ar in BT_MARKET_CATS:
+        if counts.get(cat):
+            out.append((cat, ar, counts[cat]))
+    return out
+
+
+def _catalog_markets(cat: str, page: int) -> tuple[list[dict], int]:
+    """All markets of one category (paged, newest symbol order) — (rows, pages).
+    The FULL catalog is browsable: the v8.17.3-era LIMIT 8 that hid metals,
+    stocks, crypto… from the royal backtest is dead forever."""
+    try:
+        with db.conn() as c:
+            rows = [dict(r) for r in c.execute(
+                "SELECT symbol, title, enabled FROM market_catalog WHERE category=? "
+                "ORDER BY symbol", (cat,))]
+    except Exception:
+        rows = []
+    pages = max(1, (len(rows) + BT_SYM_PAGE - 1) // BT_SYM_PAGE)
+    page = max(0, min(int(page), pages - 1))
+    return rows[page * BT_SYM_PAGE:(page + 1) * BT_SYM_PAGE], pages
 
 
 def _bt_selection(context) -> dict:
     sel = context.user_data.setdefault(
-        "bt_sel", {"sym": (_quick_symbols() or ["XAUUSD"])[0], "tf": "H1",
-                   "code": "ALL", "days": 90})
+        "bt_sel", {"sym": "XAUUSD", "tf": "H1", "code": "ALL", "days": 90,
+                   "cat": "metal", "page": 0})
     return sel
+
+
+def _catalog_symbols_top(limit: int = 3) -> list[str]:
+    """The top catalog symbols for compact filter rows (metals first, then the
+    seeded order) — drawn from the FULL catalog, never enabled-only."""
+    try:
+        with db.conn() as c:
+            rows = [r["symbol"] for r in c.execute(
+                "SELECT symbol FROM market_catalog ORDER BY "
+                "CASE WHEN category='metal' THEN 0 WHEN category='forex' THEN 1 "
+                "WHEN category='crypto' THEN 2 WHEN category='stock' THEN 3 "
+                "WHEN category='index' THEN 4 ELSE 5 END, symbol")]
+        return rows[:limit]
+    except Exception:
+        return ["XAUUSD"]
 
 
 # --- backtest page ------------------------------------------------------------
 async def admin_backtest(q, uid, context, bot) -> None:
     sel = _bt_selection(context)
+    cats = _catalog_categories()
+    n_markets = sum(n for _c, _ar, n in cats)
     last = " — لم يُشغَّل بعد في هذه الجلسة"
     text = (
         "🧪 <b><u>الباك-تست الملكي الحقيقي</u></b>\n"
@@ -62,18 +106,15 @@ async def admin_backtest(q, uid, context, bot) -> None:
         "▎ replay حقيقي: شموع تاريخية حقيقية، مغلقة فقط، بلا أي نظرة مستقبلية\n"
         "▎ الاستراتيجية الحية نفسها (دخول المنطقة البنيوية + الوقف خلف الإلغاء)\n"
         "▎ غموض الشمعة يُحسم لصالح الوقف (أسوأ حالة) — لا اختلاق رسوم ولا أرقام\n"
+        f"▎ الأسواق كلها <b>{n_markets} سوقاً</b>: معادن · فوركس · عملات رقمية · أسهم · مؤشرات · سلع — والاستراتيجيات <b>{len(BT_CODES) - 1} منفذة</b> كلها قابلة للاختيار\n"
         "▎ الاختيار الحالي: <b>" + esc(sel["sym"]) + " · " + esc(sel["tf"]) +
         " · " + ("كل الاستراتيجيات" if sel["code"] == "ALL" else esc(sel["code"])) +
         " · " + str(sel["days"]) + " يوم</b>" + last +
         "\n▎⏳ التشغيل بعمل منفصل فوري — النتيجة تصل هنا عند الجاهزية"
         "</blockquote>"
     )
-    syms = _quick_symbols()
-    rows_kb = []
-    for i in range(0, len(syms), 3):
-        rows_kb.append([kb.btn(("🔵 " if s == sel["sym"] else "") + s,
-                               f"a:rbtsym:{s}", style="primary" if s == sel["sym"] else "")
-                        for s in syms[i:i + 3]])
+    rows_kb = [[kb.btn("📂 تغيير السوق — كل الأسواق والفئات",
+                       f"a:rbtcat:{sel.get('cat') or 'metal'}", style="primary")]]
     rows_kb.append([kb.btn(("🔵 " if sel["tf"] == t else "") + t, f"a:rbttf:{t}",
                            style="primary" if sel["tf"] == t else "") for t in BT_TFS])
     for i in range(0, len(BT_CODES), 2):
@@ -88,6 +129,59 @@ async def admin_backtest(q, uid, context, bot) -> None:
                            style="success")])
     rows_kb.append([kb.btn("⏰ جدولة الإرسال التلقائي", "a:rbtsched", style="primary"),
                     kb.btn("📄 الورقي المراقب", "a:paper", style="primary")])
+    await render(q, text, kb.admin_nav(rows_kb), bot)
+
+
+# --- the full market browser (every catalog category, paged) -------------------
+async def admin_bt_markets(q, uid, context, bot, cat: str | None = None,
+                           page: int = 0) -> None:
+    sel = _bt_selection(context)
+    cats = _catalog_categories()
+    if not cats:
+        await render(q, "📂 لا أسواق في الكتالوج بعد — أضف الأسواق من قسم الأسواق أولاً.",
+                     kb.admin_nav([[kb.btn("↩️ صفحة الباك-تست", "a:rbt", style="success")]]), bot)
+        return
+    if cat:
+        sel["cat"], sel["page"] = cat, int(page)
+    cat = sel["cat"] if any(c == sel["cat"] for c, _a, _n in cats) else cats[0][0]
+    rows, pages = _catalog_markets(cat, sel.get("page") or 0)
+    cat_ar = next((ar for c, _b, ar in BT_MARKET_CATS if c == cat), cat)
+    total = sum(n for _c, _a, n in cats)
+    counts = {c: n for c, _a, n in cats}
+    text = (
+        "📂 <b><u>أسواق الباك-تست الملكي — الكتالوج الكامل</u></b>\n"
+        f"🕒 <code>{config.mecca_time_12h()}</code> · <code>v{config.VERSION}</code>\n"
+        "<blockquote>"
+        f"▎ كل الأسواق المزروعة متاحة للحساب: <b>{total} سوقاً في 6 فئات</b>\n"
+        f"▎ الفئة الحالية: <b>{esc(cat_ar)}</b> ({len(rows)} معروضة من "
+        f"{counts.get(cat, 0)}) — "
+        f"الصفحة {(sel.get('page') or 0) + 1}/{pages}\n"
+        "▎ المختار حالياً: <b>" + esc(sel["sym"]) + "</b>"
+        "</blockquote>"
+    )
+    rows_kb = []
+    cat_row = []
+    for c, btn, _ar in BT_MARKET_CATS:
+        n = next((nn for cc, _a, nn in cats if cc == c), 0)
+        if n:
+            cat_row.append(kb.btn(("🔵 " if c == cat else "") + f"{btn.split(' ', 1)[1]} {n}",
+                                  f"a:rbtcat:{c}", style="primary" if c == cat else ""))
+    for i in range(0, len(cat_row), 3):
+        rows_kb.append(cat_row[i:i + 3])
+    for i in range(0, len(rows), 3):
+        rows_kb.append([kb.btn(("🔵 " if r["symbol"] == sel["sym"] else "") +
+                               r["symbol"] + (" ✓" if r["enabled"] else ""),
+                               f"a:rbtsym:{r['symbol']}",
+                               style="primary" if r["symbol"] == sel["sym"] else "")
+                        for r in rows[i:i + 3]])
+    if pages > 1:
+        p = sel.get("page") or 0
+        rows_kb.append([kb.btn("◀️ السابق", f"a:rbtcat:{cat}:{max(0, p - 1)}",
+                               style="" if p == 0 else "primary"),
+                        kb.btn(f"📄 {p + 1}/{pages}", "a:rbtcat", style=""),
+                        kb.btn("التالي ▶️", f"a:rbtcat:{cat}:{min(pages - 1, p + 1)}",
+                               style="" if p >= pages - 1 else "primary")])
+    rows_kb.append([kb.btn("↩️ صفحة الباك-تست", "a:rbt", style="success")])
     await render(q, text, kb.admin_nav(rows_kb), bot)
 
 
@@ -352,7 +446,7 @@ async def admin_paper(q, uid, context, bot, notice: str = "") -> None:
         [kb.btn("⏹ إيقاف المراقبة الآن", "a:paperox", style="danger")],
         [kb.btn("🌐 كل الأسواق" if st["symbol"] != "ALL" else "🔵 كل الأسواق", "a:paperfsym:ALL", style="primary" if st["symbol"] != "ALL" else "")]
         + [kb.btn(("🔵 " if st["symbol"] == s else "") + s, f"a:paperfsym:{s}",
-                  style="primary" if st["symbol"] == s else "") for s in _quick_symbols()[:3]],
+                  style="primary" if st["symbol"] == s else "") for s in _catalog_symbols_top(3)],
         [kb.btn(("🔵 " if st["tf"] == t else "") + t, f"a:paperftf:{t}",
                 style="primary" if st["tf"] == t else "") for t in ("ALL", "M15", "H1", "H4")],
         [kb.btn("📊 تقرير الآن (أسبوع)", "a:paperrep:7", style="success"),
@@ -489,6 +583,11 @@ async def route(q, uid: int, act: str, action: str, context, bot) -> None:
         await admin_backtest(q, uid, context, bot)
     elif act == "rbtsym":
         await _bt_select(q, uid, context, bot, "sym", arg)
+    elif act == "rbtcat":
+        # v8.17.4 — the FULL market browser: every catalog category, paged.
+        cat = seg[0] if seg else ""
+        page = int(seg[1]) if len(seg) > 1 and str(seg[1]).isdigit() else 0
+        await admin_bt_markets(q, uid, context, bot, cat or None, page)
     elif act == "rbttf":
         await _bt_select(q, uid, context, bot, "tf", arg)
     elif act == "rbtcode":

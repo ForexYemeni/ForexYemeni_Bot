@@ -851,7 +851,7 @@ async def _route_admin(q, context, uid: int, action: str):
     elif act == "live":
         await admin_trading.admin_live(q, uid, context, bot)
     # --- system ---
-    elif act in ("rbt", "rbtsym", "rbttf", "rbtcode", "rbtdays", "rbtrun", "rbtshare",
+    elif act in ("rbt", "rbtsym", "rbtcat", "rbttf", "rbtcode", "rbtdays", "rbtrun", "rbtshare",
                  "rbtsched", "rbtsp", "rbtst", "rbtsw", "rbtschedtoggle",
                  "paper", "papero", "paperox", "paperfsym", "paperftf",
                  "paperrep", "papersh", "psched", "psp", "pst", "pstoggle"):

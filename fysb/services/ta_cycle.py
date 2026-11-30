@@ -183,8 +183,13 @@ async def _send_to_channels(bot, text: str, an: dict | None = None, row: dict | 
     for cid in _channels_ids():
         try:
             if an is not None:
-                last = _LAST_ANALYSIS_SEND.get(str(cid), 0.0)
-                if now_m - last < _ANALYSIS_CHAT_GAP_S:
+                # v8.17.17 hotfix: «never sent» is an explicit None sentinel —
+                # a 0.0 default reads as «sent at boot» and on a freshly
+                # started process (monotonic < gap) the FIRST analysis to a
+                # channel is silently dropped (exposed by CI runners, real
+                # for any newly deployed bot).
+                last = _LAST_ANALYSIS_SEND.get(str(cid))
+                if last is not None and (now_m - last) < _ANALYSIS_CHAT_GAP_S:
                     log.info("ta_cycle anti-flood: analysis send to %s skipped (%.0fs < gap %.0fs)",
                              cid, now_m - last, _ANALYSIS_CHAT_GAP_S)
                     continue

@@ -176,10 +176,13 @@ def test_06_per_chat_analysis_gap_in_cycle_sender(env):
         send_photo = AsyncMock(return_value=True)
 
     an = {"symbol": "XAUUSD", "direction": "BUY", "quality": 80}
-    s1 = asyncio.run(ta_cycle._send_to_channels(_Bot(), "card1", an=an))
-    s2 = asyncio.run(ta_cycle._send_to_channels(_Bot(), "card2", an=an))
-    assert s1 == 1 and s2 == 0, "the second analysis inside the gap must be skipped"
-    assert _Bot.send_message.await_count == 1
-    # short notices always pass even inside the gap
-    s3 = asyncio.run(ta_cycle._send_to_channels(_Bot(), "اكتمل التتبع"))
-    assert s3 == 1
+    # hermetic: the SUBJECT is the per-chat gap map, not settings plumbing —
+    # pin the channel resolution so slow runners can't serve a stale TTL entry.
+    with patch.object(ta_cycle, "_channels_ids", return_value=["-1008171799"]):
+        s1 = asyncio.run(ta_cycle._send_to_channels(_Bot(), "card1", an=an))
+        s2 = asyncio.run(ta_cycle._send_to_channels(_Bot(), "card2", an=an))
+        assert s1 == 1 and s2 == 0, "the second analysis inside the gap must be skipped"
+        assert _Bot.send_message.await_count == 1
+        # short notices always pass even inside the gap
+        s3 = asyncio.run(ta_cycle._send_to_channels(_Bot(), "اكتمل التتبع"))
+        assert s3 == 1

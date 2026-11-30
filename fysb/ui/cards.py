@@ -140,6 +140,14 @@ def render_analysis_card(an: dict, market_row=None) -> str:
         price_block.append(f"🕐 <b>وقت إغلاق آخر شمعة سوق فعلية:</b> {human_dt(an.get('price_time') or '')}")
     if an.get("market_open") is False:
         price_block.append("🔴 <b>السوق مغلق حالياً</b> — التحليل على آخر أسعار إغلاق فعلية (لا تخمين).")
+    # v8.17.12 — honest gate stamp: a degraded gate tier is VISIBLE on the
+    # card (never hidden, never blinding the analysis either).
+    _gate_tier = str(an.get("gate_tier") or "").upper()
+    if _gate_tier in ("STALE", "DOWN", "GRACE"):
+        _gate_note = str(an.get("gate_note") or "")
+        _suffix = " — العرض صادق على أساس الشموع بوقتها، والأوامر تنتظر دليلاً حياً." \
+            if _gate_tier in ("STALE", "DOWN") else ""
+        price_block.append(f"⚠️ <b>بوابة السعر: {_gate_tier}</b> — {esc(_gate_note)}{_suffix}")
 
     bias = [
         f"{d_emoji} <b>الانحياز على إطار {esc(an['timeframe'])}:</b> <b>{dir_txt}</b>",

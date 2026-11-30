@@ -508,7 +508,11 @@ def run_analysis(user_id: int, symbol: str, timeframe: str, analysis_type: str =
     # ever born from a price basis we cannot prove against the real market.
     from fysb.engines import price_gate as _pgate
     try:
-        _pgate.assert_tradable(symbol)
+        # v8.17.12 — the DISPLAY gate: analysis is a display product («للعرض
+        # فقط» per the tier contract), so a temporary reference outage must
+        # never blind it. The anchor tier rides along and is stamped on the
+        # card honestly. SIGNALS/radar keep the strict assert_tradable.
+        _gate_state = _pgate.assert_analyzable(symbol)
     except RuntimeError as gexc:
         return {"ok": False, "error": str(gexc)}
     p_tfs: list[str] = []
@@ -792,6 +796,10 @@ def run_analysis(user_id: int, symbol: str, timeframe: str, analysis_type: str =
         "price": headline_px,
         "price_time": config.now() if headline_is_live else candles[-1]["datetime"],
         "live_quote": headline_is_live,
+        # v8.17.12 — honest gate stamp: the display tier rides on the card so
+        # a degraded reference state is VISIBLE, never silently hidden.
+        "gate_tier": str((_gate_state or {}).get("tier") or ""),
+        "gate_note": str((_gate_state or {}).get("note") or ""),
         # v8.17.5 — the ONE price basis contract fields: the card shows the
         # candle basis honestly alongside any live quote, never a mixed story.
         "candle_close": float(main["close"]),

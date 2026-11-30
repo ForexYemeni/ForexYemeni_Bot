@@ -411,7 +411,12 @@ def in_cooldown(provider: str, symbol: str, interval: str) -> bool:
 def _mark_failure(provider: str, symbol: str, interval: str, err: str = "") -> None:
     key = _ck(provider, symbol, interval)
     streak = _fail_streak.get(key, (0.0, 0))[1] + 1
-    _fail_streak[key] = (time.time() + PROVIDER_COOLDOWN_SECONDS * min(streak, 4), streak)
+    cooldown = PROVIDER_COOLDOWN_SECONDS * min(streak, 4)
+    if provider == "biquote":
+        # v8.17.28 — the owner's basis is FREE (15k req/min): a long cooldown
+        # only delays the true tick and lets a deviant layer headline. Cap it.
+        cooldown = min(cooldown, 10.0)
+    _fail_streak[key] = (time.time() + cooldown, streak)
     provider_health.record_failure(provider, err)
 
 

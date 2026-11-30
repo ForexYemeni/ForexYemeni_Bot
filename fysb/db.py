@@ -809,7 +809,14 @@ INDEXES = [
 DEFAULT_SETTINGS = {
     # v8.17.8 — the institutional price gate ships ON, seeded so reads never
     # cost a round trip (the settings-latency audit enforces this list).
+    # v8.17.9 — tiered availability: mode standard = the tier ladder
+    # (verified/confirmed/consensus/grace), strict = verified-only, open =
+    # admin-bypass. The anchor persists so a refs outage never freezes trading
+    # inside the trust grace window.
     "price_gate_enabled": "1",
+    "price_gate_mode": "standard",
+    "price_gate_grace_min": "15",
+    "price_gate_anchor_json": "",
     "price_gate_state": "",
     "price_gate_last_price": "",
     "maintenance": "0",

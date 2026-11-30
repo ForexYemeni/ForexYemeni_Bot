@@ -665,18 +665,34 @@ def _bybit_interval(interval: str) -> str:
 
 
 def _fetch_bybit_candles(venue_symbol: str, interval: str, outputsize: int) -> list[dict]:
-    q = urllib.parse.urlencode({"category": "spot", "symbol": venue_symbol,
+    """spot alias — the original public name (kept for callers/tests)."""
+    return _fetch_bybit_kline("spot", venue_symbol, interval, outputsize)
+
+
+def _fetch_bybit_kline(category: str, symbol: str, interval: str, outputsize: int) -> list[dict]:
+    """v8.17.9 — ONE public Bybit V5 kline parser for BOTH spot and linear.
+
+    Honest by construction: rows arrive newest-first and are reversed to
+    chronological order; the FORMING (unclosed) candle is dropped — the last
+    row of a kline page is the in-progress bar and must never feed analysis;
+    OHLC sanity and timestamp freshness are enforced per row.
+    """
+    q = urllib.parse.urlencode({"category": category, "symbol": symbol,
                                 "interval": _bybit_interval(interval), "limit": max(40, min(outputsize, 1000))})
     raw = _http_json(config.BYBIT_BASE_URL + "/v5/market/kline?" + q)
+    if not isinstance(raw, dict):
+        raise RuntimeError("bybit: unexpected kline payload")
     if not isinstance(raw, dict):
         raise RuntimeError("bybit: unexpected kline payload")
     if int(raw.get("retCode", 0) or 0) != 0:
         raise RuntimeError(f"bybit kline error: {str(raw.get('retMsg', ''))[:120]}")
     rows = ((raw.get("result") or {}).get("list") or [])
-    if not isinstance(rows, list):
+    if not isinstance(rows, list) or not rows:
         raise RuntimeError("bybit: empty kline list")
+    # the newest row is the FORMING candle — drop it, analysis uses closed bars
+    rows = rows[1:]
     out = []
-    for row in reversed(rows):  # newest-first -> oldest-first
+    for row in reversed(rows):  # newest-first (minus forming) -> chronological
         try:
             # Bybit v5 startTime is in MILLISECONDS (e.g. "1700000000000");
             # handle both ms and s safely so timestamps never overflow.
@@ -693,7 +709,12 @@ def _fetch_bybit_candles(venue_symbol: str, interval: str, outputsize: int) -> l
 
 
 def _fetch_bybit_price(venue_symbol: str) -> float:
-    raw = _http_json(config.BYBIT_BASE_URL + "/v5/market/tickers?" + urllib.parse.urlencode({"category": "spot", "symbol": venue_symbol}), timeout=10)
+    return fetch_bybit_price_category("spot", venue_symbol)
+
+
+def fetch_bybit_price_category(category: str, symbol: str) -> float:
+    """v8.17.9 — public Bybit V5 ticker for any category (spot / linear)."""
+    raw = _http_json(config.BYBIT_BASE_URL + "/v5/market/tickers?" + urllib.parse.urlencode({"category": category, "symbol": symbol}), timeout=10)
     if not isinstance(raw, dict) or int(raw.get("retCode", 0) or 0) != 0:
         raise RuntimeError(f"bybit ticker error: {str((raw or {}).get('retMsg', ''))[:120]}")
     items = ((raw.get("result") or {}).get("list") or [])
@@ -703,6 +724,17 @@ def _fetch_bybit_price(venue_symbol: str) -> float:
     if not math.isfinite(price) or price <= 0:
         raise RuntimeError("bybit: non-positive price")
     return price
+
+
+def fetch_bybit_linear_price(symbol: str = "XAUUSDT") -> float:
+    """«XAUUSDT — Bybit Linear Gold Perpetual» last price (public, keyless).
+    A PERPETUAL price — never presented as spot or an MT5 broker quote."""
+    return fetch_bybit_price_category("linear", symbol)
+
+
+def fetch_bybit_linear_candles(symbol: str, interval: str, outputsize: int = 200) -> list[dict]:
+    """«XAUUSDT — Bybit Linear Gold Perpetual» closed candles (chronological)."""
+    return _fetch_bybit_kline("linear", symbol, interval, outputsize)
 
 
 # --- provider: KEYED (TwelveData, optional) ---------------------------------------

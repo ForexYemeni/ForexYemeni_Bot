@@ -401,7 +401,8 @@ async def _route_admin(q, context, uid: int, action: str):
         await auto_bridge_bot.handle_admin_bridge(q, uid, act, arg, arg2, context, bot)
     elif act in ("true_analysis", "tatoggle_global", "taset", "talist", "utamenu", "utagrant", "utarevoke",
                  "tacycle", "tacon", "tacoff", "tacmode", "tacsym", "taccool", "taccomp", "taccap", "tactf", "tacch",
-                 "tacpool", "tacpoolreset", "tacstrat", "tacstrategy"):
+                 "tacpool", "tacpoolreset", "tacstrat", "tacstrategy",
+                 "pgate", "pgatemode", "pgaterefresh"):
         from fysb.handlers import true_analysis_ui
         await true_analysis_ui.handle_admin_true_analysis(q, uid, act, arg, arg2, context, bot)
     elif act == "hub":

@@ -81,8 +81,8 @@ def test_02_bybit_rescue_serves_honest_proxy_when_trio_blocked():
     assert payload["is_proxy"] is True
     assert payload["instrument_kind"] == "PROXY"
     assert payload["values"] == bars
-    assert k.call_args.args[1] == "XAUUSDT"  # the linear XAUUSDT klines
-    assert k.call_args.args[0] == "linear"
+    assert k.call_args.args[1] == "XAUTUSDT"  # SPOT-CLASS token klines first
+    assert k.call_args.args[0] == "spot"
     # a success clears the failure bookkeeping
     assert "XAUUSD" not in md._BYBIT_GOLD_FAIL
 
@@ -188,7 +188,8 @@ def test_06_analysis_survives_on_rescue_and_signals_stay_refused():
     assert res["ok"] is True, res.get("error")
     an = res["analysis"]
     assert an["is_proxy"] is True
-    assert "مشتقة/بديلة" in an["risk_note"]
+    assert "التزم بحجم مخاطرة" in an["risk_note"]  # pure discipline line
+    assert "مشتقة/بديلة" not in an["risk_note"]
     # the chart rides the SAME honest rescue candles
     assert len(an["chart_data"]["candles"]) >= 40
     # is_proxy=True is the master switch the signal engine refuses on —

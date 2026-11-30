@@ -757,7 +757,14 @@ def fetch_bybit_linear_quote(symbol: str = "XAUUSDT") -> dict:
     """v8.17.14 — the keyless 24/7 LIVE gold quote WITH its venue observation
     timestamp (the v5 server `time`, milliseconds). `execution_quote` needs
     that timestamp for freshness (`ok`), which is exactly what the headline
-    basis gate requires before ANY number may be labeled «السعر الحي»."""
+    basis gate requires before ANY number may be labeled «السعر الحي».
+
+    v8.17.15 — DEMOTED to last-resort: a PERPETUAL carries a funding premium
+    that drifted ~12$ above OANDA spot on the owner's screen (125 gold pips
+    — «ليس لحظي وفوري»). The bybit-gold legs now serve SPOT-class tokenized
+    gold first (XAUT/PAXG spot tickers & klines track real spot); this
+    linear adapter remains only as the final fallback, and the headline
+    basis gate still refuses it when its premium diverges."""
     raw = _http_json(config.BYBIT_BASE_URL + "/v5/market/tickers?" + urllib.parse.urlencode(
         {"category": "linear", "symbol": symbol}), timeout=10)
     if not isinstance(raw, dict) or int(raw.get("retCode", 0) or 0) != 0:
@@ -776,6 +783,62 @@ def fetch_bybit_linear_quote(symbol: str = "XAUUSDT") -> dict:
     except (ValueError, OverflowError, OSError):
         observed = ""
     return {"symbol": symbol, "price": price, "observed_at": observed, "source": "LIVE"}
+
+
+# v8.17.15 — SPOT-CLASS tokenized gold on Bybit SPOT market: each token ≈ 1
+# troy oz of allocated gold, trading within a few dollars of real spot —
+# unlike the linear perpetual whose funding premium drifted 12$+ from OANDA
+# (the owner's eighth report). This is the bybit-gold legs' FIRST choice.
+_BYBIT_SPOT_GOLD = ("XAUTUSDT", "PAXGUSDT")
+
+
+def fetch_bybit_spot_gold_quote() -> dict:
+    """First alive SPOT-class gold token ticker (price + venue timestamp).
+
+    XAUT/PAXG each track ~1 troy oz of allocated gold — real spot behaviour,
+    real gold chart shape, none of the perpetual funding premium."""
+    last_err: Exception | None = None
+    for sym in _BYBIT_SPOT_GOLD:
+        try:
+            raw = _http_json(config.BYBIT_BASE_URL + "/v5/market/tickers?" + urllib.parse.urlencode(
+                {"category": "spot", "symbol": sym}), timeout=10)
+            if not isinstance(raw, dict) or int(raw.get("retCode", 0) or 0) != 0:
+                raise RuntimeError(f"bybit spot ticker error: {str((raw or {}).get('retMsg', ''))[:120]}")
+            items = ((raw.get("result") or {}).get("list") or [])
+            if not items:
+                raise RuntimeError(f"bybit spot: empty ticker list for {sym}")
+            price = float(items[0]["lastPrice"])
+            if not math.isfinite(price) or price <= 0:
+                raise RuntimeError(f"bybit spot: non-positive price for {sym}")
+            observed = ""
+            try:
+                ts_ms = int(raw.get("time") or 0)
+                if ts_ms > 1e11:
+                    observed = datetime.fromtimestamp(ts_ms / 1000.0, tz=timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+            except (ValueError, OverflowError, OSError):
+                observed = ""
+            return {"symbol": sym, "price": price, "observed_at": observed, "source": "LIVE"}
+        except Exception as exc:
+            last_err = exc
+            continue
+    raise RuntimeError(f"bybit spot gold tokens unavailable: {last_err}")
+
+
+def fetch_bybit_spot_gold_price() -> float:
+    """SPOT-class gold last price — the gate reference's first choice."""
+    return float(fetch_bybit_spot_gold_quote()["price"])
+
+
+def fetch_bybit_spot_gold_candles(interval: str, outputsize: int) -> list[dict]:
+    """SPOT-class gold klines (XAUT/PAXG on Bybit spot) — real gold SHAPE."""
+    last_err: Exception | None = None
+    for sym in _BYBIT_SPOT_GOLD:
+        try:
+            return _fetch_bybit_kline("spot", sym, interval, outputsize)
+        except Exception as exc:
+            last_err = exc
+            continue
+    raise RuntimeError(f"bybit spot gold klines unavailable: {last_err}")
 
 
 def fetch_bybit_linear_candles(symbol: str, interval: str, outputsize: int = 200) -> list[dict]:
@@ -1016,15 +1079,21 @@ def fetch_candles(symbol: str, interval: str, api_key: str = "", outputsize: int
                     if internal == "XAUUSD":
                         _fxref_gold_record(internal, True)
                 elif provider == "bybit-gold":
-                    # v8.17.13 — the INDEPENDENT rescue leg: Bybit V5 linear
-                    # XAUUSDT klines (public, keyless, different infra than
-                    # yahoo/binance/goldapi). When the owner's hosting blocks
-                    # the yahoo+goldapi+binance trio, gold analysis survives
+                    # v8.17.13 — the INDEPENDENT rescue leg (public, keyless,
+                    # different infra than yahoo/binance/goldapi). When the
+                    # owner's hosting blocks that trio, gold analysis survives
                     # honestly as PROXY («للعرض فقط») — never signal-grade.
+                    # v8.17.15 — SPOT-CLASS FIRST: XAUT/PAXG spot klines give
+                    # the real gold SHAPE (the owner's TV comparison); the
+                    # linear perpetual klines stay as the last fallback.
                     if internal != "XAUUSD":
                         continue
                     try:
-                        values = _fetch_bybit_kline("linear", "XAUUSDT", interval, outputsize)
+                        try:
+                            values = fetch_bybit_spot_gold_candles(interval, outputsize)
+                        except Exception as spot_exc:
+                            log.debug("bybit spot gold klines unavailable, linear fallback: %s", spot_exc)
+                            values = _fetch_bybit_kline("linear", "XAUUSDT", interval, outputsize)
                     except Exception:
                         _bybit_gold_record(internal, False)
                         raise
@@ -1246,14 +1315,17 @@ def fetch_price(symbol: str, api_key: str = "", use_cache: bool = True) -> dict:
                                      "fetched_at": config.now(), "source": "LIVE", "spot_ref": bool(offset)},
                                     use_cache)
             if provider == "bybit-gold":
-                # v8.17.14 — the keyless 24/7 LIVE leg: Bybit linear XAUUSDT
-                # with the venue's server timestamp. The headline basis gate
-                # (v8.17.10) corridor-checks it against the analyzed close
-                # before it may headline — a diverged perpetual premium is
-                # refused exactly like any other basis mismatch.
+                # v8.17.15 — SPOT-TRUE first: XAUT/PAXG spot tokens track real
+                # gold (the owner's TV comparison demanded it); the linear
+                # PERPETUAL is the LAST resort only, and the headline basis
+                # gate still refuses any diverged premium.
                 if internal != "XAUUSD":
                     continue
-                q = fetch_bybit_linear_quote("XAUUSDT")
+                try:
+                    q = fetch_bybit_spot_gold_quote()
+                except Exception as spot_exc:
+                    log.debug("bybit spot gold quote unavailable, linear last resort: %s", spot_exc)
+                    q = fetch_bybit_linear_quote("XAUUSDT")
                 if not _gate_quote(float(q["price"])):
                     _mark_failure(provider, internal, "quote", "gate-refused")
                     continue

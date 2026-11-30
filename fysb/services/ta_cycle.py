@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import json
 import logging
+import time
 from datetime import datetime, timedelta, timezone
 
 from fysb import config, db, instruments
@@ -50,6 +51,17 @@ _DEFAULTS = {
     "ta_cycle_last_note": "",
 }
 _FINISHED = ("COMPLETED", "INVALIDATED", "EXPIRED", "CANCELLED")
+
+# v8.17.17 — «ضد طوفان التحليلات»: machine-level rate floors that NO setting
+# can bypass. cooldown_min=0 + cap 0 used to mean «a fresh analysis every
+# 60-second tick» — a machinegun of card+chart posts to every selected
+# channel (the owner's flood report). A cycle analysis may now start at most
+# once per _CYCLE_MIN_GAP_S, and any chat receives at most one cycle
+# ANALYSIS per _ANALYSIS_CHAT_GAP_S (short completion notices are exempt).
+_CYCLE_MIN_GAP_S = 300.0
+_ANALYSIS_CHAT_GAP_S = 240.0
+_LAST_CYCLE_START: dict = {"t": 0.0}
+_LAST_ANALYSIS_SEND: dict[str, float] = {}
 
 
 def _get(key: str) -> str:
@@ -157,15 +169,26 @@ def _pick_symbol() -> str:
 
 async def _send_to_channels(bot, text: str, an: dict | None = None, row: dict | None = None) -> int:
     """The analysis (luxury chart + card) and later notices reach the EXACT
-    channels the owner selected — explicit sends, nothing scheduled-blind."""
+    channels the owner selected — explicit sends, nothing scheduled-blind.
+    v8.17.17: an ANALYSIS payload (an is not None) is skipped for a chat that
+    received one less than _ANALYSIS_CHAT_GAP_S ago — no chat ever gets a
+    wall of analyses; short notices always pass."""
     sent = 0
     if an is not None:
         try:
             from fysb.ui import charts as _charts
         except Exception:
             _charts = None
+    now_m = time.monotonic()
     for cid in _channels_ids():
         try:
+            if an is not None:
+                last = _LAST_ANALYSIS_SEND.get(str(cid), 0.0)
+                if now_m - last < _ANALYSIS_CHAT_GAP_S:
+                    log.info("ta_cycle anti-flood: analysis send to %s skipped (%.0fs < gap %.0fs)",
+                             cid, now_m - last, _ANALYSIS_CHAT_GAP_S)
+                    continue
+                _LAST_ANALYSIS_SEND[str(cid)] = now_m
             # the CARD TEXT lands first — a chart-render hiccup never blocks it
             await bot.send_message(chat_id=cid, text=text, parse_mode="HTML")
             sent += 1
@@ -372,6 +395,20 @@ async def tick(bot) -> dict:
         state = STATE_IDLE
     if state == STATE_IDLE and not _get("ta_cycle_monitor_id") or state == STATE_IDLE:
         if state == STATE_IDLE and _get("ta_cycle_monitor_id") in ("", "0"):
+            # v8.17.17 — the machine-level rate floor: a new cycle analysis
+            # may START at most once per _CYCLE_MIN_GAP_S, no matter what
+            # cooldown/cap settings say. The claim is stamped BEFORE the
+            # attempt so fast failures can never become a retry storm.
+            try:
+                last_start = float(_get("ta_cycle_last_start_epoch") or 0.0)
+            except Exception:
+                last_start = 0.0
+            gap_left = _CYCLE_MIN_GAP_S - max(time.time() - max(last_start, _LAST_CYCLE_START["t"]), 0.0)
+            if gap_left > 0:
+                out["action"] = "rate_limited"
+                return out
+            _LAST_CYCLE_START["t"] = time.monotonic()
+            _set("ta_cycle_last_start_epoch", f"{time.time():.3f}")
             out["action"] = "new_analysis"
             await _start_cycle_analysis(bot)
     return out

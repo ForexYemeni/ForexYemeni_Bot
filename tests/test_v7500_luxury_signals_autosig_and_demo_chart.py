@@ -165,7 +165,7 @@ def test_luxury_signals_management_colors_creator_and_dossier(env):
     ctx = SimpleNamespace(bot=SimpleNamespace(), user_data={})
     asyncio.run(dispatcher.buttons(upd, ctx))
     assert "أحمد اليماني" in captured["text"]
-    assert "مركز إدارة الإشارات الملكي" in captured["text"]
+    assert "مركز إدارة الإشارات" in captured["text"]
     sig_btns = {b.callback_data: b for r in captured["markup"].inline_keyboard for b in r if (b.callback_data or "").startswith("a:signalview:")}
     assert sig_btns[f"a:signalview:{sid_win}"].to_dict()["style"] == "success"
     assert sig_btns[f"a:signalview:{sid_run}"].to_dict()["style"] == "primary"

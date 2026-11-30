@@ -28,7 +28,7 @@ class TestHtmlGuard(unittest.TestCase):
         self.assertTrue("&" not in cut or cut.rstrip().endswith(";"))
 
     def test_truncate_closes_open_tags(self):
-        text = "x" * 3880 + "<blockquote><b>النص الملكي</b>"
+        text = "x" * 3880 + "<blockquote><b>النص المؤسسي</b>"
         cut = truncate_safe(text, 3900)
         ok, why = validate_html(cut)
         self.assertTrue(ok, f"open tags were not closed: {why}")

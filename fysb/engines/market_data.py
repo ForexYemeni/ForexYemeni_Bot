@@ -785,6 +785,8 @@ def fetch_candles(symbol: str, interval: str, api_key: str = "", outputsize: int
             return hit["payload"]
 
     errors: list[str] = []
+    # v8.17.8 — the institutional price gate (imported lazily: no cycles)
+    from fysb.engines import price_gate as _pgate
     cls = _class_of(internal)
     base_chain = _CANDLE_CHAINS.get(cls, ["twelvedata"] if cls is None else [])
     chain = _ordered_chain(base_chain, config.PRICE_PROVIDER, config.has_market_api())
@@ -964,6 +966,19 @@ def fetch_candles(symbol: str, interval: str, api_key: str = "", outputsize: int
                 # immediately; stale data never blocks the remaining alternatives.
                 payload = _assemble(internal, interval, values, "LIVE", False, cache_key, symbol,
                                     provider_name=provider)
+                # v8.17.8 — the candle-series gate: a payload whose latest
+                # close sits outside the external anchor corridor is a
+                # DIFFERENT instrument basis — refused, chain keeps searching.
+                if internal == "XAUUSD" and _pgate.enabled():
+                    try:
+                        _pgate.check_close(internal, float(payload["values"][-1]["close"]),
+                                           age_seconds=float(payload.get("age_seconds") or 0.0))
+                    except Exception as gexc:
+                        _mark_failure(provider, internal, interval, "gate-refused")
+                        errors.append(f"{provider}:gated")
+                        log.warning("price-gate refused %s candles from %s: %s",
+                                    internal, provider, gexc)
+                        continue
                 if calibrated_spot_proof and provider == "venue-gold":
                     # v8.14.4 — «السبوت المُثبت»: the offset payload passed BOTH
                     # proofs (fresh quote↔quote calibration + tight live-spot
@@ -1072,6 +1087,22 @@ def fetch_price(symbol: str, api_key: str = "", use_cache: bool = True) -> dict:
     chain = _ordered_chain(base_chain, config.PRICE_PROVIDER, config.has_market_api())
     venue = _provider_key(internal) if internal != "XAUUSD" else None
 
+    # v8.17.8 — «بوابة السعر المؤسسية»: every gold quote must prove itself
+    # against the EXTERNAL anchor before it may become a headline. A poisoned
+    # chain basis (the 30 Nov incident: +56$ off MT5) is refused here.
+    from fysb.engines import price_gate as _pgate
+    gate_on = internal == "XAUUSD" and _pgate.enabled()
+
+    def _gate_quote(px: float) -> bool:
+        if not gate_on:
+            return True
+        try:
+            _pgate.check_quote(internal, px)
+            return True
+        except Exception as gexc:
+            log.warning("price-gate refused %s quote %.2f: %s", internal, px, gexc)
+            return False
+
     for provider in chain:
         if in_cooldown(provider, internal, "quote"):
             continue
@@ -1081,6 +1112,9 @@ def fetch_price(symbol: str, api_key: str = "", use_cache: bool = True) -> dict:
                 if internal not in GOLD_API_MAP:
                     continue
                 ref = _fetch_goldapi_price(GOLD_API_MAP[internal])
+                if not _gate_quote(float(ref["price"])):
+                    _mark_failure(provider, internal, "quote", "gate-refused")
+                    continue
                 provider_health.record_success(provider, (time.monotonic() - t0) * 1000.0)
                 return _store_quote(internal, provider,
                                     {"symbol": symbol, "price": ref["price"],
@@ -1091,6 +1125,9 @@ def fetch_price(symbol: str, api_key: str = "", use_cache: bool = True) -> dict:
                 if not ysym:
                     continue
                 ref = _fetch_yahoo_quote(ysym)
+                if not _gate_quote(float(ref["price"])):
+                    _mark_failure(provider, internal, "quote", "gate-refused")
+                    continue
                 provider_health.record_success(provider, (time.monotonic() - t0) * 1000.0)
                 return _store_quote(internal, provider,
                                     {"symbol": symbol, "price": ref["price"],
@@ -1104,6 +1141,9 @@ def fetch_price(symbol: str, api_key: str = "", use_cache: bool = True) -> dict:
                     offset = _persisted_offset(internal)
                 if offset:
                     venue_price = venue_price + offset
+                if not _gate_quote(float(venue_price)):
+                    _mark_failure(provider, internal, "quote", "gate-refused")
+                    continue
                 provider_health.record_success(provider, (time.monotonic() - t0) * 1000.0)
                 return _store_quote(internal, provider,
                                     {"symbol": symbol, "price": venue_price,
@@ -1130,6 +1170,9 @@ def fetch_price(symbol: str, api_key: str = "", use_cache: bool = True) -> dict:
                                     use_cache)
             if provider == "twelvedata":
                 price = _fetch_td_price(_td_symbol(internal, symbol), config.market_api_key())
+                if not _gate_quote(float(price)):
+                    _mark_failure(provider, internal, "quote", "gate-refused")
+                    continue
                 provider_health.record_success(provider, (time.monotonic() - t0) * 1000.0)
                 return _store_quote(internal, provider,
                                     {"symbol": symbol, "price": price,
@@ -1138,6 +1181,20 @@ def fetch_price(symbol: str, api_key: str = "", use_cache: bool = True) -> dict:
         except Exception as exc:
             _mark_failure(provider, internal, "quote", str(exc))
             continue
+
+    # v8.17.8 — the anchor itself is the final honest answer for gold: when
+    # every chain leg was refused, the VERIFIED external median IS the real
+    # market price (100% — no more, no less). A single surviving reference is
+    # still REAL spot (display-grade, trading gated separately).
+    if gate_on:
+        a = _pgate.anchor(internal)
+        if a.get("price"):
+            return _store_quote(internal, "anchor",
+                                {"symbol": symbol, "price": float(a["price"]),
+                                 "fetched_at": config.now(), "source": "LIVE",
+                                 "spot_ref": True,
+                                 "gate": "VERIFIED" if a.get("verified") else "UNVERIFIED"},
+                                use_cache)
 
     if internal in FOREX_ONLY and not config.has_market_api():
         raise RuntimeError("تعذر جلب سعر لحظي من مرجع الفوركس — أعد المحاولة بعد قليل")

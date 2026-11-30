@@ -194,7 +194,7 @@ def test_broadcast_preview_lands_on_owner_alone():
     _fire("a:repf:m:XAUUSD", ctx)
     q, _ = _fire("a:repfb:preview", ctx)
     page = page_for(q, ctx)
-    assert "معاينة البث الملكية" in page and "ستُبث للقنوات حرفياً" in page
+    assert "معاينة البث التنفيذية" in page and "ستُبث للقنوات حرفياً" in page
     assert ctx.user_data.get("repf_broadcast_text")
     assert "التقرير التفاعلي الصادق" in ctx.user_data["repf_broadcast_text"]
 

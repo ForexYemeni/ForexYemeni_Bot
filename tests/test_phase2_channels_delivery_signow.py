@@ -165,7 +165,7 @@ def test_signow_preserves_draft_on_no_setup_so_watcher_starts(phase2_db):
 
     # Clicking watcher period works directly WITHOUT any manual re-injection!
     q2 = fire_ctx("u:signowwatch:30")
-    assert "البحث التلقائي الملكي مفعّل" in page_for(q2, ctx)
+    assert "البحث التلقائي مفعّل" in page_for(q2, ctx)
     w = signal_now.active_watcher(USER1)
     assert w is not None
     assert w["symbol"] == "XAUUSD" and w["strategy"] == "ICT" and w["interval_minutes"] == 30

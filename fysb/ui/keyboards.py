@@ -296,7 +296,7 @@ def admin_hub_trading() -> InlineKeyboardMarkup:
         [btn("🛡 إدارة المخاطر", "a:risk", style="danger"),
          btn("⚙️ أوضاع التشغيل", "a:modes", style="primary")],
         # v8.17.0 — «التقارير الملكية»: the REAL backtest + the watched paper
-        [btn("🧪 الباك-تست الملكي", "a:rbt", style="success"),
+        [btn("🧪 الباك-تست الحقيقي", "a:rbt", style="success"),
          btn("📄 الورقي المراقب", "a:paper", style="primary")],
     ])
 
@@ -337,7 +337,7 @@ def admin_hub_comms() -> InlineKeyboardMarkup:
 def admin_hub_execution() -> InlineKeyboardMarkup:
     """v8.6.1: Execution, Brokers, Copy-Bridge & Crypto API Hub."""
     return admin_nav([
-        [btn("⚡ جسر النسخ الملكي (cTrader / Demo / Live)", "a:bridge", style="success")],
+        [btn("⚡ جسر النسخ (cTrader / Demo / Live)", "a:bridge", style="success")],
         [btn("🟡 منصات الكريبتو API (مجاني)", "a:cryptoapi", style="success")],
         [btn("🏦 الوسطاء المعتمدون", "a:brokers", style="primary"),
          btn("🔗 حسابات التداول", "a:accounts", style="primary")],
@@ -409,7 +409,7 @@ ADMIN_HUBS = {
         "🏦 <b><u>مركز الوسطاء والتنفيذ الآلي</u></b>\n"
         "━━━━━━━━━━━━━━━━━━\n"
         "<blockquote>"
-        "▎⚡ <b>النسخ والتكامل:</b> جسر النسخ الملكي (cTrader / Demo / Live) · ربط منصات الكريبتو API\n"
+        "▎⚡ <b>النسخ والتكامل:</b> جسر النسخ (cTrader / Demo / Live) · ربط منصات الكريبتو API\n"
         "▎🏦 <b>الحسابات والوسطاء:</b> الوسطاء المشفرون · حسابات التداول المرتبطة\n"
         "▎🛡 <b>بيئات التداول:</b> إدارة التداول التجريبي · قفل أمان التداول الحقيقي"
         "</blockquote>",
@@ -419,7 +419,7 @@ ADMIN_HUBS = {
         "🛡 <b><u>مركز النظام والأمان والتحديثات</u></b>\n"
         "━━━━━━━━━━━━━━━━━━\n"
         "<blockquote>"
-        "▎🌐 <b>الواجهات الحديثة:</b> تطبيق الويب الملكي (Mini App) والرابط التلقائي\n"
+        "▎🌐 <b>الواجهات الحديثة:</b> تطبيق الويب (Mini App) والرابط التلقائي\n"
         "▎🔐 <b>الحماية والاستمرارية:</b> الأمان والصلاحيات · النسخ الاحتياطي · الإعدادات · سجل الإدارة\n"
         "▎🖥 <b>المراقبة والتطوير:</b> إدارة التحديثات الفورية · فحص صحة النظام"
         "</blockquote>",

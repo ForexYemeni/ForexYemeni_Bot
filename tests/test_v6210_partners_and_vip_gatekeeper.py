@@ -33,7 +33,7 @@ def _mk_q(uid: int):
 
 def test_partner_revenue_share_commission_and_settlement():
     # Create a partner with 30% commission
-    p = partners_svc.create_partner(71001, title="قناة الذهب الملكية", commission_pct=30.0, post_mode="teaser")
+    p = partners_svc.create_partner(71001, title="قناة الذهب المؤسسية", commission_pct=30.0, post_mode="teaser")
     assert p["user_id"] == 71001
     assert p["commission_pct"] == 30.0
     assert p["campaign_code"].startswith("P")
@@ -122,7 +122,7 @@ def test_partner_channel_teaser_sample_full_and_cta_button():
 
 def test_vip_gatekeeper_auto_invite_and_auto_kick_on_expiry():
     # Admin creates a VIP Gatekeeper channel
-    cid = admin_channels.add_channel("-1003334445556", "قناة VIP الملكية", "channel")
+    cid = admin_channels.add_channel("-1003334445556", "قناة VIP المؤسسية", "channel")
     admin_channels.update_channel(cid, is_vip_gate=1)
 
     buyer_uid = 73001

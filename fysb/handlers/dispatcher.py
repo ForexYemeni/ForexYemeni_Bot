@@ -33,7 +33,7 @@ from fysb.ui import keyboards as kb
 
 BOT_REF = None  # set in post_init for background tasks
 ACK_TIMEOUT_SECONDS = 2.0
-# v8.14.13 — «الصمّام الملكي»: NO press may ever die silently again. A route
+# v8.14.13 — «الصمّام الوقائي»: NO press may ever die silently again. A route
 # that exceeds this hard budget is cancelled and the owner receives a visible
 # fallback card + the evidence lands in the royal button eye (with UI-pool
 # depth — the starvation tell).
@@ -152,7 +152,7 @@ async def buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 msg1 = getattr(q1, "message", None)
                 if msg1 is not None and hasattr(msg1, "reply_text"):
                     await msg1.reply_text(
-                        "🛡 <b>الحرس الملكي اعترض خللاً في الطبقة الخارجية</b> — الضغطة لم تسقط صمتاً.\n"
+                        "🛡 <b>درع الحماية اعترض خللاً في الطبقة الخارجية</b> — الضغطة لم تسقط صمتاً.\n"
                         "الإثبات الحقيقي سُجّل في العين. أرسل <code>/fix</code> للإصلاح الفوري ثم أعد الضغطة.",
                         parse_mode="HTML")
         except Exception:
@@ -195,7 +195,7 @@ async def _buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 from fysb.handlers.common import render as _render
                 await _render(
                     q,
-                    "🛡 <b>اختبار الحرس الملكي — ناجح</b>\n"
+                    "🛡 <b>اختبار درع الحماية — ناجح</b>\n"
                     f"الضغطة وصلت من زر حيّ حتى محرك الأزرار وعادت في <b>{(time.monotonic() - t0) * 1000:.0f}ms</b>.\n"
                     "السلسلة كلها حيّة: تلغرام ← التوزيع ← الحرس ← المحرك.\n"
                     "أي زر يموت الآن يسجّل سببه الحقيقي في «عين الأزرار» تلقائياً — ويرد عليك ببطاقة.",
@@ -250,7 +250,7 @@ async def _buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
             # the spinner clears silently and their next press works normally.
             if uid == config.ADMIN_ID:
                 await q.message.reply_text(
-                    "⏱ <b>الضغطة تجاوزت المهلة الملكية</b> — المسار كان عالقاً وأُلغي تلقائياً.\n"
+                    "⏱ <b>الضغطة تجاوزت المهلة الآمنة</b> — المسار كان عالقاً وأُلغي تلقائياً.\n"
                     "✨ السبب الحقيقي سُجّل في «🩺 عين الأزرار» — أعد المحاولة، وإن تكررت "
                     "الضغطات الصامتة أرسل <code>/fix</code> للإصلاح الذاتي الفوري.",
                     parse_mode="HTML")
@@ -400,7 +400,8 @@ async def _route_admin(q, context, uid: int, action: str):
         from fysb.handlers import auto_bridge_bot
         await auto_bridge_bot.handle_admin_bridge(q, uid, act, arg, arg2, context, bot)
     elif act in ("true_analysis", "tatoggle_global", "taset", "talist", "utamenu", "utagrant", "utarevoke",
-                 "tacycle", "tacon", "tacoff", "tacmode", "tacsym", "taccool", "taccomp", "taccap", "tactf", "tacch"):
+                 "tacycle", "tacon", "tacoff", "tacmode", "tacsym", "taccool", "taccomp", "taccap", "tactf", "tacch",
+                 "tacpool", "tacpoolreset", "tacstrat", "tacstrategy"):
         from fysb.handlers import true_analysis_ui
         await true_analysis_ui.handle_admin_true_analysis(q, uid, act, arg, arg2, context, bot)
     elif act == "hub":
@@ -1090,7 +1091,7 @@ async def cb_tripwire(update: Update, context: ContextTypes.DEFAULT_TYPE):
         from fysb.handlers.common import render
         await render(
             q,
-            "🛡 <b>الحرس الملكي رصد إسقاطاً في بوابة التوزيع</b>\n"
+            "🛡 <b>درع الحماية رصد إسقاطاً في بوابة التوزيع</b>\n"
             "الضغطة وصلت من تلغرام لكن البوابة الرئيسية لم تنفذها — أُثبت السبب في العين.\n"
             "أرسل <code>/fix</code> ثم أعد الضغطة، وإن تكرر أرسل <code>/btnfail</code> وستجد إثبات الإسقاط مسجلاً.",
             kb.admin_menu() if uid == config.ADMIN_ID else kb.user_menu(),

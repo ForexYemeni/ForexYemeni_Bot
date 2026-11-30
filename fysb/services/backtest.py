@@ -351,7 +351,7 @@ def run_in_process(fn, *args, timeout: float = BT_PROCESS_TIMEOUT_ONE, **kwargs)
             timeout=float(timeout), cwd=_WORKER_ROOT)
     except subprocess.TimeoutExpired:
         raise RuntimeError(
-            f"تجاوز الحساب المهلة الملكية ({int(timeout)} ثانية) — "
+            f"تجاوز الحساب المهلة الآمنة ({int(timeout)} ثانية) — "
             "قلّص النافذة أو اختر استراتيجية واحدة وأعد المحاولة.")
     except OSError as e:
         raise RuntimeError(f"تعذر تشغيل عامل الحساب المنفصل: {type(e).__name__}")

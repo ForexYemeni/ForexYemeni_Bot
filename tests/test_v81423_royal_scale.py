@@ -1,4 +1,4 @@
-"""v8.14.23/24 — «الميزان الملكي — القياس قبل الثقة» tests — the owner's decree:
+"""v8.14.23/24 — «الميزان المؤسسي — القياس قبل الثقة» tests — the owner's decree:
 
 Raise the win rate TRUTHFULLY and PROVE it with numbers before touching the
 live system. The Royal Scale:
@@ -246,7 +246,7 @@ def test_live_quarantine_uses_the_sharp_floors_and_discloses():
 # ---------------------------------------------------------------------------
 def test_scale_home_and_pickers_render_through_the_dispatcher():
     q, _ = _fire("a:scale")
-    assert "الميزان الملكي" in page_for(q, q)
+    assert "الميزان المؤسسي" in page_for(q, q)
     q, _ = _fire("a:scale:m")
     assert "اختر سوق الميزان" in page_for(q, q)
     q, _ = _fire("a:scale:set:m:XAUUSD")
@@ -284,7 +284,7 @@ def test_scale_run_answers_instantly_and_delivers_to_owner_chat():
 
     owner_msgs = [m for m in bot.sent if m["chat_id"] == ADMIN]
     assert owner_msgs, "the detached worker never delivered to the owner's chat"
-    assert "الميزان الملكي — القياس قبل الثقة" in owner_msgs[-1]["text"]
+    assert "الميزان المؤسسي — القياس قبل الثقة" in owner_msgs[-1]["text"]
     assert "الأرضية الصادقة" in owner_msgs[-1]["text"] and "50.0%" in owner_msgs[-1]["text"]
     assert "زمن القياس الفعلي" in owner_msgs[-1]["text"]
     assert admin_scale._JOBS.get("royal_scale") is None  # the instrument is free again
@@ -345,7 +345,7 @@ def test_scale_run_surfaces_the_real_error_never_fabricates():
 def test_reports_hub_carries_the_scale_entry():
     q, _ = _fire("a:reports")
     page = page_for(q, q)
-    assert "الميزان الملكي" in page
+    assert "الميزان المؤسسي" in page
     assert any("الميزان" in lbl for lbl in _labels(page_markup_for(q, q)))
 
 
@@ -402,7 +402,7 @@ def test_scale_caption_is_measured_and_honest_never_a_guarantee():
     from fysb.services import chart_channels as cch
     res = _canned_result()
     cap = cch.build_luxury_scale_caption(res, elapsed=17.0, deep=True)
-    assert "لوحة الميزان الملكي" in cap and "XAUUSD" in cap and "15 دقيقة" in cap
+    assert "لوحة الميزان المؤسسي" in cap and "XAUUSD" in cap and "15 دقيقة" in cap
     floor = res["tp1_bank_rate"]
     assert f"{floor:.1f}%" in cap
     assert "الأرضية الصادقة" in cap and "قياس عميق" in cap
@@ -469,12 +469,12 @@ def test_scale_worker_delivers_owner_photo_and_publishes_public_board():
     assert "النتيجة ستصلك في شاتك فور اكتمالها" in page  # the route stays instant
 
     owner_texts = [m for m in bot.sent if m["chat_id"] == ADMIN]
-    assert owner_texts and "الميزان الملكي — القياس قبل الثقة" in owner_texts[-1]["text"]
+    assert owner_texts and "الميزان المؤسسي — القياس قبل الثقة" in owner_texts[-1]["text"]
     assert "التقرير العام" in owner_texts[-1]["text"]
     assert "قناة عامة" in owner_texts[-1]["text"]
     owner_photos = [p for p in bot.photos if p["chat_id"] == ADMIN]
     assert owner_photos, "the owner must receive the luxury board photo"
-    assert "لوحة الميزان الملكي" in owner_photos[-1]["caption"]
+    assert "لوحة الميزان المؤسسي" in owner_photos[-1]["caption"]
     pub_photos = [p for p in bot.photos if str(p["chat_id"]) == "-10077005"]
     assert pub_photos, "the opted public channel must receive the board"
     pub_cap = pub_photos[-1]["caption"]
@@ -515,7 +515,7 @@ def test_chart_fetch_failure_degrades_gracefully_report_still_arrives():
          patch("fysb.services.royal_scale.run_scale", return_value=_canned_result()):
         _press_on_live_loop(["a:scale:run"], ctx)
     owner_texts = [m for m in bot.sent if m["chat_id"] == ADMIN]
-    assert owner_texts and "الميزان الملكي — القياس قبل الثقة" in owner_texts[-1]["text"]
+    assert owner_texts and "الميزان المؤسسي — القياس قبل الثقة" in owner_texts[-1]["text"]
     assert "التقرير العام" not in owner_texts[-1]["text"]
     assert not bot.photos
     with db.conn() as c:

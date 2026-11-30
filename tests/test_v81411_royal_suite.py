@@ -1,4 +1,4 @@
-"""v8.14.11 «الجمالية الملكية» tests — the owner's five decrees in one suite:
+"""v8.14.11 «الجمالية المؤسسية» tests — the owner's five decrees in one suite:
 
   ① the royal share card NEVER lies again: closed trades speak their
      documented result (LOCKED_50 → locked_sl · SL → stop · TP → the banked
@@ -143,7 +143,7 @@ def test_opposite_alert_toggle_silences_but_stays_luxurious():
     demo_engine.set_opposite_alert(774, True)
     notes = user_trade.opposite_alerts_for_delivery(sig, [774])
     txt = notes[0][1]
-    assert "تنبيه الصفقة المعاكسة الملكي" in txt
+    assert "تنبيه الصفقة المعاكسة" in txt
     assert "المعاكس تماماً" in txt and "XAUUSD" in txt
     assert "إعدادات التجريبي" in txt                                  # honest escape hatch
 
@@ -241,7 +241,7 @@ def test_personal_royal_digest_is_honest_and_empty_free():
                       (sid, 880, config.now()))
     txt = personal_royal_digest(880, 1)
     assert txt and "ملخصك الشخصي" in txt
-    assert "صفقاتك: <b>2</b>" in txt and "قفلات ملكية: <b>1</b>" in txt
+    assert "صفقاتك: <b>2</b>" in txt and "قفلات موثقة: <b>1</b>" in txt
     assert "+50.0 pips" in txt and "-113.1 pips" in txt
     assert personal_royal_digest(881, 1) is None            # zero activity → silence
 

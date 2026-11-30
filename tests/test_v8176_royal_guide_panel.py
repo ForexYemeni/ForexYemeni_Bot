@@ -1,4 +1,4 @@
-"""v8.17.6 — «لوحة التحكم الملكية» tests — the owner's decree:
+"""v8.17.6 — «لوحة التحكم المؤسسية» tests — the owner's decree:
 
 «أريد التعديل على الرابط الحالي بدون دومين أو vercel» — the royal answer is a
 REAL control panel hosted on the SAME GitHub Pages (docs/panel) that publishes
@@ -54,7 +54,7 @@ def test_guide_renders_from_content_with_safe_defaults():
         assert f'id="{hook}"' in src, hook
     assert "content.json" in src and "royalPreview" in src      # loader + preview
     assert "?preview=1" in src.replace("preview=1", "?preview=1") or "preview" in src
-    assert "الدليل الملكي لاستخدام" in src                      # defaults intact
+    assert "دليل ForexYemeni الرسمي لاستخدام" in src             # defaults intact
 
 
 def test_panel_is_a_real_editor_with_real_publish():

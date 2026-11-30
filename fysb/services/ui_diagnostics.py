@@ -1,4 +1,4 @@
-"""v8.14.12 — «عين الأزرار الملكية» (the Royal Button Eye).
+"""v8.14.12 — «فحص الأزرار الشامل» (the Royal Button Eye).
 
 The owner tests the product on PRODUCTION where the code has no eyes. When a
 button press does nothing, opens nothing, or never moves to the next page,

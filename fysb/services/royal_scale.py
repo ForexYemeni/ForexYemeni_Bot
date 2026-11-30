@@ -168,7 +168,7 @@ def render_scale_report(res: dict) -> str:
     from fysb.theme import esc, tf_name
     sym = esc(res.get("symbol") or "XAUUSD")
     tf = tf_name(res.get("timeframe") or "M15")
-    head = (f"⚖️ <b><u>الميزان الملكي — القياس قبل الثقة</u></b>\n"
+    head = (f"⚖️ <b><u>الميزان المؤسسي — القياس قبل الثقة</u></b>\n"
             f"<blockquote>▎📊 {sym} · ⏱ {tf} · الشموع المؤكدة المفحوصة: <b>{res.get('bars_tested') or 0}</b>\n"
             "▎المحرك: walk-forward بلا إعادة رسم · بوابات الإنتاج نفسها · تسوية متحفظة (الوقف أولاً)\n"
             "▎⚠️ أرقام نموذجية على التاريخ — لا انزلاق حي وسبريد مبسط</blockquote>\n")
@@ -188,7 +188,7 @@ def render_scale_report(res: dict) -> str:
         "",
         f"🏅 <b>الأرضية الصادقة</b> — الصفقات التي مصرفت هدف 1 قبل أي وقف: "
         f"<b>{res.get('tp1_bank_rate') or 0:.1f}%</b>\n"
-        "<blockquote>▎بالخروج الملكي (بنك هدف 1 + وقف تعادل — وهو نموذج المحرك نفسه) هذه الصفقات "
+        "<blockquote>▎بالخروج الكامل (بنك هدف 1 + وقف تعادل — وهو نموذج المحرك نفسه) هذه الصفقات "
         "<b>لا يمكن أن تُسجل خاسرة أبداً</b> — فالنسبة المعلنة لا تنزل تحت هذه الأرضية بالبناء الرياضي. "
         "هذا وعيد بالقياس لا بحال السوق.</blockquote>",
     ]
@@ -200,7 +200,7 @@ def render_scale_report(res: dict) -> str:
                          f"نجاح <b>{g['wr']:.1f}%</b> · PF <b>{g['pf']:.2f}</b> · صافي <b>{g['net_r']:+.2f}R</b>")
     q = res.get("quarantine") or {}
     if q.get("dropped"):
-        lines.append(f"🚫 <b>محاكاة الحجر الصحي الملكي</b> (عتباتك: نجاح <{q['wr_floor']:.0f}% أو "
+        lines.append(f"🚫 <b>محاكاة الحجر الصحي الآلي</b> (عتباتك: نجاح <{q['wr_floor']:.0f}% أو "
                      f"PF <{q['pf_floor']:.2f} على {q['n_min']}+):")
         for d in q["dropped"]:
             lines.append(f"▎⚠️ يُسقط: <b>{esc(d['strategy'])}</b> — {d['n']} صفقة · "

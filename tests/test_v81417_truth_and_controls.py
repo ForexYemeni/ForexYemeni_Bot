@@ -1,4 +1,4 @@
-"""v8.14.17 — «التقارير الصادقة والتحكم الملكي» — the owner's four decrees:
+"""v8.14.17 — «التقارير الصادقة والتحكم المؤسسي» — the owner's four decrees:
 
 ① The closed-results ledger tells the WHOLE truth: LOCKED_50 is a closed WIN
    (it only exists when usd_move reached the threshold), wins/losses classify
@@ -9,7 +9,7 @@
    audience (channels / me only / both).
 ③ The lock threshold is the OWNER-EDITABLE setting (20–500 gold pips,
    default 50 = $5 at 0.01 lot) — engine, cards and settings all read it.
-④ The ornamental vocabulary («الملكي/الملكية/الفاخر/القمرة») is EXECUTED
+④ The ornamental vocabulary («المؤسسي/المؤسسية/الفاخر/القمرة») is EXECUTED
    from user/public-facing strings — clean professional Arabic only.
 """
 from __future__ import annotations

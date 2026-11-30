@@ -418,7 +418,7 @@ def personal_royal_digest(user_id: int, days: int = 1) -> str | None:
         "🗓 {} — صفقاتك المغلقة الموثقة فقط".format(day),
         "<blockquote>"
         "▎📊 صفقاتك: <b>{}</b> — 🏆 رابحة <b>{}</b> · 🛑 وقف <b>{}</b>\n"
-        "▎🏅 قفلات ملكية: <b>{}</b>{}\n"
+        "▎🏅 قفلات موثقة: <b>{}</b>{}\n"
         "▎📈 صافي النتيجة المسجلة: <b>{:+.1f} pips</b>"
         "</blockquote>".format(len(rows), len(wins), len(stops), len(locks), lock_note, net_pips),
     ]

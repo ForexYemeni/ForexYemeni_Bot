@@ -277,7 +277,7 @@ input:focus,select:focus{{border-color:var(--gold);box-shadow:0 0 0 3px rgba(217
   <div class="brand-box">
     <div class="crown-orb">👑</div>
     <div>
-      <div class="brand-name">{config.BRAND} ROYAL</div>
+      <div class="brand-name">{config.BRAND}</div>
       <div class="brand-sub"><span class="live-dot"></span> <span id="meccaClockUser">--:--am بتوقيت مكة</span> · v{config.VERSION}</div>
     </div>
   </div>
@@ -294,7 +294,7 @@ input:focus,select:focus{{border-color:var(--gold);box-shadow:0 0 0 3px rgba(217
     <div class="hero">
       <div class="hero-top">
         <div>
-          <div class="hero-title">العضوية الملكية النشطة</div>
+          <div class="hero-title">العضوية النشطة</div>
           <div class="hero-plan" id="kPlan">—</div>
         </div>
         <span class="badge b-gold" id="kWinPill">🏆 0%</span>
@@ -310,7 +310,7 @@ input:focus,select:focus{{border-color:var(--gold);box-shadow:0 0 0 3px rgba(217
         <button class="autosig-btn on-stop" id="autoSigBtn" onclick="toggleAutoSignals()">🔕 إيقاف التلقائية</button>
       </div>
       <div id="adminJumpBar" style="display:none;margin-top:9px">
-        <button class="btn gold" style="width:100%;padding:10px" onclick="openAdminPanelNow()">👑 فتح لوحة الإدارة الملكية</button>
+        <button class="btn gold" style="width:100%;padding:10px" onclick="openAdminPanelNow()">👑 فتح لوحة الإدارة</button>
       </div>
     </div>
 
@@ -375,7 +375,7 @@ input:focus,select:focus{{border-color:var(--gold);box-shadow:0 0 0 3px rgba(217
 
     <div class="card">
       <div class="card-hdr">
-        <h3>📡 الإشارات الملكية الحية</h3>
+        <h3>📡 الإشارات الحية</h3>
         <div class="tf-bar">
           <button class="tf-btn active" onclick="filterSigs('all',this)">الكل</button>
           <button class="tf-btn" onclick="filterSigs('open',this)">مفتوحة</button>
@@ -434,7 +434,7 @@ input:focus,select:focus{{border-color:var(--gold);box-shadow:0 0 0 3px rgba(217
       <div class="hero">
         <div class="hero-top">
           <div>
-            <div class="hero-title">⚡ جسر النسخ الملكي المجاني 100% (من الهاتف)</div>
+            <div class="hero-title">⚡ جسر النسخ المجاني 100% (من الهاتف)</div>
             <div class="hero-plan" style="font-size:18px">Broker Demo &amp; Live Copier</div>
           </div>
           <button class="btn ghost" style="flex:0;padding:6px 10px" onclick="loadBridgeOverview(true)">🔄</button>
@@ -501,7 +501,7 @@ input:focus,select:focus{{border-color:var(--gold);box-shadow:0 0 0 3px rgba(217
         <div class="rp-box"><div class="l">قيمة المخاطرة للصفقة</div><div class="v" id="rpTrade">$10.00</div></div>
         <div class="rp-box"><div class="l">سقف السحب اليومي</div><div class="v" id="rpDaily">$30.00</div></div>
       </div>
-      <button class="btn gold" style="width:100%" onclick="saveRisk()">💾 حفظ ملف المخاطرة الملكي</button>
+      <button class="btn gold" style="width:100%" onclick="saveRisk()">💾 حفظ ملف المخاطرة</button>
     </div>
     <div class="card">
       <div class="card-hdr"><h3>📓 أداء مفكرة التداول (30 يوماً)</h3></div>
@@ -537,7 +537,7 @@ input:focus,select:focus{{border-color:var(--gold);box-shadow:0 0 0 3px rgba(217
           <div class="hm"><div class="l">🏦 إجمالي الأرباح / قنوات</div><div class="v green" id="pTotalCh">$0 · 0</div></div>
         </div>
         <div style="margin-top:11px;display:flex;gap:7px">
-          <button class="btn gold" onclick="copyText(partnerRefLink,'✅ تم نسخ رابط الشريك الملكي')">📋 نسخ رابط الشريك</button>
+          <button class="btn gold" onclick="copyText(partnerRefLink,'✅ تم نسخ رابط الشريك')">📋 نسخ رابط الشريك</button>
           <button class="btn ghost" onclick="shareLink(partnerRefLink)">📤 مشاركة</button>
         </div>
       </div>
@@ -606,7 +606,7 @@ input:focus,select:focus{{border-color:var(--gold);box-shadow:0 0 0 3px rgba(217
     <button class="tab" id="tab-demo" onclick="openTab('demo',this)"><span class="cnt-dot" id="demoTabDot">0</span><span class="ic">🎮</span><span>التجريبي</span></button>
     <button class="tab" id="tab-risk" onclick="openTab('risk',this)"><span class="ic">🛡</span><span>المخاطرة</span></button>
     <button class="tab" id="tab-partner" onclick="openTab('partner',this)"><span class="ic">🤝</span><span>الشريك</span></button>
-    <button class="tab" id="tab-more" onclick="openTab('more',this)"><span class="ic">👑</span><span>الملكي</span></button>
+    <button class="tab" id="tab-more" onclick="openTab('more',this)"><span class="ic">👑</span><span>الخاص</span></button>
   </div>
 </div>
 
@@ -1345,7 +1345,7 @@ async function loadBridgeOverview(showToast=false){{
       </div>
       <span class="badge b-status">${{esc(o.status)}}</span>
     </div>`).join('') : '<div class="empty">لا توجد أوامر نسخ بعد.</div>';
-  if(showToast) toast('✅ تم تحديث حالة جسر النسخ الملكي');
+  if(showToast) toast('✅ تم تحديث حالة جسر النسخ');
 }}
 
 async function saveBridgeConnection(){{
@@ -1412,7 +1412,7 @@ async function downloadMt5Ea(id){{
 
 async function logJournal(sid, action){{
   const r = await api('/api/journal', {{method:'POST', body:JSON.stringify({{signal_id:sid, action}})}});
-  toast(r.ok ? '✅ تم تسجيل قرارك في مفكرة التداول الملكية' : (r.error||'خطأ'), !r.ok);
+  toast(r.ok ? '✅ تم تسجيل قرارك في مفكرة التداول' : (r.error||'خطأ'), !r.ok);
 }}
 
 async function saveRisk(){{
@@ -1422,14 +1422,14 @@ async function saveRisk(){{
     leverage:+document.getElementById('rLev').value,
     max_daily_dd_pct:+document.getElementById('rDd').value,
   }})}});
-  toast(r.ok ? '✅ تم حفظ ملف المخاطرة الملكي' : (r.error||'خطأ'), !r.ok);
+  toast(r.ok ? '✅ تم حفظ ملف المخاطرة' : (r.error||'خطأ'), !r.ok);
 }}
 
 async function redeemGift(){{
   const code = document.getElementById('giftCodeInput').value.trim();
   if(!code) return toast('أدخل الكود أولاً', true);
   const r = await api('/api/redeem', {{method:'POST', body:JSON.stringify({{code}})}});
-  toast(r.ok ? '🎁 تم تفعيل الهدية الملكية بنجاح!' : (r.error||'كود غير صالح'), !r.ok);
+  toast(r.ok ? '🎁 تم تفعيل الهدية بنجاح!' : (r.error||'كود غير صالح'), !r.ok);
   if(r.ok) boot();
 }}
 
@@ -1496,7 +1496,7 @@ async function boot(){{
     document.getElementById('afTierBar').style.width = tPct + '%';
     document.getElementById('afNextTierTxt').textContent = af.next_tier
       ? `التقدم نحو رتبة ${{af.next_tier.label}} (${{af.next_tier.rate_pct}}%): ${{convN}} / ${{nextNeed}} مشترك`
-      : '👑 وصلت لأعلى رتبة عمولات ملكية!';
+      : '👑 وصلت لأعلى رتبة عمولات!';
 
     // Render Executive Channel Partner Studio if registered partner
     if(pr.is_channel_partner){{
@@ -1832,7 +1832,7 @@ input:focus,select:focus{{border-color:var(--gold)}}
         <div class="hero-top">
           <div>
             <div class="hero-eyebrow">EXECUTIVE COMMAND CENTER</div>
-            <div class="hero-title">لوحة الإدارة الملكية الشاملة</div>
+            <div class="hero-title">لوحة الإدارة الشاملة</div>
           </div>
           <span class="pill green" id="partnersPill">🤝 0 شريك</span>
         </div>
@@ -1933,7 +1933,7 @@ input:focus,select:focus{{border-color:var(--gold)}}
 
       <div class="card gold-edge">
         <div class="card-hdr">
-          <h3>📡 مركز إدارة الإشارات الملكي</h3>
+          <h3>📡 مركز إدارة الإشارات</h3>
           <span class="pill" id="sigCountPill">0 إشارة</span>
         </div>
         <div class="stats-strip">
@@ -2041,7 +2041,7 @@ input:focus,select:focus{{border-color:var(--gold)}}
           <input id="gDays" type="number" value="30" style="width:88px" placeholder="أيام"/>
           <input id="gUses" type="number" value="1" style="width:76px" placeholder="عدد"/>
         </div>
-        <button class="btn gold" style="width:100%" onclick="genGift()">🎟 إصدار كود هدية ملكي الآن</button>
+        <button class="btn gold" style="width:100%" onclick="genGift()">🎟 إصدار كود هدية الآن</button>
         <div id="giftOut" style="margin-top:9px;font-weight:900;font-family:var(--mono);color:var(--green);text-align:center"></div>
       </div>
     </div>
@@ -2068,8 +2068,8 @@ input:focus,select:focus{{border-color:var(--gold)}}
         <button class="btn gold" id="ccAddBtn" style="width:100%" onclick="addChartCh()">🛡 تحقق واعتماد القناة مع بث تجريبي فوري</button>
         <div id="ccStatusNote" style="display:none;margin-top:9px;padding:9px 11px;border-radius:11px;font-size:11.5px;line-height:1.6"></div>
         <div style="margin-top:11px;padding-top:10px;border-top:1px solid var(--border)">
-          <div style="font-size:11.5px;color:var(--gold2);font-weight:800;margin-bottom:4px">⏱ تحديث الشارت الملكي الدوري التلقائي (للأدمن والقنوات):</div>
-          <div style="font-size:11px;color:var(--muted);margin-bottom:7px;line-height:1.5">يتحكم برسائل <b>«تحديث شارت ملكي دوري (كل Xد)»</b> مع الشارت. لإيقافها نهائياً اضغط الزر الأحمر أدناه أو اختر <b>⏹ إيقاف</b>.</div>
+          <div style="font-size:11.5px;color:var(--gold2);font-weight:800;margin-bottom:4px">⏱ تحديث الشارت الدوري التلقائي (للأدمن والقنوات):</div>
+          <div style="font-size:11px;color:var(--muted);margin-bottom:7px;line-height:1.5">يتحكم برسائل <b>«تحديث شارت دوري (كل Xد)»</b> مع الشارت. لإيقافها نهائياً اضغط الزر الأحمر أدناه أو اختر <b>⏹ إيقاف</b>.</div>
           <button class="btn danger" id="schedStopBtn" style="width:100%;margin-bottom:8px;display:none" onclick="setChartSched(0)">⏹ إيقاف التحديث الدوري للشارتات الآن</button>
           <div class="sched-bar" id="schedBar">
             <button class="sched-pill" data-min="0" onclick="setChartSched(0)">⏹ إيقاف (يدوي)</button>
@@ -2650,7 +2650,7 @@ async function previewAdminPng(endpoint, title){{
       </div>`;
       document.body.appendChild(m);
     }}
-    document.getElementById('admPngTitle').textContent = title || '🏆 بطاقة ملكية PNG';
+    document.getElementById('admPngTitle').textContent = title || '🏆 بطاقة PNG';
     document.getElementById('admPngImg').src = _adminPngBlob;
     document.getElementById('admPngDl').href = _adminPngBlob;
     m.style.display = 'flex';
@@ -2892,7 +2892,7 @@ async function genGift(){{
   }})}});
   if(r.ok){{
     document.getElementById('giftOut').innerHTML = `🎟 الكود: <span>${{esc(r.code)}}</span> <button class="btn ghost" style="padding:4px 9px;margin-right:6px" data-copy="${{esc(r.code)}}" onclick="copyBtnVal(this,'✅ تم نسخ كود الهدية')">📋 نسخ</button>`;
-    toast('🎁 تم إصدار الكود الملكي');
+    toast('🎁 تم إصدار الكود');
   }} else toast(r.error||'خطأ', true);
 }}
 

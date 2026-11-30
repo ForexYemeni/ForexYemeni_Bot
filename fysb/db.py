@@ -807,6 +807,11 @@ INDEXES = [
 ]
 
 DEFAULT_SETTINGS = {
+    # v8.17.8 — the institutional price gate ships ON, seeded so reads never
+    # cost a round trip (the settings-latency audit enforces this list).
+    "price_gate_enabled": "1",
+    "price_gate_state": "",
+    "price_gate_last_price": "",
     "maintenance": "0",
     "trading_mode": "SIGNALS_ONLY",
     "engine_enabled": "1",
@@ -818,7 +823,7 @@ DEFAULT_SETTINGS = {
     "engine_interval_seconds": "300",
     "engine_min_score": "80",
     "min_signal_score": "72",
-    # v8.14.27 — «الاستبدال الملكي»: أرسل الصفحة الجديدة أولاً ثم احذف القديمة
+    # v8.14.27 — «الاستبدال الآلي»: أرسل الصفحة الجديدة أولاً ثم احذف القديمة
     # (شات نظيف لجميع الحسابات). مطفأ افتراضياً بأمر المالك — صفر تغيير عند '0'.
     "nav_replace_mode": "0",
     # v8.17.0 — «التقارير الملكية»: the real backtest + watched-paper schedules
@@ -1114,7 +1119,7 @@ SEED_PLANS = [
      "XAUUSD,XAGUSD,EURUSD,GBPUSD,USDJPY,US30,NAS100,BTCUSD",
      "M5,M15,M30,H1,H4,D1",
      "CLASSIC,TREND,PRICE_ACTION,FIBONACCI,ICHIMOKU,SMC,ICT,SK,WYCKOFF", 10),
-    ("ROYAL", "الباقة الملكية — ROYAL ELITE", 79.0, "USD", 30, 60, 5, 1,
+    ("ROYAL", "الباقة المؤسسية — ELITE", 79.0, "USD", 30, 60, 5, 1,
      ROYAL_MARKETS, "M1,M5,M15,M30,H1,H4,D1",
      "CLASSIC,TREND,PRICE_ACTION,FIBONACCI,ICHIMOKU,SMC,ICT,SK,WYCKOFF,CRT,AMD,SILVER_BULLET,TURTLE_SOUP", 25),
 ]
@@ -1153,7 +1158,7 @@ PLANS_4TIER_V6220 = {
         "strategies": "CLASSIC,TREND,PRICE_ACTION,FIBONACCI,ICHIMOKU,SMC,ICT,SK,WYCKOFF", "enabled": 1,
     },
     "ROYAL": {
-        "title": "الباقة الملكية — ROYAL ELITE", "price": 79.0, "duration_days": 30, "min_score": 60,
+        "title": "الباقة المؤسسية — ELITE", "price": 79.0, "duration_days": 30, "min_score": 60,
         "max_signals_per_day": 25, "max_analyses_per_day": 25,
         "markets": ROYAL_MARKETS, "timeframes": "M1,M5,M15,M30,H1,H4,D1",
         "strategies": "CLASSIC,TREND,PRICE_ACTION,FIBONACCI,ICHIMOKU,SMC,ICT,SK,WYCKOFF,CRT,AMD,SILVER_BULLET,TURTLE_SOUP,HARMONIC,VWAP_RECLAIM,LONDON_BREAKOUT,DIVERGENCE,SQUEEZE",
@@ -1474,7 +1479,7 @@ def init_db(snapshot_before_structural: bool = True) -> list[str]:
             # target (invite 50 → at least 5 real subscribers). INSERT OR
             # IGNORE keeps every admin edit intact across reboots.
             c.execute("""INSERT OR IGNORE INTO ref_campaigns(code,title,owner_id,target_invited,target_converted,
-                         enabled,created_at,updated_at) VALUES('ROYAL','الحملة الملكية الرئيسية',0,50,5,1,?,?)""",
+                         enabled,created_at,updated_at) VALUES('ROYAL','الحملة الرئيسية',0,50,5,1,?,?)""",
                       (config.now(), config.now()))
             for sp in SEED_PLANS:
                 c.execute(
@@ -1482,6 +1487,13 @@ def init_db(snapshot_before_structural: bool = True) -> list[str]:
                     "VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(code) DO NOTHING",
                     sp,
                 )
+            # v8.17.8 — institutional naming decree: live DBs seeded before this
+            # version keep the old ornamental plan/campaign titles — rename
+            # them once, idempotently, without touching codes or pricing.
+            c.execute("UPDATE plans SET title='الباقة المؤسسية — ELITE' "
+                      "WHERE code='ROYAL' AND title LIKE '%ملكية%'")
+            c.execute("UPDATE ref_campaigns SET title='الحملة الرئيسية' "
+                      "WHERE code='ROYAL' AND title LIKE '%ملكية%'")
             # v6.22.0 — one-time 4-TIER ROYAL PLAN & CATALOG ACTIVATION.
             # Stamps FREE (7-day configurable trial) + PRO + VIP + ROYAL ELITE,
             # activates all plan markets/timeframes/strategies once, and syncs

@@ -1,4 +1,4 @@
-"""v8.14.10 tests — «القفل الملكي +50» (the royal +$5 lock).
+"""v8.14.10 tests — «قفل التأمين +50» (the royal +$5 lock).
 
 The owner's decree: a trade that banked $5 at 0.01 lot (50 gold pips / 500 BTC
 pips — the REAL usd_move truth) and then retrace-slapped the original stop is

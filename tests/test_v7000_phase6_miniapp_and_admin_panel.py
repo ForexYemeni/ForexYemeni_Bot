@@ -87,7 +87,7 @@ def test_miniapp_and_admin_panel_routes_end_to_end(isolated_db):
     assert st == 200 and "lightweight-charts" in html_u.decode("utf-8") and 'dir="rtl"' in html_u.decode("utf-8")
 
     st, ct, html_a = wa_server.dispatch_request("GET", "/admin", {})
-    assert st == 200 and "لوحة الإدارة الملكية" in html_a.decode("utf-8")
+    assert st == 200 and "لوحة الإدارة الشاملة" in html_a.decode("utf-8")
 
     # 2) Unauthenticated /api/me -> 401; non-admin /api/admin/* -> 403
     assert wa_server.dispatch_request("GET", "/api/me", {})[0] == 401

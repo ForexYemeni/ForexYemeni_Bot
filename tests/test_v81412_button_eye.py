@@ -1,4 +1,4 @@
-"""v8.14.12 — «عين الأزرار الملكية» tests.
+"""v8.14.12 — «عين الأزرار المؤسسية» tests.
 
 The owner reported dead section buttons on PRODUCTION (v8.14.10) with no
 visible error. Every code-level section/pagination surface was audited and
@@ -91,7 +91,7 @@ def test_admin_eye_page_shows_the_real_cause():
     ui_diagnostics.record_silent(9001, "a:sigday:all:core:5", 3001.0)
     q, _ = _fire("a:btnfail")
     body = page_of(q)
-    assert "عين الأزرار الملكية" in body
+    assert "فحص الأزرار الشامل" in body
     # the page HTML-escapes quotes; assert the raw facts survive verbatim
     assert "u:dead:btn" in body and "KeyError" in body and "locked_n" in body
     assert "ضغطات صامتة" in body

@@ -107,12 +107,12 @@ async def _render_academy_checkout(q, uid: int, context, bot):
     chains = await afn.run(payments_service.configured_chains)
 
     body = (
-        "👑 <b><u>الاشتراك في المسار الاحترافي — أكاديمية ForexYemeni الملكية</u></b>\n"
+        "👑 <b><u>الاشتراك في المسار الاحترافي — أكاديمية ForexYemeni</u></b>\n"
         "<blockquote>"
         "▎🎓 <b>المنتج:</b> المسار الاحترافي الكامل (مستقل بالكامل عن باقات الإشارات)\n"
         "▎📚 <b>المحتوى:</b> 10+ دروس مؤسسية مكثفة (SMC · ICT · Silver Bullet · Wyckoff · CRT · AMD · Turtle Soup · SK · DXY &amp; News · Psychology) + مرفقات الإدارة (فيديو/صوت/PDF)\n"
         "▎📝 <b>الاختبارات:</b> اختبارات تطبيقية تفاعلية لكل درس + تصحيح وتفسير فوري\n"
-        "▎🏆 <b>الشهادة:</b> شهادة تخرج ملكية معتمدة PNG برقم تسلسلي فريد\n"
+        "▎🏆 <b>الشهادة:</b> شهادة تخرج معتمدة PNG برقم تسلسلي فريد\n"
         f"▎💵 <b>سعر الدورة:</b> <b>{price:g} USD</b> · ⏳ المدة: <b>{dur}</b>"
         "</blockquote>"
     )
@@ -167,7 +167,7 @@ async def handle_user_growth(q, uid: int, action: str, context, bot) -> bool:
         if prog["cert_ready_free"]:
             cert_row.append(kb.btn("📜 شهادة المسار المجاني", "u:acadcert:FREE", style="success"))
         if prog["cert_ready_paid"]:
-            cert_row.append(kb.btn("🏆 الشهادة الملكية الاحترافية", "u:acadcert:PAID", style="success"))
+            cert_row.append(kb.btn("🏆 الشهادة الاحترافية المعتمدة", "u:acadcert:PAID", style="success"))
         if cert_row:
             rows_kb.append(cert_row)
         rows_kb.append([kb.btn("🎁 لدي كود هدية للأكاديمية", "u:redeem", style="primary")])
@@ -320,7 +320,7 @@ async def handle_user_growth(q, uid: int, action: str, context, bot) -> bool:
                     rows_kb.append([kb.btn(f"➡️ الدرس التالي: {nxt_les['title'][:34]}", f"u:acadles:{nxt_les['id']}", style="success")])
                 rows_kb.append([kb.btn("📚 قائمة دروس المسار", f"u:acadtrack:{track}", style="primary")])
                 if (track == "FREE" and prog["cert_ready_free"]) or (track == "PAID" and prog["cert_ready_paid"]):
-                    rows_kb.append([kb.btn("🏆 إصدار شهادتي الملكية الآن!", f"u:acadcert:{track}", style="success")])
+                    rows_kb.append([kb.btn("🏆 إصدار شهادتي المعتمدة الآن!", f"u:acadcert:{track}", style="success")])
         else:
             body = (
                 f"❌ <b><u>إجابة غير دقيقة — حاول مجدداً! (السؤال {q_idx + 1} من {res['total_questions']})</u></b>\n"
@@ -346,7 +346,7 @@ async def handle_user_growth(q, uid: int, action: str, context, bot) -> bool:
         if not ready:
             await render(
                 q,
-                "🔒 أكمل جميع دروس المسار واجتز اختباراتها أولاً لتفعيل الشهادة الملكية المعتمدة.",
+                "🔒 أكمل جميع دروس المسار واجتز اختباراتها أولاً لتفعيل الشهادة المعتمدة.",
                 kb.user_nav([[kb.btn("↩️ الأكاديمية", "u:academy")]]),
                 bot,
             )
@@ -358,7 +358,7 @@ async def handle_user_growth(q, uid: int, action: str, context, bot) -> bool:
             return True
         serial = academy.certificate_serial(uid, track)
         cap = (
-            f"🏆 <b><u>شهادة تخرج ملكية معتمدة — أكاديمية ForexYemeni</u></b>\n"
+            f"🏆 <b><u>شهادة تخرج معتمدة — أكاديمية ForexYemeni</u></b>\n"
             f"▎👤 الطالب: <b>{esc(full_name)}</b>\n"
             f"▎🎓 المسار: <b>{f'المسار الاحترافي ({_N_STRATS} استراتيجية)' if track == 'PAID' else 'المسار المجاني التأسيسي'}</b>\n"
             f"▎🔐 الرقم التسلسلي: <code>{serial}</code>"
@@ -410,7 +410,7 @@ async def handle_user_growth(q, uid: int, action: str, context, bot) -> bool:
         context.user_data["awaiting_receipt"] = pay_req
         body = [
             f"🧾 <b>طلب اشتراك أكاديمية #{pay_req}</b>",
-            "🎓 المنتج: <b>أكاديمية ForexYemeni الملكية (المسار الاحترافي المستقل)</b>",
+            "🎓 المنتج: <b>أكاديمية ForexYemeni (المسار الاحترافي المستقل)</b>",
             f"💰 المبلغ المطلوب: <b>{price:g} USD</b> · ⏳ المدة: <b>{dur}</b>",
         ]
         is_usdt = bool(method and "USDT" in (method["title"] or "").upper())
@@ -477,7 +477,7 @@ async def handle_user_growth(q, uid: int, action: str, context, bot) -> bool:
         body = await afn.run(affiliates.render_affiliate_dashboard, uid, bot_u, st, None)
         share_url = (
             "https://t.me/share/url?url=" + _urlquote(link)
-            + "&text=" + _urlquote("👑 انضم إلى FOREXYEMENI — إشارات وتحليلات ملكية لحظية بالشارت الفاخر!")
+            + "&text=" + _urlquote("👑 انضم إلى FOREXYEMENI — إشارات وتحليلات لحظية بالشارت الفاخر!")
         )
         rows_kb = [
             [
@@ -1055,7 +1055,7 @@ async def handle_admin_growth(q, uid: int, act: str, arg: str, arg2: str, contex
             "▎أرسل السطر بالتنسيق:\n"
             "<code>UID PLAN DAYS [NOTE]</code>\n"
             "▎أمثلة:\n"
-            "• <code>123456789 ROYAL 15 هدية ملكية خاصة</code>\n"
+            "• <code>123456789 ROYAL 15 هدية خاصة</code>\n"
             "• <code>123456789 ACADEMY 0 إهداء مدى الحياة</code>"
             "</blockquote>",
             kb.admin_nav([[kb.btn("❌ إلغاء", "a:gifts", style="danger")]]),

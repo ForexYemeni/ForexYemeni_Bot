@@ -95,7 +95,7 @@ def test_luxury_webapp_templates_and_chart_channel_api(isolated_db):
     assert st == 200
     assert 'dir="rtl"' in u_txt
     assert "lightweight-charts" in u_txt
-    assert "FOREXYEMENI ROYAL" in u_txt
+    assert "FOREXYEMENI" in u_txt
     assert "ngrok-skip-browser-warning" in u_txt
     assert "createPriceLine" in u_txt
 

@@ -1,4 +1,4 @@
-"""v8.17.4 — «تصميم البطاقة الملكي + الأسواق كلها + الاستراتيجيات كلها +
+"""v8.17.4 — «تصميم البطاقة المؤسسي + الأسواق كلها + الاستراتيجيات كلها +
 العزل الكامل للعامل» — the owner's three decrees after the live BTCUSD run:
 
 ① the card design was the WORST: tofu boxes (□) from emoji in the canvas,
@@ -83,7 +83,7 @@ def test_backtest_card_footer_never_truncated():
     from PIL import Image, ImageDraw
     probe = ImageDraw.Draw(Image.new("RGBA", (10, 10)))
     assumptions = ("نموذج صادق: شموع حقيقية مغلقة بلا أي نظرة مستقبلية · غموض الشمعة يُحسم لصالح الوقف (أسوأ حالة) · "
-                   "سلّم الخروج الملكي: ثلث عند كل هدف والتوقف للتعادل بعد TP1 · لا رسوم ولا سبريد مُختلق · "
+                   "سلّم الخروج الكامل: ثلث عند كل هدف والتوقف للتعادل بعد TP1 · لا رسوم ولا سبريد مُختلق · "
                    "نتائج تاريخية ليست ضماناً للمستقبل — الدرجة استيفاء شروط وليست احتمال فوز ولا ضمان ربح.")
     lines = rc._wrap_ar(probe, assumptions, rc._load_font(13, "reg"), rc.W - 56)
     # the contract is FONT-INDEPENDENT: the old card shipped ONE cut line —

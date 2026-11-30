@@ -307,7 +307,7 @@ async def admin_plan_new(q, uid, context, bot):
     clear_flows(context.user_data)
     context.user_data["plan_draft"] = {"step": "code", "markets": [], "timeframes": [], "strategies": [], "linked": []}
     await render(q,
-                 "👑 <b><u>إنشاء باقة جديدة — التدفق الملكي الموجّه</u></b>\n"
+                 "👑 <b><u>إنشاء باقة جديدة — التدفق الموجّه</u></b>\n"
                  "<blockquote>"
                  "▎🧭 <b>10 مراحل بالأزرار:</b> الرمز ← العنوان ← السعر ← العملة ← المدة ← الجودة ← "
                  "حد الإشارات ← حد التحليلات ← الأسواق ← الأطر ← المنهجيات ← الحفظ.\n"
@@ -731,7 +731,7 @@ async def admin_payment_approve(q, uid, context, bot, pid: int):
             await bot.send_message(
                 p["user_id"],
                 f"🎉 <b><u>تمت الموافقة على طلبك #{pid} وفتح المسار الاحترافي في أكاديمية ForexYemeni!</u></b>\n"
-                "<blockquote>▎👑 وصولك الكامل لجميع الدروس الاحترافية والمرفقات والاختبارات والشهادة الملكية مفعّل الآن!</blockquote>",
+                "<blockquote>▎👑 وصولك الكامل لجميع الدروس الاحترافية والمرفقات والاختبارات والشهادة المعتمدة مفعّل الآن!</blockquote>",
                 reply_markup=kb.user_nav([[kb.btn("🎓 دخول الأكاديمية الاحترافية الآن", "u:acadtrack:PAID", style="success")]]),
                 parse_mode="HTML",
             )
@@ -839,7 +839,7 @@ async def admin_usdt_wallet(q, uid, context, bot, chain: str = "TRC20"):
     await render(q, "⛓ <b><u>محافظ USDT للتحقق البلوكيشن الفوري — كل الشبكات</u></b>\n"
                     "<blockquote>"
                     "▎المستخدم يدفع USDT على الشبكة التي يختارها ← يرسل TXID ← يُفحص البلوكيشن فعلياً\n"
-                    "▎(التأكيد + العقد + العنوان الملكي + المبلغ) ← تُفتح الباقة فوراً\n"
+                    "▎(التأكيد + العقد + العنوان + المبلغ) ← تُفتح الباقة فوراً\n"
                     "▎🔒 ويُحجب الـ TXID نهائياً من أي استخدام آخر\n"
                     f"▎الشبكات الجاهزة للمستخدمين الآن: <b>{', '.join(await afn.run(payments_service.configured_chains)) or '—'}</b>"
                     "</blockquote>\n\n"

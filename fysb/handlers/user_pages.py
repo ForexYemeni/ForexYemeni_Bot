@@ -826,7 +826,7 @@ async def user_page(q, action: str, uid: int, context, preloaded_u=None) -> None
         draft["strategy"] = strategy.upper()
         state = await afn.run(anl.quota_state, uid)
         tf_txt = "تحليل متعدد الأطباق (الأدنى ← الأعلى)" if draft["tf"] == "ALL" else tf_name(draft["tf"])
-        quota_line = ("👑 تحليل إدارة ملكي — بلا حدود" if is_admin
+        quota_line = ("👑 تحليل إدارة — بلا حدود" if is_admin
                       else f"▎حصتك قبل التوليد: <b>{state['used']}/{state['quota']}</b>")
         await render(q, f"🔬 <b>جارٍ توليد التحليل المؤسسي المركب</b>\n▎السوق: <b>{esc(draft['symbol'])}</b> · الإطار: <b>{esc(tf_txt)}</b>\n{quota_line}", None)
         res = await asyncio.to_thread(anl.run_analysis, uid, draft["symbol"], draft["tf"],
@@ -1313,7 +1313,7 @@ async def user_page(q, action: str, uid: int, context, preloaded_u=None) -> None
         ast = await afn.run(aff_svc.affiliate_stats, uid)
         share_text = (
             "👑 دعوة خاصة إليك من FOREXYEMENI\n\n"
-            "✨ تحليلات وإشارات تداول ملكية لحظية بالشارت\n"
+            "✨ تحليلات وإشارات تداول لحظية بالشارت\n"
             "🥇 الذهب مفعّل الآن — متابعة لحظية حتى الأهداف\n"
             "💎 باقات لكل مستوى ودعم فاخر\n\n"
             "⬇️ اضغط الرابط وابدأ الآن"
@@ -1510,7 +1510,7 @@ async def user_page(q, action: str, uid: int, context, preloaded_u=None) -> None
         cur_rank = (float(current.get("price") or 0), int(current.get("max_signals_per_day") or 0))
         target_rank = (float(p_dict.get("price") or 0), int(p_dict.get("max_signals_per_day") or 0))
         if target_rank > cur_rank and code_u != "FREE":
-            body = f"⬆️ <b><u>ترقية ملكية من {esc(current['title'])} إلى {esc(p_dict['title'])}</u></b>\n\n" + body
+            body = f"⬆️ <b><u>ترقية مؤسسية من {esc(current['title'])} إلى {esc(p_dict['title'])}</u></b>\n\n" + body
         # v6.10.0 (owner report 8) — the plan's strategies: ONE LINE EACH with
         # a button per methodology opening the REAL identity page in-chat.
         if plan_strats:
@@ -2002,7 +2002,7 @@ async def user_page(q, action: str, uid: int, context, preloaded_u=None) -> None
         s = await afn.run(demo_engine.demo_settings, uid)
         cur = bool(s.get("opposite_alert", 1))
         await afn.run(demo_engine.set_opposite_alert, uid, not cur)
-        state = ("مفعّل ⚖️ — عند صدور إشارة معاكسة تماماً لحيازتك المفتوحة تصلك بطاقة ملكية فورية "
+        state = ("مفعّل ⚖️ — عند صدور إشارة معاكسة تماماً لحيازتك المفتوحة تصلك بطاقة فورية "
                  "مبنية على صفقاتك الحقيقية 100% لتقرر بوعي") if not cur else "متوقف ⚪ — لن يصلك تنبيه الصفقة المعاكسة"
         await render(q, f"⚖️ <b>تنبيه الصفقة المعاكسة الآن: {state}</b>.",
                      kb.user_nav([[kb.btn("⚙️ إعدادات التجريبي", "u:demoset"), kb.btn("🧪 التجريبي", "u:demo")]]),
@@ -2206,7 +2206,7 @@ async def user_page(q, action: str, uid: int, context, preloaded_u=None) -> None
                 "🔒 <b><u>هذا القسم مخصّص لإدارة المنصة فقط</u></b>\n"
                 "<blockquote>"
                 "▎👑 أدوات التحليل الإداري (مصفوفة الاستراتيجيات، قوة العملات، ودرع الأخبار) متاحة للإدارة فقط.\n"
-                "▎📰 تصلك نشرات الأخبار الاقتصادية القوية تلقائياً كتنبيهات ملكية فور تفعيلها من الإدارة."
+                "▎📰 تصلك نشرات الأخبار الاقتصادية القوية تلقائياً فور تفعيلها من الإدارة."
                 "</blockquote>",
                 kb.user_nav([[kb.btn("📡 مركز الإشارات", "u:signals", style="success")]]),
                 bot,

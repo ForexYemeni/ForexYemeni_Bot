@@ -207,7 +207,7 @@ def render_gift_received_card(target_plan: str, duration_days: int, note: str = 
     extra = f"\n▎📝 رسالة الإهداء: <i>{esc(note)}</i>" if note else ""
     code_line = f"\n▎🎟 الكود: <code>{esc(code)}</code>" if code else ""
     return (
-        "🎁 <b><u>مبروك! تم تفعيل اشتراك هدية ملكية لحسابك</u></b>\n"
+        "🎁 <b><u>مبروك! تم تفعيل اشتراك هدية لحسابك</u></b>\n"
         "<blockquote>"
         f"▎🏆 الهدية: <b>{target_label(target_plan)}</b>\n"
         f"▎⏳ المدة المفعّلة: <b>{dur_txt}</b>{code_line}{extra}\n"

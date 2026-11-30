@@ -1,4 +1,4 @@
-"""v8.16.0 — «مركز المخاطر الملكي» tests — the owner's decree:
+"""v8.16.0 — «مركز المخاطر المؤسسي» tests — the owner's decree:
 
 the risk-management section must NEVER look cramped again: a royal card
 (house header + live status blockquote + limits grouped in four royal
@@ -71,7 +71,7 @@ def _datas(mk) -> list[str]:
 
 def test_card_is_royal_with_grouped_limits():
     text, _mk = _fire("a:risk")
-    assert "محرك إدارة المخاطر الملكي" in text
+    assert "محرك إدارة المخاطر المؤسسي" in text
     assert "بتوقيت مكة" in text and "v" in text  # the live stamp, version-agnostic
     for phrase in ("للطوارئ فقط", "تتجدد يومياً", "بوابة التأمين",
                    "Kill Switch", "إغلاق يوم التداول", "21:30"):
@@ -83,7 +83,7 @@ def test_card_is_royal_with_grouped_limits():
                  "حجر: أدنى معامل ربح", "حجر: أدنى عدد صفقات"):
         assert full in text, full
     for section in ("💸 حدود المخاطرة", "📂 حدود الفتح", "🏆 جودة الفرص",
-                    "🏛 الحجر الملكي"):
+                    "🏛 الحجر الصحي"):
         assert section in text, section
 
 
@@ -92,7 +92,7 @@ def test_keyboard_grouped_banners_and_untruncatable_dials():
     labels, datas = _labels(mk), _datas(mk)
     # four royal banners refresh the live board
     for g in ("💸 حدود المخاطرة", "📂 حدود الفتح", "🏆 جودة الفرص",
-              "🏛 الحجر الملكي"):
+              "🏛 الحجر الصحي"):
         assert any(l == f"✦ {g} ✦" and d == "a:risk" for l, d in zip(labels, datas)), g
     # every dial keeps its EXACT verified adjuster routes (keys + steps)
     steps = {"risk_per_signal_pct": "0.1", "max_daily_risk_pct": "0.5",

@@ -188,7 +188,7 @@ async def open_flow(q, uid: int, context, bot, is_admin: bool) -> None:
             return
     context.user_data[DRAFT_KEY] = {"stage": "style", "is_admin": is_admin}
     rows = [[kb.btn(label, f"{'a' if is_admin else 'u'}:signowstyle:{code}")] for code, label in STYLE_STAGES]
-    body = ("🚀 <b><u>إشارة الآن — التدفق الملكي بمراحل حقيقية 100%</u></b>\n"
+    body = ("🚀 <b><u>إشارة الآن — التدفق المؤسسي بمراحل حقيقية 100%</u></b>\n"
             "<blockquote>"
             "▎🎯 سيولّد المحرك إشارة حقيقية 100% على المنهجية التي تختارها — بلا أي إشارات مصطنعة.\n"
             "▎📋 المراحل: نوع التداول ← السوق ← الإطار الزمني ← المنهجية ← التوليد.\n"
@@ -291,7 +291,7 @@ async def _render_market_picker(q, uid: int, context, bot, d: dict, category: st
                 for i in range(0, len(mkts), 3)]
     body = (f"✅ نوع التداول: <b>{STYLE_AR[style]}</b>\n"
             f"🌐 <b>المرحلة 2/4 — اختر السوق/الأداة ({len(mkts)} سوق مفعّل):</b>\n"
-            f"<i>{'كل الأسواق المفعلة والموثقة بأقسامها الملكية (وضع الإدارة).' if d.get('is_admin') else 'الأسواق المفعلة داخل باقتك بأقسامها الملكية.'}</i>")
+            f"<i>{'كل الأسواق المفعلة والموثقة بأقسامها الرسمية (وضع الإدارة).' if d.get('is_admin') else 'الأسواق المفعلة داخل باقتك بأقسامها الرسمية.'}</i>")
     await _render(q, body, nav(rows), bot)
 
 
@@ -610,7 +610,7 @@ async def start_watch(q, uid: int, context, bot, minutes: int) -> None:
         return
     wid = await afn.run(start_watcher, uid, symbol, tf, strategy, style, minutes)
     w = await afn.run(active_watcher, uid)
-    body = ("⏰ <b><u>البحث التلقائي الملكي مفعّل</u></b>\n"
+    body = ("⏰ <b><u>البحث التلقائي مفعّل</u></b>\n"
             "<blockquote>"
             f"▎🎯 الهدف: إشارة حقيقية على <b>{esc(symbol)} · {tf_name(tf)} · {esc(_strat_label(strategy))}</b>\n"
             f"▎⏲ الفترة: كل <b>{minutes} دقيقة</b> يفحص المحرك السوق فعلياً\n"

@@ -4,7 +4,7 @@
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"/>
 <meta name="theme-color" content="#06080f"/>
-<title>FOREXYEMENI — Super Admin Web Panel v8.17.7</title>
+<title>FOREXYEMENI — Super Admin Web Panel v8.17.8</title>
 <style>
 html{background:#06080f;color:#f1f5f9}
 :root{
@@ -200,7 +200,7 @@ input:focus,select:focus{border-color:var(--gold)}
     <div class="crown-orb">👑</div>
     <div>
       <div class="brand-name">FOREXYEMENI ADMIN</div>
-      <div class="brand-sub"><span class="live-dot"></span> <span id="meccaClockAdmin">--:--am بتوقيت مكة</span> · v8.17.7</div>
+      <div class="brand-sub"><span class="live-dot"></span> <span id="meccaClockAdmin">--:--am بتوقيت مكة</span> · v8.17.8</div>
     </div>
   </div>
   <div class="top-actions">
@@ -221,7 +221,7 @@ input:focus,select:focus{border-color:var(--gold)}
         <div class="hero-top">
           <div>
             <div class="hero-eyebrow">EXECUTIVE COMMAND CENTER</div>
-            <div class="hero-title">لوحة الإدارة الملكية الشاملة</div>
+            <div class="hero-title">لوحة الإدارة الشاملة</div>
           </div>
           <span class="pill green" id="partnersPill">🤝 0 شريك</span>
         </div>
@@ -322,7 +322,7 @@ input:focus,select:focus{border-color:var(--gold)}
 
       <div class="card gold-edge">
         <div class="card-hdr">
-          <h3>📡 مركز إدارة الإشارات الملكي</h3>
+          <h3>📡 مركز إدارة الإشارات</h3>
           <span class="pill" id="sigCountPill">0 إشارة</span>
         </div>
         <div class="stats-strip">
@@ -430,7 +430,7 @@ input:focus,select:focus{border-color:var(--gold)}
           <input id="gDays" type="number" value="30" style="width:88px" placeholder="أيام"/>
           <input id="gUses" type="number" value="1" style="width:76px" placeholder="عدد"/>
         </div>
-        <button class="btn gold" style="width:100%" onclick="genGift()">🎟 إصدار كود هدية ملكي الآن</button>
+        <button class="btn gold" style="width:100%" onclick="genGift()">🎟 إصدار كود هدية الآن</button>
         <div id="giftOut" style="margin-top:9px;font-weight:900;font-family:var(--mono);color:var(--green);text-align:center"></div>
       </div>
     </div>
@@ -457,8 +457,8 @@ input:focus,select:focus{border-color:var(--gold)}
         <button class="btn gold" id="ccAddBtn" style="width:100%" onclick="addChartCh()">🛡 تحقق واعتماد القناة مع بث تجريبي فوري</button>
         <div id="ccStatusNote" style="display:none;margin-top:9px;padding:9px 11px;border-radius:11px;font-size:11.5px;line-height:1.6"></div>
         <div style="margin-top:11px;padding-top:10px;border-top:1px solid var(--border)">
-          <div style="font-size:11.5px;color:var(--gold2);font-weight:800;margin-bottom:4px">⏱ تحديث الشارت الملكي الدوري التلقائي (للأدمن والقنوات):</div>
-          <div style="font-size:11px;color:var(--muted);margin-bottom:7px;line-height:1.5">يتحكم برسائل <b>«تحديث شارت ملكي دوري (كل Xد)»</b> مع الشارت. لإيقافها نهائياً اضغط الزر الأحمر أدناه أو اختر <b>⏹ إيقاف</b>.</div>
+          <div style="font-size:11.5px;color:var(--gold2);font-weight:800;margin-bottom:4px">⏱ تحديث الشارت الدوري التلقائي (للأدمن والقنوات):</div>
+          <div style="font-size:11px;color:var(--muted);margin-bottom:7px;line-height:1.5">يتحكم برسائل <b>«تحديث شارت دوري (كل Xد)»</b> مع الشارت. لإيقافها نهائياً اضغط الزر الأحمر أدناه أو اختر <b>⏹ إيقاف</b>.</div>
           <button class="btn danger" id="schedStopBtn" style="width:100%;margin-bottom:8px;display:none" onclick="setChartSched(0)">⏹ إيقاف التحديث الدوري للشارتات الآن</button>
           <div class="sched-bar" id="schedBar">
             <button class="sched-pill" data-min="0" onclick="setChartSched(0)">⏹ إيقاف (يدوي)</button>
@@ -1039,7 +1039,7 @@ async function previewAdminPng(endpoint, title){
       </div>`;
       document.body.appendChild(m);
     }
-    document.getElementById('admPngTitle').textContent = title || '🏆 بطاقة ملكية PNG';
+    document.getElementById('admPngTitle').textContent = title || '🏆 بطاقة PNG';
     document.getElementById('admPngImg').src = _adminPngBlob;
     document.getElementById('admPngDl').href = _adminPngBlob;
     m.style.display = 'flex';
@@ -1281,7 +1281,7 @@ async function genGift(){
   })});
   if(r.ok){
     document.getElementById('giftOut').innerHTML = `🎟 الكود: <span>${esc(r.code)}</span> <button class="btn ghost" style="padding:4px 9px;margin-right:6px" data-copy="${esc(r.code)}" onclick="copyBtnVal(this,'✅ تم نسخ كود الهدية')">📋 نسخ</button>`;
-    toast('🎁 تم إصدار الكود الملكي');
+    toast('🎁 تم إصدار الكود');
   } else toast(r.error||'خطأ', true);
 }
 

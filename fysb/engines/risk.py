@@ -235,7 +235,7 @@ def check_signal(symbol: str, rr: float, atr_pct_value: float,
         metrics["open_signals"] = open_count
         metrics["correlated_signals"] = corr_open
         metrics["daily_pnl_pct"] = daily_pct
-        # v8.14.26 — «بوابة التأمين الملكية» (AUTO ONLY): a new engine signal on
+        # v8.14.26 — «بوابة التأمين المؤسسية» (AUTO ONLY): a new engine signal on
         # a symbol that already has OPEN UNSECURED engine signals (TP1 not yet
         # banked) is refused until those are secured (TP1 banked → the royal
         # breakeven floor) or closed. The engine never stacks unsecured trades
@@ -264,7 +264,7 @@ def check_signal(symbol: str, rr: float, atr_pct_value: float,
             if unsecured > 0:
                 return RiskDecision(
                     False,
-                    f"بوابة التأمين الملكية: توجد {unsecured} صفقة تلقائية مفتوحة على {sym_norm} "
+                    f"بوابة التأمين المؤسسية: توجد {unsecured} صفقة تلقائية مفتوحة على {sym_norm} "
                     f"لم تُؤمَّن بعد (الهدف الأول TP1 لم يُحصَّل) — يُسمح بتوليد جديد على هذا السوق "
                     f"بعد تأمينها أو إغلاقها فقط، حتى يقف كل تراكم المحرك فوق الأرضية الصادقة",
                     metrics,

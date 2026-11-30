@@ -539,7 +539,7 @@ def test_v860_partner_true_analysis_all_markets_and_luxury_dashboards(tmp_path):
     regular_uid = 8880099
     users_svc.ensure_user(SimpleNamespace(id=partner_uid, username="royal_partner", first_name="Partner", full_name="Royal Partner"))
     users_svc.ensure_user(SimpleNamespace(id=regular_uid, username="royal_user", first_name="Trader", full_name="Royal Trader"))
-    p_res = partners_svc.create_partner(partner_uid, "قناة الذهب الملكية", 25.0)
+    p_res = partners_svc.create_partner(partner_uid, "قناة الذهب المؤسسية", 25.0)
     assert p_res and p_res.get("id")
     p = partners_svc.get_partner_by_user(partner_uid)
 

@@ -1,4 +1,4 @@
-"""v8.15.3 — «المنطقة البنيوية الملكية» tests — the owner's decree:
+"""v8.15.3 — «المنطقة البنيوية المؤسسية» tests — the owner's decree:
 
 Every strategy enters from a REAL, TESTED structural zone (the swing origin /
 broken level / impulse origin / golden pocket) with a REAL structural stop

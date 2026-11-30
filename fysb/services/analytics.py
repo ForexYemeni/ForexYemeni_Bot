@@ -489,6 +489,13 @@ def run_analysis(user_id: int, symbol: str, timeframe: str, analysis_type: str =
     if not analytics_enabled():
         return {"ok": False, "error": "قسم التحليلات معطل حالياً من الإدارة"}
     symbol = instruments.normalize(symbol)
+    # v8.17.8 — «بوابة السعر المؤسسية»: no analysis, no signal, no radar is
+    # ever born from a price basis we cannot prove against the real market.
+    from fysb.engines import price_gate as _pgate
+    try:
+        _pgate.assert_tradable(symbol)
+    except RuntimeError as gexc:
+        return {"ok": False, "error": str(gexc)}
     p_tfs: list[str] = []
     p_strats: list[str] = []
     if enforce_plan:

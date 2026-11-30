@@ -139,6 +139,13 @@ def render_analysis_card(an: dict, market_row=None) -> str:
         price_block.append(
             f"💰 <b>سعر آخر شمعة مغلقة — أساس التحليل نفسه:</b> <code>{fmt_sym_price(an['symbol'], an['price'], market_row)}</code>")
         price_block.append(f"🕐 <b>وقت إغلاق آخر شمعة سوق فعلية:</b> {human_dt(an.get('price_time') or '')}")
+    # v8.17.22 — the owner's decree (report #13 finale, option A): the card
+    # states its BASIS calmly — verified global spot — so a diverging
+    # platform CFD (his app's contract price) is never read as a bot error.
+    # ONE calm sentence, gold only, live cards only.
+    if an.get("live_quote") and str(an.get("symbol") or "").upper().startswith("XAU"):
+        price_block.append(
+            "⚖️ <b>الأساس:</b> سبوت عالمي موثَّق (إجماع مراجع حقيقية) — قد يختلف عن سعر CFD منصتك بفارق متغير.")
     if an.get("market_open") is False:
         price_block.append("🔴 <b>السوق مغلق حالياً</b> — التحليل على آخر أسعار إغلاق فعلية (لا تخمين).")
     # v8.17.12 — honest gate stamp: a degraded gate tier is VISIBLE on the

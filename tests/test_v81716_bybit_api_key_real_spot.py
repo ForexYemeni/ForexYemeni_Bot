@@ -183,8 +183,11 @@ def test_04_anchor_real_spot_priority_over_bybit_tokens():
 # ---------------------------------------------------------------------------
 # 5 — security center wires: the Bybit button + the key screen render
 # ---------------------------------------------------------------------------
-@pytest.mark.asyncio
-async def test_05_security_center_and_bybit_key_screen(env, monkeypatch):
+def test_05_security_center_and_bybit_key_screen(env, monkeypatch):
+    """Repo CI convention: sync tests + asyncio.run (no pytest-asyncio plugin
+    on the runners — the v8.17.16 tag CI lesson)."""
+    import asyncio
+
     import tests.helpers as H
 
     async def _render(uid, call):
@@ -198,10 +201,10 @@ async def test_05_security_center_and_bybit_key_screen(env, monkeypatch):
                   [str(s.get("reply_markup")) for s in bot.sent]
         return "\n".join(texts), "\n".join(markups)
 
-    txt, mk = await _render(817161, asys.admin_security)
+    txt, mk = asyncio.run(_render(817161, asys.admin_security))
     assert "مركز الأمان" in txt and "sys_bbkey" in mk
 
-    txt, mk = await _render(817161, asys.admin_bybitkey)
+    txt, mk = asyncio.run(_render(817161, asys.admin_bybitkey))
     assert "مفتاح Bybit API" in txt
     assert "الحقيقي المفتاحي" in txt, "the honesty note lives on the screen"
     assert "100%" in txt, "the 100% activation promise lives on the screen"

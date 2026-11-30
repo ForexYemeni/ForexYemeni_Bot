@@ -135,6 +135,7 @@ def test_04_diagnosis_honest_age_and_names_independent_leg():
 # ---------------------------------------------------------------------------
 def test_05_keyed_reference_is_quota_aware():
     pg._TD_REF_CACHE.update(px=None, t=0.0)
+    pg._BQ_REF_CACHE.update(px=None, t=0.0)   # v8.17.26 — biquote ref cache
     pg._cache.clear()
     calls = {"n": 0}
 

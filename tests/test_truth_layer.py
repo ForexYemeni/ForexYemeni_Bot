@@ -88,7 +88,11 @@ class TestGoldCalibration(unittest.TestCase):
     def test_gold_price_prefers_real_spot_reference(self):
         md._cache.clear()
         md._fail_streak.clear()
-        with patch.object(md, "_fetch_goldapi_price", return_value={"price": 3539.0, "updated": "now"}):
+        # v8.17.26 — BiQuote leads the chain. Pin it DEAD so the test stays
+        # hermetic: on CI the keyless live MT5 tick answers and would beat
+        # the mocked spot reference (and poison pg._BQ_REF_CACHE for 60s).
+        with patch.object(md, "fetch_biquote_quote", side_effect=RuntimeError("blocked")), \
+             patch.object(md, "_fetch_goldapi_price", return_value={"price": 3539.0, "updated": "now"}):
             ref = md.fetch_price("XAUUSD", "")
         self.assertAlmostEqual(ref["price"], 3539.0)
         self.assertTrue(ref.get("spot_ref"))
@@ -96,7 +100,9 @@ class TestGoldCalibration(unittest.TestCase):
     def test_gold_price_fallback_calibrated_venue(self):
         md._cache.clear()
         md._fail_streak.clear()
-        with patch.object(md, "_fetch_goldapi_price", side_effect=RuntimeError("down")), \
+        # v8.17.26 — same hermetic pin: BiQuote must never answer live here.
+        with patch.object(md, "fetch_biquote_quote", side_effect=RuntimeError("blocked")), \
+             patch.object(md, "_fetch_goldapi_price", side_effect=RuntimeError("down")), \
              patch.object(md, "_fetch_binance_price", return_value=3552.49), \
              patch.object(md, "_gold_offset_now", return_value=-13.49):
             ref = md.fetch_price("XAUUSD", "")

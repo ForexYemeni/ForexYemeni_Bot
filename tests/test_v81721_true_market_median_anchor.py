@@ -44,6 +44,7 @@ def env(tmp_path, monkeypatch):
     db.set_setting("price_gate_enabled", "1")
     pg._cache.clear()
     pg._TD_REF_CACHE["px"], pg._TD_REF_CACHE["t"] = None, 0.0
+    pg._BQ_REF_CACHE["px"], pg._BQ_REF_CACHE["t"] = None, 0.0  # v8.17.26
     return tmp_path
 
 

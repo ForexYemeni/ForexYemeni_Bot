@@ -117,7 +117,11 @@ class TestPhase3MarketData(unittest.TestCase):
             calls["n"] += 1
             return {"price": 3540.0, "updated": "now"}
 
-        with patch.object(md, "_fetch_goldapi_price", side_effect=fake_spot):
+        # v8.17.26 — BiQuote leads the chain and is keyless: on CI the LIVE
+        # MT5 tick answers before spot-ref is ever asked (0 != 1). Pin it
+        # dead so the TTL contract is what's actually tested.
+        with patch.object(md, "fetch_biquote_quote", side_effect=RuntimeError("blocked")), \
+             patch.object(md, "_fetch_goldapi_price", side_effect=fake_spot):
             r1 = md.fetch_price("XAUUSD", "")
             r2 = md.fetch_price("XAU/USD", "")
         self.assertEqual(calls["n"], 1)

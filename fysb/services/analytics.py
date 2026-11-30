@@ -19,9 +19,9 @@ import json
 from fysb import config, db, instruments
 from fysb.engines import market_data
 from fysb.engines.analysis import (
-    atr, atr_pct, breakout_retest, candle_patterns, ema, fair_value_gaps,
-    kill_zone, liquidity_sweep, order_blocks, premium_discount, rsi,
-    structure_labels, support_resistance,
+    atr, atr_pct, breakout_retest, candle_patterns, ema, ema_series,
+    fair_value_gaps, kill_zone, liquidity_sweep, order_blocks,
+    premium_discount, rsi, rsi_series, structure_labels, support_resistance,
 )
 from fysb.engines.strategies import REGISTRY, evaluate_all
 from fysb.engines.strategies.base import Ctx
@@ -746,8 +746,18 @@ def run_analysis(user_id: int, symbol: str, timeframe: str, analysis_type: str =
         (f["tf"], "BUY" if f["bull"] > f["bear"] else ("SELL" if f["bear"] > f["bull"] else "NEUTRAL"))
         for f in frames
     ]
+    # v8.17.11 — chart-truth series: the SAME engine computations the KPI
+    # cards print, sliced to the exact chart window so every drawn curve ENDS
+    # on the printed number. The chart can never drift from the card again.
+    closes_full = [float(c["close"]) for c in (main.get("candles") or candles)]
+    _nb = len(chart_bars)
     chart_data = {
         "candles": chart_bars,
+        "series_len": len(closes_full),
+        "ema9_series": ema_series(closes_full, 9)[-_nb:],
+        "ema21_series": ema_series(closes_full, 21)[-_nb:],
+        "ema50_series": ema_series(closes_full, 50)[-_nb:],
+        "rsi_series": rsi_series(closes_full, 14)[-_nb:],
         "tf": main["tf"],
         "multi_tf": multi_tf,
         "tf_votes": tf_votes,

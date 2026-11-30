@@ -9,37 +9,90 @@ from typing import Optional
 
 
 # --- Basic indicators -------------------------------------------------------
+def ema_series(values: list[float], period: int) -> list[float]:
+    """Full-length SMA-seeded EMA series — `ema()` is exactly its LAST value.
+
+    v8.17.11 chart-truth contract: the chart curves and the KPI cards must be
+    the SAME computation, so the drawn EMA line can never drift from the
+    printed EMA number again.
+
+    Warm-up convention (honest, documented): indices before the seed carry a
+    running mean, index `period-1` is the classic SMA seed, and every value
+    after follows the standard EMA recursion `alpha*v + (1-alpha)*prev` —
+    identical arithmetic to `ema()`, by construction.
+    """
+    if not values:
+        return []
+    period = max(1, min(period, len(values)))
+    alpha = 2 / (period + 1)
+    seed = sum(values[:period]) / period
+    out: list[float] = []
+    run = 0.0
+    for i, v in enumerate(values):
+        if i < period - 1:
+            run += v
+            out.append(run / (i + 1))
+        elif i == period - 1:
+            out.append(seed)
+        else:
+            out.append(alpha * v + (1 - alpha) * out[-1])
+    return out
+
+
 def ema(values: list[float], period: int) -> float:
-    """Exponential moving average of the last N values (seeded by SMA)."""
+    """Exponential moving average of the last N values (seeded by SMA).
+
+    v8.17.11 — delegates to `ema_series` so the scalar and the chart series
+    share ONE arithmetic source (they cannot diverge)."""
     if not values:
         return 0.0
-    period = max(1, min(period, len(values)))
-    seed = sum(values[:period]) / period
-    alpha = 2 / (period + 1)
-    result = seed
-    for v in values[period:]:
-        result = alpha * v + (1 - alpha) * result
-    return result
+    return ema_series(values, period)[-1]
 
 
-def rsi(closes: list[float], period: int = 14) -> float:
-    """True Wilder-smoothed RSI (RMA) matching TradingView & MT5."""
-    if len(closes) < period + 1:
-        return 50.0
-    gains, losses = [], []
-    for i in range(1, len(closes)):
+def rsi_series(closes: list[float], period: int = 14) -> list[float]:
+    """Full-length Wilder-smoothed RSI series — `rsi()` is exactly its LAST value.
+
+    v8.17.11 chart-truth contract: the RSI sub-panel draws this series sliced
+    to the visible window, so the curve's right edge lands EXACTLY on the RSI
+    number printed in the KPI cards — one computation, zero drift.
+
+    Alignment: `out[k]` is the RSI after the close at `closes[k]`. Indices
+    before the seed carry the neutral 50.0 warm-up; the seed at index
+    `period` is the classic first-14-gains SMA seed, then pure Wilder RMA —
+    identical arithmetic to `rsi()`, by construction."""
+    n = len(closes)
+    if n < period + 1:
+        return [50.0] * n
+    gains: list[float] = []
+    losses: list[float] = []
+    for i in range(1, n):
         d = closes[i] - closes[i - 1]
         gains.append(max(d, 0.0))
         losses.append(max(-d, 0.0))
     avg_gain = sum(gains[:period]) / period
     avg_loss = sum(losses[:period]) / period
+    out: list[float] = [50.0] * period
+
+    def _lvl(ag: float, al: float) -> float:
+        if al == 0:
+            return 100.0
+        return 100 - (100 / (1 + ag / al))
+
+    out.append(_lvl(avg_gain, avg_loss))
     for i in range(period, len(gains)):
         avg_gain = (avg_gain * (period - 1) + gains[i]) / period
         avg_loss = (avg_loss * (period - 1) + losses[i]) / period
-    if avg_loss == 0:
-        return 100.0
-    rs = avg_gain / avg_loss
-    return 100 - (100 / (1 + rs))
+        out.append(_lvl(avg_gain, avg_loss))
+    return out
+
+
+def rsi(closes: list[float], period: int = 14) -> float:
+    """True Wilder-smoothed RSI (RMA) matching TradingView & MT5.
+
+    v8.17.11 — delegates to `rsi_series` so the scalar and the chart curve
+    share ONE arithmetic source (they cannot diverge)."""
+    ser = rsi_series(closes, period)
+    return ser[-1] if ser else 50.0
 
 
 def atr(candles: list[dict], period: int = 14) -> float:

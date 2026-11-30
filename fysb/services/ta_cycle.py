@@ -18,6 +18,7 @@ Owner controls (all in the True Analysis studio):
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import time
@@ -209,19 +210,24 @@ async def _send_to_channels(bot, text: str, an: dict | None = None, row: dict | 
 
 async def _start_cycle_analysis(bot) -> None:
     """ONE honest analysis as the OWNER's account; the radar machinery
-    (instant signal or staged monitor) then runs untouched by this cycle."""
+    (instant signal or staged monitor) then runs untouched by this cycle.
+    v8.17.29 — the price gate is checked against the CYCLE SYMBOL'S OWN
+    class (the old code gated XAUUSD literally — a BTCUSD cycle froze on
+    the gold reference!). The symbol is picked ONCE here so rotation never
+    skips on a gate pause."""
+    sym = _pick_symbol()
     try:
-        # the price gate before ANY new analysis — _pick_symbol is NOT called
-        # here (it mutates rotation state); the gate is market-class scoped.
+        # the price gate before ANY new analysis — scoped to THIS symbol's
+        # class (non-gold symbols pass through the gold-only anchor gate).
         from fysb.engines import price_gate as _pgate
-        _pgate.assert_tradable("XAUUSD")
+        _pgate.assert_tradable(sym)
     except Exception as gexc:
         # the price gate pauses the cycle WITHOUT disabling it — it resumes
         # automatically once the market reference is proven again
-        _note(f"أُجّلت الدورة بصدق — بوابة السعر: {str(gexc)[:150]}")
+        _note(f"أُجّلت الدورة بصدق — بوابة السعر ({sym}): {str(gexc)[:150]}")
         return
     try:
-        await _start_cycle_analysis_inner(bot)
+        await _start_cycle_analysis_inner(bot, sym)
     except Exception as e:
         # honest self-report — the cycle never dies silently
         log.exception("ta_cycle start failed")
@@ -249,12 +255,13 @@ async def _call_send_chart(bot, chat, an, row):
     await _charts.send_analysis_chart_photo(bot, chat, an, market_row=row)
 
 
-async def _start_cycle_analysis_inner(bot) -> None:
+async def _start_cycle_analysis_inner(bot, sym: str | None = None) -> None:
     admin = config.ADMIN_ID
     acc = ta.has_access(admin)
     if not acc["active"]:
         ta.grant_access(admin, 0, actor=0)          # the owner's own feature
-    sym = _pick_symbol()
+    if not sym:
+        sym = _pick_symbol()
     st = get_settings()
     tf = st["ta_cycle_tf"] or "H1"
     strategy = (st.get("ta_cycle_strategy") or "ALL").strip().upper() or "ALL"
@@ -293,6 +300,16 @@ async def _start_cycle_analysis_inner(bot) -> None:
         _set("ta_cycle_monitor_id", int(ta_res["monitor_id"]))
         _set("ta_cycle_state", STATE_TRACKING)
         _note(f"تحليل {sym} · {tf} — إشارة فورية صادقة وتتبعها يعمل الآن")
+        # v8.17.29 — the cycle's REAL signal reaches the linked channels with
+        # its full lifecycle: the card+chart NOW, and the tracker's TP/SL
+        # alerts mirror automatically via the registered channel deliveries.
+        sig = (ta_res.get("signal") or {})
+        if sig.get("id"):
+            register_cycle_channels_for_signal(int(sig["id"]))
+            try:
+                await broadcast_signal_to_channels(bot, sig, (an.get("chart_data") or {}).get("candles") or [])
+            except Exception as e:
+                log.warning("ta_cycle signal broadcast skipped: %s", e)
     else:                                           # NEUTRAL / no-access etc.
         _set("ta_cycle_monitor_id", "0")
         _set("ta_cycle_state", STATE_COOLDOWN)
@@ -313,6 +330,83 @@ def _cooldown_min() -> int:
         return max(0, int(_get("ta_cycle_cooldown_min") or 0))
     except Exception:
         return 15
+
+
+# ---------------------------------------------------------------------------
+# v8.17.29 — «دورة ملكية شاملة على القنوات»: the owner's self-driving cycle
+# broadcasts its WHOLE True Analysis lifecycle to the linked channels —
+# the analysis (existing), the stage milestones, the REAL signal with its
+# chart, the honest invalidation/expiry notes, and the tracker's TP1/TP2/
+# TP3/SL alerts mirrored via channel delivery rows (user_id<=0). Private
+# subscriber signals stay PRIVATE — only the owner's cycle broadcasts.
+# ---------------------------------------------------------------------------
+def register_cycle_channels_for_signal(sig_id: int) -> int:
+    """Register every linked cycle channel as a delivery target for the
+    cycle's own signal — the tracker's lifecycle alerts then mirror to the
+    channels automatically (the existing user_id<=0 routing law)."""
+    n = 0
+    try:
+        with db.tx() as c:
+            for cid in _channels_ids():
+                try:
+                    cur = c.execute(
+                        "INSERT OR IGNORE INTO signal_deliveries"
+                        "(signal_id, user_id, chat_id, delivered_at, message_id) "
+                        "VALUES(?,?,?,?,?)",
+                        (int(sig_id), 0, str(cid), config.now(), 0),
+                    )
+                    n += max(0, cur.rowcount if cur.rowcount and cur.rowcount > 0 else 0)
+                except Exception:
+                    continue
+    except Exception as e:
+        log.warning("ta_cycle channel delivery registration failed sig=%s: %s", sig_id, e)
+    return n
+
+
+async def cycle_note_to_channels(bot, text: str) -> int:
+    """Short lifecycle notice (stage confirm / invalidation / expiry) to the
+    linked channels — explicit sends, nothing scheduled-blind."""
+    if not _channels_ids():
+        return 0
+    return await _send_to_channels(bot, text)
+
+
+async def broadcast_signal_to_channels(bot, sig: dict, candles: list[dict] | None = None) -> int:
+    """The cycle's REAL signal card + fresh chart to every linked channel."""
+    if not (sig and sig.get("id")) or not _channels_ids():
+        return 0
+    from fysb.services import true_analysis as _ta
+    from fysb.ui import charts as _charts
+    cap = _ta.render_private_signal_card(
+        sig, instant=False, stab_tf=str(sig.get("timeframe") or "H1"),
+        conf_tf=str(sig.get("timeframe") or "H1"), body_pct=65.0,
+        trigger_kind="BREAKOUT", tp_grounded=True,
+    )
+    png = None
+    try:
+        bars = list(candles or [])
+        if not bars:
+            pl = await asyncio.to_thread(
+                market_data.fetch_candles, str(sig.get("symbol") or "XAUUSD"),
+                "15min", config.market_api_key(), 90, True)
+            bars = list(pl.get("values") or [])
+        if bars:
+            png = await asyncio.to_thread(_charts.render_signal_chart, sig, bars)
+    except Exception as e:
+        log.warning("ta_cycle signal chart render skipped: %s", e)
+    sent = 0
+    for cid in _channels_ids():
+        try:
+            if png:
+                import io as _io
+                await bot.send_photo(chat_id=cid, photo=_io.BytesIO(png),
+                                     caption=cap[:1020], parse_mode="HTML")
+            else:
+                await bot.send_message(chat_id=cid, text=cap, parse_mode="HTML")
+            sent += 1
+        except Exception as e:
+            log.warning("ta_cycle signal broadcast failed chat=%s: %s", cid, e)
+    return sent
 
 
 def _enter_cooldown() -> None:

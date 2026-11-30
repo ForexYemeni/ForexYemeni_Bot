@@ -178,6 +178,29 @@ async def _render_ta_checkout(q, uid: int, context, bot) -> None:
     await render(q, body, kb.user_nav(rows_kb), bot)
 
 
+
+_TA_RUN_MIN_GAP_S = 45.0
+
+
+def _ta_run_gate(uid: int, context) -> str:
+    """v8.17.29 — per-subscriber pacing for the True Analysis run press:
+    one engine run per 45s per user (admin exempt). Returns remaining
+    seconds as a string when BLOCKED, or "" when the press may proceed
+    (and stamps the pacing clock)."""
+    if uid == config.ADMIN_ID:
+        return ""
+    import time as _t
+    try:
+        last = float(context.user_data.get("ta_run_last") or 0.0)
+    except Exception:
+        last = 0.0
+    wait = _TA_RUN_MIN_GAP_S - (_t.time() - last)
+    if wait > 0:
+        return str(int(wait) + 1)
+    context.user_data["ta_run_last"] = _t.time()
+    return ""
+
+
 async def handle_user_true_analysis(q, uid: int, action: str, context, bot) -> bool:
     """Return True if `action` was handled by this module."""
     if action == "true_analysis":
@@ -376,6 +399,19 @@ async def handle_user_true_analysis(q, uid: int, action: str, context, bot) -> b
         sym = draft["symbol"]
         tf_code = draft["tf"]
         context.user_data.pop("ta_draft", None)
+
+        # v8.17.29 — per-subscriber pacing (the engine must never be a machinegun)
+        wait_s = _ta_run_gate(uid, context)
+        if wait_s:
+            await render(
+                q,
+                f"⏳ <b>محرك التحليلات المؤسسي يعمل بأعلى جودة الآن</b>\n"
+                f"<blockquote>▎انتظر <b>{esc(wait_s)}</b> ثانية قبل إطلاق تحليل جديد — "
+                f"كل تحليل يُبنى على شموع حقيقية ودرعات مؤسسية كاملة، وليس نسخاً متسرعة.</blockquote>",
+                await _nav_for(uid, [[kb.btn("👑 لوحة رادار تحليلاتي", "u:true_analysis", style="success")]]),
+                bot,
+            )
+            return True
 
         await render(
             q,
@@ -604,7 +640,7 @@ async def render_admin_user_ta_menu(q, uid: int, context, bot, target: int, noti
 
 
 # --- v8.17.8 «الدورة الذاتية» — ForexYemeni's self-driving analysis cycle ---
-_CYCLE_MODES = (("fixed", "📌 سوق ثابت"), ("rotation", "🔄 تدوير تلقائي"), ("auto_best", "🧠 الأفضل تلقائياً"))
+_CYCLE_MODES = (("fixed", "📌 سوق ثابت"), ("rotation", "🔄 تدوير تلقائي"), ("auto_best", "🧠 الأعلى درجة مؤخراً (آخر 7 أيام)"))
 _CYCLE_COOLS = (("0", "⚡ فوري"), ("5", "5د"), ("15", "15د"), ("30", "30د"), ("60", "ساعة"),
                 ("120", "ساعتان"), ("240", "4س"), ("720", "12س"), ("1440", "يوم"))
 _CYCLE_CAPS = ("6", "12", "24", "48")

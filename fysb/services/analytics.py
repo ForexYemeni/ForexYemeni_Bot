@@ -164,8 +164,18 @@ def _fetch(symbol: str, tf_code: str, size: int = 150):
     return payload, row
 
 
+_READING_TTL_S = 60.0            # v8.17.29 — identical candles → identical primitives
+_READING_CACHE: dict = {}
+
+
 def _one_frame_reading(symbol: str, tf: str, row) -> dict:
-    """All measurable primitives for ONE timeframe (pure computation)."""
+    """All measurable primitives for ONE timeframe (pure computation).
+
+    v8.17.29 — 60s memo keyed (symbol, tf): the primitives are PURE functions
+    of the confirmed candles — while no new bar closes, re-running 21
+    methodologies is wasted CPU. The live price headlines separately from the
+    uncached execution tick, so the memo never serves a stale «السعر الآن»."""
+    import time as _t
     payload, row = _fetch(symbol, tf)
     from fysb.engines.analysis import confirmed_candles
     candles = confirmed_candles(payload["values"], tf)
@@ -174,6 +184,20 @@ def _one_frame_reading(symbol: str, tf: str, row) -> dict:
     from fysb.engines.strategies.base import candle_input_error
     if candle_input_error(candles):
         raise RuntimeError("invalid candle history")
+    # v8.17.29 — 60s memo: the primitives are PURE functions of the confirmed
+    # candles, so the key fingerprints the DATA itself (last 10 bars' OHLC) on
+    # top of (db, symbol, tf): while no new bar closes the 21 methodologies
+    # are not re-run; any real data change (even mirrored test fixtures) is a
+    # guaranteed miss. The live price headlines separately from the uncached
+    # execution tick — the memo never serves a stale «السعر الآن».
+    fp = tuple((str(c.get("datetime")), round(float(c.get("close") or 0.0), 6),
+                round(float(c.get("high") or 0.0), 6), round(float(c.get("low") or 0.0), 6))
+               for c in candles[-10:])
+    ck = (str(getattr(config, "DB_FILE", "")), str(getattr(config, "DATABASE_URL", "")),
+          str(symbol).upper(), str(tf).upper(), fp)
+    hit = _READING_CACHE.get(ck)
+    if hit and (_t.monotonic() - hit["t"]) < _READING_TTL_S:
+        return dict(hit["r"])
     closes = [c["close"] for c in candles]
     struct = structure_labels(candles)
     bias_struct = struct
@@ -212,7 +236,7 @@ def _one_frame_reading(symbol: str, tf: str, row) -> dict:
     elif pd["zone"] == "premium":
         bear += 1
 
-    return {
+    reading = {
         "tf": tf, "candles": candles, "payload": payload, "row": row,
         "struct": struct, "sweep": sweep, "fvgs": fvgs, "obs": obs, "pd": pd,
         "sr": sr, "patterns": patterns, "breakout": breakout,
@@ -221,6 +245,12 @@ def _one_frame_reading(symbol: str, tf: str, row) -> dict:
         "bull": bull, "bear": bear,
         "close": closes[-1],
     }
+    _READING_CACHE[ck] = {"t": _t.monotonic(), "r": reading}
+    if len(_READING_CACHE) > 128:            # bounded — freshest half survives
+        keep = sorted(_READING_CACHE.items(), key=lambda kv: -kv[1]["t"])[:64]
+        _READING_CACHE.clear()
+        _READING_CACHE.update(dict(keep))
+    return dict(reading)
 
 
 def _dir_word(direction: str) -> str:

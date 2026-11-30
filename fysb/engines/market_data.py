@@ -208,7 +208,7 @@ _CANDLE_CHAINS = {
     # spot gold, so spot candles need zero offset fiction and are execution-
     # grade by construction. The offset-futures venue becomes the FALLBACK
     # (its payloads stay PROXY/«للعرض فقط» — signal-grade never), keyed last.
-    "gold":   ["fx-ref", "venue-gold", "twelvedata"],
+    "gold":   ["fx-ref", "venue-gold", "bybit-gold", "twelvedata"],
     "metal":  ["fx-ref", "twelvedata"],
     "fx":     ["fx-ref", "twelvedata"],
     "equity": ["fx-ref", "twelvedata"],
@@ -505,6 +505,18 @@ def _fxref_gold_record(internal: str, ok: bool) -> None:
     _fxref_gold_fail[internal] = (time.time(), streak + 1)
 
 
+# v8.17.13 — the independent-rescue (Bybit XAUUSDT klines) failure bookkeeping,
+# mirrored on the fx-ref pattern, so the honest diagnosis can name it too.
+_BYBIT_GOLD_FAIL: dict[str, int] = {}
+
+
+def _bybit_gold_record(internal: str, ok: bool) -> None:
+    if ok:
+        _BYBIT_GOLD_FAIL.pop(internal, None)
+        return
+    _BYBIT_GOLD_FAIL[internal] = _BYBIT_GOLD_FAIL.get(internal, 0) + 1
+
+
 def _gold_market_closed() -> bool:
     """v8.14.7 — ONE clock only: the royal DST session calendar is the sole
     truth. The degrade-streak fairness (v8.14.4) freezes exactly when the
@@ -546,10 +558,19 @@ def _gold_chain_diagnosis(internal: str) -> str:
         parts = ["السبوت اللحظي: غير متاح الآن"]
     data = _load_calib().get(internal)
     if data:
-        age_h = max(0.0, (time.time() - float(data.get("ts") or 0)) / 3600.0)
-        parts.append(f"العقود: آخر معايرة منذ {age_h:.0f} سا")
+        age_s = max(0.0, (time.time() - float(data.get("ts") or 0)))
+        # v8.17.13 — honest human age: «منذ 0 سا» for a 20-minute calibration
+        # was a lie by rounding (the owner quoted exactly that).
+        try:
+            from fysb.engines.price_gate import _age_ar
+            parts.append("العقود: آخر معايرة " + _age_ar(age_s))
+        except Exception:
+            parts.append(f"العقود: آخر معايرة منذ {age_s / 3600.0:.0f} سا")
     else:
         parts.append("العقود: بلا معايرة محفوظة")
+    brec = _BYBIT_GOLD_FAIL.get(internal)
+    if brec:
+        parts.append(f"القناة المستقلة: فشلت أيضاً ({brec} مرات)")
     parts.append("المصدر المفتاحي: " + ("فشل أيضاً" if config.has_market_api() else "غير مفعّل"))
     return ("تعذر جلب بيانات الذهب الآن — " + " · ".join(parts)
             + " — أعد المحاولة بعد قليل")
@@ -777,8 +798,8 @@ def _assemble(internal: str, interval: str, values: list[dict], source: str, use
         "fetched_at": config.now(), "fetched_epoch": time.time(),
         "last_candle_iso": last_iso, "age_seconds": age, "source": source,
         "provider": provider_name or source,
-        "instrument_kind": "PROXY" if provider_name == "venue-gold" else "PROVIDER_MARKET",
-        "is_proxy": provider_name == "venue-gold",
+        "instrument_kind": "PROXY" if provider_name in ("venue-gold", "bybit-gold") else "PROVIDER_MARKET",
+        "is_proxy": provider_name in ("venue-gold", "bybit-gold"),
     }
     _mark_success(provider_name or source, internal, interval)
     _last_provider[internal] = provider_name or source
@@ -953,7 +974,11 @@ def fetch_candles(symbol: str, interval: str, api_key: str = "", outputsize: int
                     # v8.14.3 — XAUUSD=X degradation guard: repeated failures
                     # skip this leg for 15 min instead of burning the chain's
                     # latency on a dead source (auto-retried after the window).
-                    if internal == "XAUUSD" and _fxref_gold_degraded(internal):
+                    # v8.17.13 — pass 2 (cooldown bypass) ALWAYS attempts it:
+                    # a circuit breaker is an optimization, never a blackout —
+                    # a source that recovered seconds ago must not lose its
+                    # one honest inline chance per request.
+                    if internal == "XAUUSD" and not bypass_cooldown and _fxref_gold_degraded(internal):
                         raise RuntimeError("fx-ref gold degraded (repeated failures)")
                     try:
                         values = _fetch_yahoo_candles(ysym, interval, outputsize)
@@ -965,6 +990,20 @@ def fetch_candles(symbol: str, interval: str, api_key: str = "", outputsize: int
                         raise
                     if internal == "XAUUSD":
                         _fxref_gold_record(internal, True)
+                elif provider == "bybit-gold":
+                    # v8.17.13 — the INDEPENDENT rescue leg: Bybit V5 linear
+                    # XAUUSDT klines (public, keyless, different infra than
+                    # yahoo/binance/goldapi). When the owner's hosting blocks
+                    # the yahoo+goldapi+binance trio, gold analysis survives
+                    # honestly as PROXY («للعرض فقط») — never signal-grade.
+                    if internal != "XAUUSD":
+                        continue
+                    try:
+                        values = _fetch_bybit_kline("linear", "XAUUSDT", interval, outputsize)
+                    except Exception:
+                        _bybit_gold_record(internal, False)
+                        raise
+                    _bybit_gold_record(internal, True)
                 elif provider == "binance":
                     if not venue:
                         continue

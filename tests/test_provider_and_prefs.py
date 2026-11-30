@@ -44,7 +44,7 @@ class ConfigSurfaceTests(unittest.TestCase):
             ["binance", "bybit", "yahoo-crypto"])
         # v8.14.1: fx-ref (XAUUSD=X true spot) FIRST in the gold candle chain
         self.assertEqual(md._ordered_chain(md._CANDLE_CHAINS["gold"], "", False),
-                         ["fx-ref", "venue-gold"])
+                         ["fx-ref", "venue-gold", "bybit-gold"])
         self.assertEqual(md._ordered_chain(md._QUOTE_CHAINS["gold"], "", False),
                          ["spot-ref", "venue-gold"])
         self.assertEqual(md._ordered_chain(md._QUOTE_CHAINS["metal"], "", False),
@@ -81,7 +81,7 @@ class PreferredProviderTests(unittest.TestCase):
         # v8.14.1: fx-ref (XAUUSD=X true spot) FIRST in the gold candle chain
         self.assertEqual(
             md._ordered_chain(md._CANDLE_CHAINS["gold"], "GOLDAPI", True),
-            ["fx-ref", "venue-gold", "twelvedata"])
+            ["fx-ref", "venue-gold", "bybit-gold", "twelvedata"])
 
 
 class _U(dict):

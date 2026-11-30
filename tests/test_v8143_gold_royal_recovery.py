@@ -139,24 +139,34 @@ def test_crosscheck_still_refuses_true_poison(clean_gold_chain):
 # ---------------------------------------------------------------------------
 
 def test_fxref_gold_degrades_after_repeated_failures_and_recovers(clean_gold_chain):
-    boom = patch.object(md, "_fetch_yahoo_candles",
-                        side_effect=[RuntimeError("net")] * 4, autospec=True)
+    # v8.17.13 — call-time degrade tagging: each yahoo call records whether
+    # the breaker was open AT THAT MOMENT, so the assertion distinguishes
+    # healthy-phase passes from the single degraded pass-2 bypass chance.
+    seen = []
+
+    def _yahoo(*a, **k):
+        seen.append(md._fxref_gold_degraded("XAUUSD"))
+        raise RuntimeError("net")
+
+    md._fxref_gold_fail.pop("XAUUSD", None)   # deterministic entry state
     # the degrade streak is deliberately frozen while gold is CLOSED (v8.14.4
     # fairness) — this test exercises the guard, so pin the market open
-    with boom as ymock, \
+    with patch.object(md, "_fetch_yahoo_candles", side_effect=_yahoo, autospec=True) as ymock, \
          patch.object(md, "_ordered_chain", return_value=["fx-ref"]), \
          patch.object(md, "_gold_market_closed", return_value=False), \
          patch.object(md.provider_health, "is_open", return_value=False):
-        for _ in range(4):
+        # five fetches, cumulative call totals [2,3,4,5,6]:
+        #   fetch 1 — healthy: BOTH passes attempt (2 calls);
+        #   fetches 2-5 — the breaker has opened: pass 1 stays FAST (zero
+        #   calls) while v8.17.13 fairness keeps exactly ONE inline pass-2
+        #   chance per fetch; once the streak crosses the threshold the
+        #   probe is tagged degraded=True (the last calls). The fetch still
+        #   refuses while the probe fails.
+        for expected in (2, 3, 4, 5, 6):
             with pytest.raises(RuntimeError):
                 md.fetch_candles("XAUUSD", "15min", "", 60, use_cache=False)
-        assert ymock.call_count == 4
-        # degraded → the 5th attempt fails FAST without touching yahoo again
-        # (the leg-raise is swallowed by the per-provider failover; the proof
-        # is the unchanged call_count)
-        with pytest.raises(RuntimeError):
-            md.fetch_candles("XAUUSD", "15min", "", 60, use_cache=False)
-        assert ymock.call_count == 4
+            assert len(seen) == expected
+        assert seen[-1] is True
     # after the degrade window the leg is retried (and a success clears it)
     md._fxref_gold_fail["XAUUSD"] = (time.time() - md.FXREF_GOLD_DEGRADE_SECS - 1, 4)
     with patch.object(md, "_ordered_chain", return_value=["fx-ref"]), \

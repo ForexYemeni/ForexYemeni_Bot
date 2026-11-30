@@ -182,6 +182,13 @@ FOREX_ONLY = set(YAHOO_FX_MAP.keys())
 # class). Kept OUT of crypto entirely (crypto stays exchange-first).
 BASE_URL_BQ = "https://biquote.io/api"
 BQ_INTERVALS = {"M5": "5m", "M15": "15m", "H1": "1h", "H4": "4h", "D1": "1d"}
+# v8.17.27 — the candle leg receives the PLATFORM interval vocabulary
+# (parse_interval: 5min/15min/1h/4h/1day). The blind draft fed it straight
+# into BQ_INTERVALS (M15-style keys) → unsupported interval → the leg could
+# never answer. Verified live BiQuote intervals only — 30min/1min/1week
+# raise and the chain moves on.
+_BQ_INTERVAL_ALIASES = {"5MIN": "5m", "15MIN": "15m", "1H": "1h", "60MIN": "1h",
+                        "4H": "4h", "1D": "1d", "1DAY": "1d"}
 BQ_SYMBOLS = {"XAUUSD", "XAGUSD", "XPTUSD", "XPDUSD",
               "EURUSD", "GBPUSD", "USDJPY", "US30", "NAS100"}
 
@@ -192,6 +199,10 @@ def fetch_biquote_quote(internal: str) -> dict:
     raw = _http_json(f"{BASE_URL_BQ}/{urllib.parse.quote(internal)}", timeout=10)
     if not isinstance(raw, dict):
         raise RuntimeError("biquote: payload")
+    if raw.get("stale") is True:
+        # v8.17.27 — the feed DECLARES staleness; a stale tick is refused,
+        # never dressed as live (the owner's honesty law).
+        raise RuntimeError("biquote: stale tick")
     px = raw.get("mid")
     bid, ask = raw.get("bid"), raw.get("ask")
     if (px is None) and (bid is not None) and (ask is not None):
@@ -199,7 +210,7 @@ def fetch_biquote_quote(internal: str) -> dict:
     px = float(px) if px is not None else 0.0
     if not math.isfinite(px) or px <= 0:
         raise RuntimeError("biquote: non-positive price")
-    ts = str(raw.get("time") or raw.get("timestamp") or "")
+    ts = str(raw.get("timestamp") or raw.get("lastQuoteAt") or raw.get("time") or "")
     return {"price": px, "bid": (float(bid) if bid is not None else None),
             "ask": (float(ask) if ask is not None else None),
             "observed_at": ts, "source": "biquote"}
@@ -209,29 +220,58 @@ def _fetch_biquote_price(internal: str) -> float:
     return float(fetch_biquote_quote(internal)["price"])
 
 
+def _bq_dt(ts: str) -> str:
+    """v8.17.27 — BiQuote openTime (ISO-8601 UTC, e.g. 2026-11-30T17:15:00Z)
+    → the platform's canonical naive-UTC candle stamp. Empty on malformed
+    input (the row is then skipped)."""
+    t = str(ts or "").strip()
+    if not t:
+        return ""
+    try:
+        dt = datetime.fromisoformat(t.replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+    except Exception:
+        return ""
+
+
 def _fetch_biquote_candles(internal: str, interval: str, outputsize: int) -> list[dict]:
     """MT5-basis OHLC (mid-built, UTC-aligned, rolling window). The rolling
-    candle is EXCLUDED — only completed bars may feed analysis."""
-    iv = BQ_INTERVALS.get((interval or "").upper())
+    candle is EXCLUDED — only completed bars may feed analysis.
+
+    v8.17.27 — the contract was VERIFIED LIVE against biquote.io (all five
+    intervals: 5m/15m/1h/4h/1d): the payload is {"bars": [...]} with ISO
+    `openTime` stamps, an EXPLICIT `isOpen` flag on the rolling bar, and
+    NEWEST-FIRST ordering. The blind draft read `candles`/`time` and dropped
+    the last row — it could never parse a real payload (the sandbox's
+    network block hid this until the owner's live failure report)."""
+    iv = BQ_INTERVALS.get((interval or "").upper()) \
+        or _BQ_INTERVAL_ALIASES.get((interval or "").upper())
     if not iv:
         raise RuntimeError(f"biquote: unsupported interval {interval}")
     q = urllib.parse.urlencode({"interval": iv, "limit": max(40, int(outputsize) + 2)})
     raw = _http_json(f"{BASE_URL_BQ}/{urllib.parse.quote(internal)}/ohlc?{q}", timeout=15)
-    rows = raw.get("candles") if isinstance(raw, dict) else raw
+    rows = raw.get("bars") if isinstance(raw, dict) else raw
     if not isinstance(rows, list) or not rows:
         raise RuntimeError("biquote: empty ohlc")
     out = []
-    for r in rows[:-1]:                      # drop the rolling bar
+    for r in rows:
+        if not isinstance(r, dict):
+            continue
+        if r.get("isOpen") is True:          # the rolling bar — explicit flag
+            continue
         try:
             o, h, l, c = float(r["open"]), float(r["high"]), float(r["low"]), float(r["close"])
-            dt = str(r.get("time") or r.get("timestamp") or "")
         except (TypeError, ValueError, KeyError):
             continue
-        if not all(math.isfinite(v) and v > 0 for v in (o, h, l, c)):
+        dt = _bq_dt(r.get("openTime") or r.get("time") or r.get("timestamp") or "")
+        if not dt or not all(math.isfinite(v) and v > 0 for v in (o, h, l, c)):
             continue
         out.append({"datetime": dt, "open": o, "high": h, "low": l, "close": c})
     if len(out) < MIN_CANDLES:
         raise RuntimeError(f"biquote: insufficient candles {len(out)}")
+    out.sort(key=lambda x: x["datetime"])    # provider speaks newest-first
     return out
 
 
@@ -715,6 +755,19 @@ def _fxref_gold_record(internal: str, ok: bool) -> None:
 _BYBIT_GOLD_FAIL: dict[str, int] = {}
 
 
+# v8.17.27 — the OWNER'S BASIS (MT5-basis candles/quotes) failure bookkeeping:
+# the diagnosis names the FIRST chain layer honestly before the older layers.
+_BQ_GOLD_FAIL: dict[str, int] = {}
+
+
+def _bq_gold_record(internal: str, ok: bool) -> None:
+    if ok:
+        _BQ_GOLD_FAIL.pop(internal, None)
+        return
+    _BQ_GOLD_FAIL[internal] = _BQ_GOLD_FAIL.get(internal, 0) + 1
+
+
+
 def _bybit_gold_record(internal: str, ok: bool) -> None:
     if ok:
         _BYBIT_GOLD_FAIL.pop(internal, None)
@@ -761,6 +814,14 @@ def _gold_chain_diagnosis(internal: str) -> str:
         parts = [f"السبوت اللحظي: فشل متكرر ({rec[1]} مرات)"]
     else:
         parts = ["السبوت اللحظي: غير متاح الآن"]
+    # v8.17.27 — the MT5-basis layer (chain head since v8.17.26) speaks FIRST
+    # and honestly: its failures are recorded on both the quote and candle
+    # legs, so the diagnosis reflects the real chain order (no provider names).
+    bq_n = _BQ_GOLD_FAIL.get(internal, 0)
+    if bq_n >= 2:
+        parts.insert(0, f"أساس منصات MT5: فشل متكرر ({bq_n} مرات)")
+    elif bq_n == 1:
+        parts.insert(0, "أساس منصات MT5: غير متاح الآن")
     data = _load_calib().get(internal)
     if data:
         age_s = max(0.0, (time.time() - float(data.get("ts") or 0)))
@@ -1348,10 +1409,19 @@ def fetch_candles(symbol: str, interval: str, api_key: str = "", outputsize: int
                 elif provider == "biquote":
                     if internal not in BQ_SYMBOLS:
                         continue
-                    vals = _fetch_biquote_candles(internal, interval, outputsize)
-                    provider_health.record_success(provider, (time.monotonic() - t0) * 1000.0)
+                    # v8.17.27 — this candle loop has NO shared t0 timer (the
+                    # draft borrowed the quote loop's shape) → NameError on
+                    # EVERY call; the leg measures its own latency now.
+                    _t0bq = time.monotonic()
+                    try:
+                        vals = _fetch_biquote_candles(internal, interval, outputsize)
+                        _bq_gold_record(internal, True)
+                    except Exception:
+                        _bq_gold_record(internal, False)   # v8.17.27 honest book
+                        raise
+                    provider_health.record_success(provider, (time.monotonic() - _t0bq) * 1000.0)
                     return _assemble(internal, interval, vals, "MT5-CFD", use_cache,
-                                     cache_key, raw_symbol, provider_name="biquote")
+                                     cache_key, symbol, provider_name="biquote")
                 elif provider == "twelvedata":
                     values = _fetch_td_candles(_td_symbol(internal, symbol), interval,
                                                config.market_api_key(), outputsize)
@@ -1534,10 +1604,16 @@ def fetch_price(symbol: str, api_key: str = "", use_cache: bool = True) -> dict:
             if provider == "biquote":
                 if internal not in BQ_SYMBOLS:
                     continue
-                bq = fetch_biquote_quote(internal)
+                try:
+                    bq = fetch_biquote_quote(internal)
+                except Exception:
+                    _bq_gold_record(internal, False)       # v8.17.27 honest book
+                    raise
                 if not _gate_quote(float(bq["price"])):
                     _mark_failure(provider, internal, "quote", "gate-refused")
+                    _bq_gold_record(internal, False)
                     continue
+                _bq_gold_record(internal, True)
                 provider_health.record_success(provider, (time.monotonic() - t0) * 1000.0)
                 return _store_quote(internal, provider,
                                     {"symbol": symbol, "price": bq["price"],

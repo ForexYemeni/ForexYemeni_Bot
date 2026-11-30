@@ -1663,17 +1663,24 @@ async def user_page(q, action: str, uid: int, context, preloaded_u=None) -> None
         if not png:
             await render(q, "⚠️ تعذر إنشاء بطاقة الربح حالياً.", kb.user_nav([[kb.btn("↩️ رجوع", "u:signals")]]), bot)
             return
-        import io as _io
-        await bot.send_photo(
-            chat_id=uid,
-            photo=_io.BytesIO(png),
-            caption=(
-                f"🏆 <b>بطاقة الربح — {esc(payload['symbol'])}</b>\n"
-                f"▎🔗 رابط إحالتك مضمّن على البطاقة: <code>{esc(payload['ref_link'])}</code>\n"
-                "<i>شاركها الآن في قنواتك وحالاتك لجلب مشتركين جدد وكسب عمولتك تلقائياً!</i>"
-            ),
-            parse_mode="HTML",
-        )
+        # v8.17.27 — DELIVERY GUARANTEE: a Telegram hiccup mid-send must never
+        # end this press silently; the honest page always lands.
+        try:
+            import io as _io
+            await bot.send_photo(
+                chat_id=uid,
+                photo=_io.BytesIO(png),
+                caption=(
+                    f"🏆 <b>بطاقة الربح — {esc(payload['symbol'])}</b>\n"
+                    f"▎🔗 رابط إحالتك مضمّن على البطاقة: <code>{esc(payload['ref_link'])}</code>\n"
+                    "<i>شاركها الآن في قنواتك وحالاتك لجلب مشتركين جدد وكسب عمولتك تلقائياً!</i>"
+                ),
+                parse_mode="HTML",
+            )
+        except Exception:
+            log.warning("sharecard send failed uid=%s", uid, exc_info=True)
+            await render(q, "⚠️ تعذر إرسال البطاقة حالياً — حاول مجدداً بعد لحظات.",
+                         kb.user_nav([[kb.btn("↩️ رجوع", "u:signals")]]), bot)
         return
 
     elif action.startswith("stratinfo:"):
@@ -2350,23 +2357,26 @@ async def user_page(q, action: str, uid: int, context, preloaded_u=None) -> None
         if not sig:
             await render(q, "الإشارة غير متاحة.", kb.user_nav(), bot)
             return
-        from fysb.handlers.user_pages import build_signal_chart_bundle
-        bundle = await asyncio.to_thread(build_signal_chart_bundle, dict(sig), False)
-        png_bytes, is_proof = bundle["png"], bundle["is_proof"]
-        if not png_bytes:
-            await render(
-                q,
-                "⚠️ تعذر توليد الشارت اللحظي حالياً (بيانات الشموع غير متوفرة مؤقتاً) — يمكنك متابعة مستويات الإشارة النصية.",
-                kb.user_nav([[kb.btn("↩️ الإشارات", "u:signals")]]),
-                bot,
-            )
-            return
-        cap = (
-            f"{'🏆 شارت إثبات موثّق' if is_proof else '📊 شارت الإشارة'} — "
-            f"<b>{esc(sig['symbol'])}</b> {sig['direction']} · {esc(sig['timeframe'])} · {esc(sig['strategy'])}\n"
-            f"{bundle['pips_line']}"
-        )
+        # v8.17.27 — DELIVERY GUARANTEE: this press once ended SILENT when the
+        # dead candle chain crawled past the press watchdog. Every step from
+        # here is wrapped — the user ALWAYS receives a page, never silence.
         try:
+            from fysb.handlers.user_pages import build_signal_chart_bundle
+            bundle = await asyncio.to_thread(build_signal_chart_bundle, dict(sig), False)
+            png_bytes, is_proof = bundle["png"], bundle["is_proof"]
+            if not png_bytes:
+                await render(
+                    q,
+                    "⚠️ تعذر توليد الشارت اللحظي حالياً (بيانات الشموع غير متوفرة مؤقتاً) — يمكنك متابعة مستويات الإشارة النصية.",
+                    kb.user_nav([[kb.btn("↩️ الإشارات", "u:signals")]]),
+                    bot,
+                )
+                return
+            cap = (
+                f"{'🏆 شارت إثبات موثّق' if is_proof else '📊 شارت الإشارة'} — "
+                f"<b>{esc(sig['symbol'])}</b> {sig['direction']} · {esc(sig['timeframe'])} · {esc(sig['strategy'])}\n"
+                f"{bundle['pips_line']}"
+            )
             import io as _io
             await bot.send_photo(
                 chat_id=uid,
@@ -2375,7 +2385,10 @@ async def user_page(q, action: str, uid: int, context, preloaded_u=None) -> None
                 parse_mode="HTML",
             )
         except Exception:
-            await render(q, "⚠️ تعذر إرسال صورة الشارت حالياً.", kb.user_nav([[kb.btn("↩️ الإشارات", "u:signals")]]), bot)
+            log.warning("sigchart delivery failed sid=%s", sid, exc_info=True)
+            await render(q, "⚠️ تعذر إرسال الشارت حالياً — حاول مجدداً بعد لحظات.",
+                         kb.user_nav([[kb.btn("↩️ الإشارات", "u:signals")]]), bot)
+            return
 
     elif action == "help":
         await render(q,

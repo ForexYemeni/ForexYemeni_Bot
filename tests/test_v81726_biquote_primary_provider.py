@@ -25,6 +25,7 @@ Contract executed:
 from __future__ import annotations
 
 import sys
+from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
 import pytest
@@ -78,13 +79,20 @@ def test_02_quote_mid_fallback_and_refusal():
 
 
 def test_03_candles_drop_the_rolling_bar_and_require_minimum():
-    rows = [{"time": f"2026-11-30 {h:02d}:00", "open": 3600 + h, "high": 3601 + h,
-             "low": 3599 + h, "close": 3600.5 + h} for h in range(40)]
-    with patch.object(md, "_http_json", return_value={"candles": rows}):
+    # v8.17.27 — the REAL contract (verified live on biquote.io, all five
+    # intervals): {"bars": [...]} with ISO openTime, an explicit isOpen flag
+    # on the rolling bar, and NEWEST-FIRST ordering.
+    base = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0)
+    rows = [{"openTime": (base - timedelta(hours=h)).strftime("%Y-%m-%dT%H:%M:%SZ"),
+             "open": 3600 + h, "high": 3601 + h, "low": 3599 + h,
+             "close": 3600.5 + h, "isOpen": h == 0} for h in range(40)]
+    rows = rows[::-1]                            # newest-first, as the API speaks
+    with patch.object(md, "_http_json", return_value={"bars": rows}):
         vals = md._fetch_biquote_candles("XAUUSD", "H1", 40)
     assert len(vals) == 39                       # the rolling bar is gone
-    assert vals[-1]["close"] == pytest.approx(3638.5)   # last COMPLETED bar (h=38)
-    with patch.object(md, "_http_json", return_value={"candles": rows[:10]}):
+    assert vals[-1]["close"] == pytest.approx(3601.5)   # last COMPLETED bar (h=1)
+    assert vals[0]["datetime"] < vals[-1]["datetime"]   # ascending (oldest first)
+    with patch.object(md, "_http_json", return_value={"bars": rows[:10]}):
         with pytest.raises(RuntimeError):
             md._fetch_biquote_candles("XAUUSD", "H1", 10)
 

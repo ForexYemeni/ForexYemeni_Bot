@@ -80,6 +80,14 @@ def _ar(txt: str) -> str:
     pip-only path stays as a last resort.
     """
     raw = str(txt)
+    # v8.17.27 — two guards that make _ar SAFE TO WRAP EVERYWHERE:
+    #   * a string with NO unshaped Arabic (U+0600–U+06FF) needs nothing:
+    #     pure Latin is already visual; a string carrying presentation
+    #     forms (shaped output) must NEVER be re-run — bidi would flip the
+    #     segments again (double shaping). Detect & return as-is, so every
+    #     renderer may defensively wrap EVERY variable without fear.
+    if not any(0x0600 <= ord(ch) <= 0x06FF for ch in raw):
+        return raw
     try:                                   # bundled first — always present
         from fysb.ui.vendor import arabic_reshaper as _vreshaper
         shaped = _vreshaper.reshape(raw)

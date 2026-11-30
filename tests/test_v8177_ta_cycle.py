@@ -170,10 +170,12 @@ def test_channels_receive_the_analysis_card(analysis_pipe):
     # v8.17.17 anti-flood: rewind the machine floor + per-chat gap map so this
     # test owns a fresh window (earlier tests in this file stamped both).
     db.set_setting("ta_cycle_last_start_epoch", str(time.time() - 301))
-    ta_cycle._LAST_CYCLE_START["t"] = time.monotonic() - 301
+    ta_cycle._LAST_CYCLE_START["t"] = 0.0
     ta_cycle._LAST_ANALYSIS_SEND.clear()
     with patch("fysb.services.ta_cycle._call_evaluate",
-               return_value={"mode": "NEUTRAL"}):
+               return_value={"mode": "NEUTRAL"}), \
+         patch("fysb.services.ta_cycle._channels_ids",
+               return_value=["-100111", "-100222"]):
         bot = MockBot()
         asyncio.run(ta_cycle.tick(bot))
     got = [str(m.get("chat_id")) for m in bot.sent]

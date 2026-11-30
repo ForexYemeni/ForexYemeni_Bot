@@ -46,7 +46,10 @@ log = logging.getLogger(__name__)
 
 GATE_TOL_ABS = 6.0            # $ — absolute noise floor (≈1.6 pips on gold)
 GATE_TOL_RATIO = 0.0025       # 0.25% — relative noise floor
-_ANCHOR_TTL = 45.0            # anchor cache seconds (quota-safe)
+_ANCHOR_TTL = 10.0            # v8.17.28 — was 45: the owner's decree «السعر
+                              # الحي 100%» killed long anchor caching; the
+                              # refs are free/keyless (BiQuote 15k/min) so
+                              # the crown refreshes every ≤10s.
 _AGE_SLACK_PER_H = 0.0012     # +0.12%/h tolerance for older candle closes
 _AGE_SLACK_MAX = 0.012        # …capped at 1.2%
 _GRACE_DEFAULT_MIN = 15       # last-verified anchor may carry trading 15 min
@@ -56,7 +59,10 @@ _cache: dict = {}
 _LAST: dict = {"state": "", "at": 0.0}
 # v8.17.13 — quota-aware keyed-reference cache (see _ref_td).
 _TD_REF_CACHE: dict = {"px": None, "t": 0.0}
-_BQ_REF_TTL = 60.0          # v8.17.26 — biquote reference cache (quota-safe)
+_BQ_REF_TTL = 5.0            # v8.17.28 — was 60: the owner's decree «السعر
+                             # الحي الحقيقي 100% من BiQuote» — the feed is
+                             # FREE (15k req/min) so quota-caching a tick is
+                             # a lie by delay; 5s is burst-protection only.
 _BQ_REF_CACHE: dict = {"px": None, "t": 0.0}
 _TD_REF_TTL = 60.0          # v8.17.21: 60s (was 300) — a 5-minute keyed cache
                             # poisoned the anchor in fast markets; 1 call/min

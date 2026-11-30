@@ -849,6 +849,9 @@ async def user_page(q, action: str, uid: int, context, preloaded_u=None) -> None
             from fysb.ui import charts as _charts
             chat_id = getattr(getattr(q, "message", None), "chat_id", None) or uid
             await _charts.send_analysis_chart_photo(bot, chat_id, an, market_row=row)
+            # v8.17.28 — the honest eye: a delivered PHOTO is a delivered page.
+            from fysb.handlers import callback_feedback as _cf
+            _cf.page_delivered(q)
         except Exception as _ce:
             log.warning("analysis chart photo delivery failed: %s", _ce)
 
@@ -1677,6 +1680,9 @@ async def user_page(q, action: str, uid: int, context, preloaded_u=None) -> None
                 ),
                 parse_mode="HTML",
             )
+            # v8.17.28 — the honest eye: a delivered PHOTO is a delivered page.
+            from fysb.handlers import callback_feedback as _cf
+            _cf.page_delivered(q)
         except Exception:
             log.warning("sharecard send failed uid=%s", uid, exc_info=True)
             await render(q, "⚠️ تعذر إرسال البطاقة حالياً — حاول مجدداً بعد لحظات.",
@@ -2384,6 +2390,11 @@ async def user_page(q, action: str, uid: int, context, preloaded_u=None) -> None
                 caption=cap,
                 parse_mode="HTML",
             )
+            # v8.17.28 — the honest eye: a delivered PHOTO is a delivered page
+            # (the eye previously recorded chart presses as SILENT although
+            # the user received the chart — false alarms forever ended).
+            from fysb.handlers import callback_feedback as _cf
+            _cf.page_delivered(q)
         except Exception:
             log.warning("sigchart delivery failed sid=%s", sid, exc_info=True)
             await render(q, "⚠️ تعذر إرسال الشارت حالياً — حاول مجدداً بعد لحظات.",
@@ -2445,11 +2456,27 @@ def build_signal_chart_bundle(sig: dict, force_proof: bool = False) -> dict:
                 break
         except Exception as exc:
             log.warning("chart fetch_candles failed sym=%s interval=%s: %s", prov_sym, interval, exc)
-    metrics = charts.live_signal_metrics(sig, candles, row=row)
+    # v8.17.28 — the owner's decree «السعر الحي الحقيقي 100% من BiQuote»:
+    # fetch the FRESH provider-observed tick; the last candle close is only
+    # the clearly-labeled fallback (never presented as «السعر الآن»).
+    live_tick = 0.0
+    try:
+        _lq = market_data.execution_quote(prov_sym)
+        if _lq.get("ok"):
+            live_tick = float(_lq.get("price") or 0.0)
+    except Exception:
+        live_tick = 0.0
+    metrics = charts.live_signal_metrics(sig, candles, row=row, live_tick=live_tick)
     st = str(sig.get("status") or "").upper()
     is_proof = force_proof or st in ("TP1_HIT", "TP2_HIT", "TP3_HIT", "SL_HIT", "CLOSED")
     png = charts.render_proof_chart(sig, candles, row=row) if is_proof else charts.render_signal_chart(sig, candles, row=row)
-    px_txt = f" · السعر الآن: <code>{instruments.fmt_price(sym, metrics['live_px'], row)}</code>" if metrics["live_px"] > 0 else ""
+    if metrics["live_px"] > 0:
+        if metrics.get("live_source") == "TICK":
+            px_txt = f" · السعر الآن: <code>{instruments.fmt_price(sym, metrics['live_px'], row)}</code>"
+        else:
+            px_txt = f" · آخر إغلاق (غير لحظي): <code>{instruments.fmt_price(sym, metrics['live_px'], row)}</code>"
+    else:
+        px_txt = ""
     res_label = "الربح/النتيجة اللحظية" if metrics["is_floating"] else "النتيجة المحققة"
     pips_line = f"▎🎯 {res_label}: <b>{metrics['display_pips']:+.1f} pips</b> ({esc(st)}){px_txt}"
     return {

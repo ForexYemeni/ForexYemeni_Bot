@@ -93,20 +93,26 @@ PRICE_BASIS_FLOOR_USD = 6.0        # …absolute floor component
 HEADLINE_AGE_SLACK_PER_H = 0.0012   # +0.12%/h — TIME divergence is not basis
 HEADLINE_AGE_SLACK_MAX = 0.012      # …capped at 1.2% (mirrors price_gate)
 
+# v8.17.28 — the owner's basis classes whose fresh tick HEADLINES ALWAYS
+# (BiQuote MT5-CFD chain head + the crowned gate anchor). Every other basis
+# class keeps the age-aware corridor (a +30$ premium token never headlines).
+_OWNER_BASIS_PROVIDERS = ("biquote", "gate-anchor")
+
 
 def _basis_gated_headline(symbol: str, basis_close: float,
                           close_age_s: float = 0.0) -> tuple[float, bool, str]:
-    """The ONE price basis contract (v8.17.5, age-fair since v8.17.10).
+    """The ONE price basis contract (v8.17.5) — SUPERSEDED by the owner's
+    v8.17.28 decree «السعر الحي الحقيقي 100% من BiQuote».
 
-    v8.17.10 — the owner's live incident: an H1 close ~50 minutes old
-    (3,658.60) vs the gate-verified live quote 3,668.31 — a 0.265% move that
-    is PURE TIME, yet the old flat 0.25% tolerance rejected the live quote
-    and the chart caption then labeled the OLD CLOSE «السعر الحي». The
-    tolerance now earns a bounded age slack (same shape as the price gate's
-    candle check): max($6, (0.25% + 0.12%/h × close age) × close, cap 1.2%).
-    A quote beyond even that is a genuinely different basis (futures
-    premium, stale offset) and is refused — the close headlines, honestly
-    labeled as a close (never «live»).
+    The old contract refused the LIVE tick whenever it disagreed with the
+    analyzed series' close beyond the corridor — and served the OLD CLOSE as
+    the price instead (the owner's live catch: bot 3,642 while the market
+    was 3,634). The law is now inverted: a FRESH provider-observed tick IS
+    the market — it headlines ALWAYS. A deviation from the analyzed close
+    means the SERIES is the wrong basis (venue pack / drift), never an
+    excuse to show a stale close as the price; the mismatch is logged for
+    series-quality diagnostics. The close headlines ONLY when no live tick
+    exists at all (honestly non-live).
     """
     basis_close = float(basis_close or 0.0)
     live_px, source = 0.0, ""
@@ -117,6 +123,24 @@ def _basis_gated_headline(symbol: str, basis_close: float,
             source = str(_q.get("provider") or _q.get("source") or "LIVE")
     except Exception:
         live_px, source = 0.0, ""
+    if live_px > 0:
+        # v8.17.28 — ONLY the owner's basis (BiQuote MT5 / the crowned gate
+        # anchor) is sovereign: it headlines ALWAYS — a divergence from the
+        # analyzed close means the SERIES is the wrong basis (logged), never
+        # an excuse to show a stale close as the price. A tick from any OTHER
+        # basis class (venue tokens, public pack) keeps the age-aware
+        # corridor — a +30$ premium token must never headline either.
+        if source in _OWNER_BASIS_PROVIDERS:
+            if basis_close > 0 and abs(live_px - basis_close) > \
+                    max(PRICE_BASIS_FLOOR_USD, PRICE_BASIS_TOL_RATIO * basis_close):
+                import logging
+                logging.getLogger(__name__).warning(
+                    "PRICE BASIS DIVERGENCE | %s | live tick=%.2f (%s) vs analyzed-close=%.2f "
+                    "(close age %.0f min) — the LIVE tick headlines (owner decree); the "
+                    "series basis is flagged for quality review",
+                    symbol, live_px, source, basis_close,
+                    max(0.0, float(close_age_s or 0.0)) / 60.0)
+            return live_px, True, source
     if live_px > 0 and basis_close > 0:
         age_h = max(0.0, float(close_age_s or 0.0)) / 3600.0
         slack = min(HEADLINE_AGE_SLACK_MAX, HEADLINE_AGE_SLACK_PER_H * age_h)

@@ -70,13 +70,19 @@ def charts_enabled() -> bool:
     return (db.get_setting("charts_enabled", "1") or "1") == "1"
 
 
-def live_signal_metrics(sig: dict, candles: list[dict] | None = None, row=None) -> dict:
+def live_signal_metrics(sig: dict, candles: list[dict] | None = None, row=None,
+                        live_tick: float = 0.0) -> dict:
     """Compute honest live/realized pips & current market price for a signal.
 
     For open RUNNING/TP1_HIT/TP2_HIT signals whose `pips_result` is still 0 (or
     whose live market price has travelled further), calculates real floating pips
     from the latest real candle close (or `sig['live_px']`) — never misleadingly
     displaying `+0.0 pips` on a trade currently +100 pips in profit.
+
+    v8.17.28 — the owner's decree «السعر الحي الحقيقي 100%»: a fresh provider-
+    observed tick (`live_tick`, from execution_quote/BiQuote-first) IS the
+    price — the last candle close (up to one full interval old) is only the
+    clearly-labeled fallback (`live_source`: TICK / CANDLE / STORED).
     """
     symbol = str(sig.get("symbol") or "XAUUSD").upper()
     direction = str(sig.get("direction") or "BUY").upper()
@@ -85,15 +91,24 @@ def live_signal_metrics(sig: dict, candles: list[dict] | None = None, row=None) 
     stored_pips = float(sig.get("pips_result") or 0.0)
     closed_at = str(sig.get("closed_at") or "").strip()
 
+    live_source = "STORED"
     live_px = 0.0
-    if candles:
+    try:
+        live_px = float(live_tick or 0.0)
+    except (TypeError, ValueError):
+        live_px = 0.0
+    if live_px > 0:
+        live_source = "TICK"
+    if live_px <= 0 and candles:
         try:
             live_px = float(candles[-1].get("close") or 0.0)
+            live_source = "CANDLE"
         except (TypeError, ValueError):
             live_px = 0.0
     if live_px <= 0:
         try:
             live_px = float(sig.get("live_px") or 0.0)
+            live_source = "STORED"
         except (TypeError, ValueError):
             live_px = 0.0
 
@@ -118,6 +133,7 @@ def live_signal_metrics(sig: dict, candles: list[dict] | None = None, row=None) 
 
     return {
         "live_px": live_px,
+        "live_source": live_source,
         "floating_pips": round(floating_pips, 1),
         "stored_pips": round(stored_pips, 1),
         "display_pips": round(display_pips, 1),

@@ -56,7 +56,9 @@ _cache: dict = {}
 _LAST: dict = {"state": "", "at": 0.0}
 # v8.17.13 — quota-aware keyed-reference cache (see _ref_td).
 _TD_REF_CACHE: dict = {"px": None, "t": 0.0}
-_TD_REF_TTL = 300.0         # 5 min — credit safety for keyed plans
+_TD_REF_TTL = 60.0          # v8.17.21: 60s (was 300) — a 5-minute keyed cache
+                            # poisoned the anchor in fast markets; 1 call/min
+                            # stays quota-safe while the reference stays live
 # per-reference last outcome for the admin panel: name -> {ok, px, err, ts}
 REF_STATUS: dict = {}
 
@@ -220,6 +222,33 @@ def _tol(price: float) -> float:
     return max(GATE_TOL_ABS, GATE_TOL_RATIO * float(price))
 
 
+# v8.17.21 — the ANCHOR corridor is deliberately tighter than the trade-level
+# corridor: the anchor must pin the true market (a layer ~11$ off the pack —
+# keyed or venue — is an outlier, and outliers never anchor).
+_ANCHOR_TOL_ABS = 3.5
+_ANCHOR_TOL_RATIO = 0.0015
+
+
+def _tol_anchor(price: float) -> float:
+    return max(_ANCHOR_TOL_ABS, _ANCHOR_TOL_RATIO * float(price))
+
+
+def _trimmed_median(pxs: list[float]) -> tuple[float, bool]:
+    """Median of the live references with corridor outliers trimmed.
+
+    Returns (price, agreed): `agreed` means ≥2 references stand inside the
+    anchor corridor around the survivor median — a real cross-layer
+    consensus. A scattered pack yields (median, False) honestly."""
+    s = sorted(pxs)
+    med = s[len(s) // 2] if len(s) % 2 else (s[len(s) // 2 - 1] + s[len(s) // 2]) / 2.0
+    inl = [p for p in pxs if abs(p - med) <= _tol_anchor(med)]
+    if len(inl) >= 2:
+        s2 = sorted(inl)
+        med2 = s2[len(s2) // 2] if len(s2) % 2 else (s2[len(s2) // 2 - 1] + s2[len(s2) // 2]) / 2.0
+        return float(med2), True
+    return float(med), False
+
+
 def _consensus(pxs: list[float]) -> tuple[bool, float | None]:
     """Majority proof: drop corridor outliers, verify the survivors against
     their own median — the outlier is the poison, the majority is the market."""
@@ -279,25 +308,51 @@ def anchor(internal: str = "XAUUSD", force: bool = False) -> dict:
                "refs_status": {k: {kk: vv for kk, vv in v.items() if kk != "epoch"}
                                for k, v in REF_STATUS.items()}}
 
-    # v8.17.16 — REAL-SPOT PRIORITY (the owner's oath: «السعر الحقيقي ليس كما
-    # هو في bybit»): the keyed reference IS real spot — a venue token or
-    # derivative price NEVER outvotes it. Agreement is measured AGAINST the
-    # keyed price: one agreeing witness → VERIFIED at the real-spot price;
-    # none → SINGLE at the real-spot price (chain agreement still guards
-    # trading). When keyed is dead, the classic consensus ladder stands.
-    keyed_px = next((float(p) for n, p in srcs if n == "keyed"), None)
-    if keyed_px and math.isfinite(keyed_px) and keyed_px > 0:
-        agree = [p for _, p in srcs if abs(p - keyed_px) <= _tol(keyed_px)]
-        if len(agree) >= 2:
-            a.update({"price": keyed_px, "verified": True, "tier": "VERIFIED",
-                      "note": f"السبوت الحقيقي المفتاحي + موافقة {len(agree) - 1} مرجع آخر — السعر موثّق 100%"})
+    # v8.17.21 — TRUE-MARKET MEDIAN ANCHOR (report #13: the owner's platform
+    # AND Bybit showed 3,645 while the bot's headline read 3,633.99 — the
+    # v8.17.16 «keyed-crowned» rule handed the anchor to the ONE layer that
+    # was itself the outlier, ~11$ off every other live reference). The crown
+    # is ABOLISHED: the anchor is the outlier-trimmed median of the live
+    # NON-VENUE references (gold-ref / fx-ref / keyed); venue tokens (bybit
+    # spot tokens / paxg / linear) may AGREE — lifting VERIFIED — but can
+    # never outvote a real reference (the owner's oath, report #9, intact).
+    # Any layer that strays from the pack — keyed or venue — is trimmed by
+    # the majority; the majority is the market.
+    venue = {"bybit-linear", "paxg-token"}
+    base = [(n, p) for n, p in srcs if n not in venue]
+    venue_refs = [p for n, p in srcs if n in venue]
+    if base:
+        pxs_b = [p for _, p in base]
+        if len(pxs_b) >= 2:
+            med, agreed = _trimmed_median(pxs_b)
+            v_ok = [p for p in venue_refs if med and abs(p - med) <= _tol_anchor(med)]
+            if agreed:
+                a.update({"price": med, "verified": True, "tier": "VERIFIED",
+                          "note": ("إجمالي المراجع الحقيقية بعد اقتلاع الشاذ — السعر موثّق 100%"
+                                   + (f" + موافقة {len(v_ok)} مرجع رمزي" if v_ok else ""))})
+                _persist_anchor(a)
+                _cache[internal] = {"t": now, "a": a}
+                return a
+            # v8.17.8 decree preserved: CONTRADICTED real references freeze
+            # everything — no invented median for a pack that disagrees.
+            a.update({"price": None, "verified": False, "tier": "DOWN",
+                      "note": "المراجع الحقيقية متضاربة — تجميد صادق حتى تتفق المراجع الحية"})
+            _cache[internal] = {"t": now, "a": a}
+            return a
+        # exactly ONE real reference alive
+        p = float(pxs_b[0])
+        v_ok = [q for q in venue_refs if abs(q - p) <= _tol_anchor(p)]
+        if v_ok:
+            a.update({"price": p, "verified": True, "tier": "VERIFIED",
+                      "note": "مرجع حقيقي واحد + موافقة مرجع رمزي — السعر موثّق 100% (بسعر الحقيقي)"})
             _persist_anchor(a)
             _cache[internal] = {"t": now, "a": a}
             return a
-        a.update({"price": keyed_px, "verified": False, "tier": "SINGLE",
-                  "note": "السبوت المفتاحي الحي أعلو على مراجع رموز المنصة — يتطلب موافقة السلسلة على الأوامر"})
+        a.update({"price": p, "verified": False, "tier": "SINGLE",
+                  "note": "مرجع حقيقي واحد حي — يتطلب موافقة السلسلة على الأوامر"})
         _cache[internal] = {"t": now, "a": a}
         return a
+    # venue-only day (or nothing alive): the legacy ladder below takes over.
 
     verified, med = _consensus(pxs) if len(pxs) >= 2 else (False, pxs[0] if pxs else None)
     if verified:

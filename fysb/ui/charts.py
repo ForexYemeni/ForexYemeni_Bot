@@ -152,6 +152,15 @@ def _draw_dashed_line(draw, x0: int, x1: int, y: int, color, dash: int = 10, gap
         x += dash + gap
 
 
+def _draw_dotted_vertical(draw, x: int, y0: int, y1: int, color, dot: int = 2, gap: int = 4):
+    """Vertical dotted connector — the v8.17.11 LIVE↔candle honesty tie."""
+    y = y0
+    while y < y1:
+        ny = min(y + dot, y1)
+        draw.line([(x, y), (x, ny)], fill=color, width=1)
+        y += dot + gap
+
+
 def _draw_pill(draw, x: int, y: int, text: str, bg, fg, font, pad_x: int = 10, pad_y: int = 5):
     bbox = draw.textbbox((0, 0), text, font=font)
     tw = bbox[2] - bbox[0]
@@ -669,6 +678,23 @@ def _rsi_series(values: list[float], period: int = 14) -> list[float]:
     return out
 
 
+def _zone_x(full_index: int, series_len: int, n_disp: int,
+            plot_l: int, step: float) -> int:
+    """v8.17.11 — TRUE x-pixel of a full-series candle index on the display window.
+
+    The authenticity rule for overlays: a zone is anchored to the candle that
+    CREATED it (`index` from order_blocks/fair_value_gaps), never to a fixed
+    percentage of the panel width. Indices left of the visible window clamp to
+    the first displayed candle (the zone genuinely extends from before the
+    window); indices beyond the window clamp to the last displayed candle.
+    """
+    if n_disp <= 0:
+        return plot_l + 18
+    d = int(full_index) - max(0, series_len - n_disp)
+    d = max(0, min(n_disp - 1, d))
+    return int(plot_l + 18 + d * step + step / 2)
+
+
 def _draw_forexyemeni_emblem(draw, cx: int, cy: int, size: int = 58) -> None:
     """Draw the bespoke Royal Gold ForexYemeni Shield + Crown + Bullish Spark emblem."""
     r = size // 2
@@ -890,6 +916,17 @@ def render_analysis_chart(an: dict, market_row=None) -> bytes | None:
     Renders real confirmed candlesticks + EMA 21/50 + Order Blocks + FVG + Premium/Discount EQ 50%
     + Support/Resistance + BOS/CHOCH + Liquidity Sweeps + Activation/Invalidation (or full
     Entry/SL/TP1-TP3 R:R plan) + dedicated RSI(14) sub-panel + 5 institutional KPI summary cards.
+
+    v8.17.11 CHART-TRUTH CONTRACT (owner report #4 — the chart must be 100% real again):
+      * OB/FVG rectangles anchor to the TRUE candle index that created them
+        (engine `index` field) — never to a fixed percentage of panel width;
+      * the RR plan box is a forward projection anchored at the last real candle;
+      * EMA curves and the RSI curve are the ENGINE series (same computation the
+        KPI cards print) — every drawn curve ENDS exactly on its printed number;
+      * the RSI sub-panel draws the FULL Wilder curve across the visible window
+        (the old «last 5 points» stub is gone);
+      * when the documented live quote sits apart from the last closed candle,
+        the gap is drawn explicitly (dotted honesty tie), never hidden.
     """
     if not an:
         return None
@@ -1098,11 +1135,21 @@ def render_analysis_chart(an: dict, market_row=None) -> bytes | None:
             _draw_dashed_line(odraw, plot_l + 10, plot_r - 10, yeq, (212, 175, 55, 110), dash=8, gap=8, width=1)
             odraw.text((plot_l + 18, yeq - 16), f"EQ 50%  {instruments.fmt_price(symbol, eq, market_row)}", fill=(212, 175, 55, 165), font=f_mono_sm)
 
+    # ---- Display-window geometry (v8.17.11: computed ONCE, before overlays,
+    # so zones/RR anchor to the TRUE candle columns — never to fixed % width).
+    n = len(bars)
+    usable_w = plot_r - plot_l - 36
+    step = usable_w / max(n, 1)
+    xs = [int(plot_l + 18 + i * step + step / 2) for i in range(n)]
+    series_len = int(cd.get("series_len") or n)
+
     # ---- Overlay 2: Order Blocks (Institutional Demand / Supply Zones) ----
     for ob in obs[:2]:
         ob_lo, ob_hi = float(ob.get("lo") or 0.0), float(ob.get("hi") or 0.0)
         if ob_hi <= ob_lo or ob_hi < p_lo or ob_lo > p_hi:
             continue
+        if ob.get("index") is None:
+            continue  # v8.17.11: no truthful anchor → no drawn zone (no invented positions)
         is_bull = str(ob.get("kind") or "") == "bullish"
         y1 = max(plot_t + 6, y_of(min(ob_hi, p_hi)))
         y2 = min(plot_b - 6, y_of(max(ob_lo, p_lo)))
@@ -1110,8 +1157,11 @@ def render_analysis_chart(an: dict, market_row=None) -> bytes | None:
             y2 = min(plot_b - 6, y1 + 8)
         fill_c = (22, 199, 132, 34) if is_bull else (234, 57, 67, 34)
         out_c = (22, 199, 132, 150) if is_bull else (234, 57, 67, 150)
-        ox0 = plot_l + int((plot_r - plot_l) * 0.42)
+        ox0 = _zone_x(int(ob["index"]), series_len, n, plot_l, step)
         odraw.rectangle([ox0, y1, plot_r - 4, y2], fill=fill_c, outline=out_c, width=1)
+        # origin tick: mark the exact candle column that created the OB
+        if ox0 > plot_l + 18:
+            odraw.line([(ox0, y1), (ox0, y2)], fill=out_c, width=2)
         lbl = "BULL OB" if is_bull else "BEAR OB"
         lb_x = plot_r - 78
         odraw.rounded_rectangle([lb_x - 4, y1 + 2, plot_r - 8, y1 + 18], radius=4, fill=(10, 14, 22, 210))
@@ -1122,6 +1172,8 @@ def render_analysis_chart(an: dict, market_row=None) -> bytes | None:
         f_lo, f_hi = float(fvg.get("lo") or 0.0), float(fvg.get("hi") or 0.0)
         if f_hi <= f_lo or f_hi < p_lo or f_lo > p_hi:
             continue
+        if fvg.get("index") is None:
+            continue  # v8.17.11: no truthful anchor → no drawn gap
         is_bull = str(fvg.get("kind") or "") == "bullish"
         y1 = max(plot_t + 6, y_of(min(f_hi, p_hi)))
         y2 = min(plot_b - 6, y_of(max(f_lo, p_lo)))
@@ -1129,8 +1181,11 @@ def render_analysis_chart(an: dict, market_row=None) -> bytes | None:
             y2 = min(plot_b - 6, y1 + 6)
         fill_c = (56, 189, 248, 28) if is_bull else (251, 191, 36, 26)
         out_c = (56, 189, 248, 130) if is_bull else (251, 191, 36, 130)
-        fx0 = plot_l + int((plot_r - plot_l) * 0.58)
+        fx0 = _zone_x(int(fvg["index"]), series_len, n, plot_l, step)
         odraw.rectangle([fx0, y1, plot_r - 4, y2], fill=fill_c, outline=out_c, width=1)
+        # origin tick: the 3-candle imbalance completes at this column
+        if fx0 > plot_l + 18:
+            odraw.line([(fx0, y1), (fx0, y2)], fill=out_c, width=2)
         flbl = "FVG +" if is_bull else "FVG -"
         fb_x = plot_r - 66
         fb_y = max(plot_t + 6, y1 + 2)
@@ -1143,7 +1198,9 @@ def render_analysis_chart(an: dict, market_row=None) -> bytes | None:
     s_tp1 = float(setup.get("tp1") or 0.0)
     s_tp2 = float(setup.get("tp2") or 0.0)
     if s_entry > 0 and s_stop > 0 and s_tp1 > 0 and p_lo <= s_entry <= p_hi:
-        bx_l = plot_l + int((plot_r - plot_l) * 0.72)
+        # v8.17.11: the plan is a FORWARD projection — anchored at the last
+        # REAL candle (never a fixed 72% of the panel width).
+        bx_l = xs[-1]
         ye = y_of(s_entry)
         ys = y_of(max(p_lo, min(p_hi, s_stop)))
         yt = y_of(max(p_lo, min(p_hi, s_tp1)))
@@ -1155,13 +1212,17 @@ def render_analysis_chart(an: dict, market_row=None) -> bytes | None:
     draw = ImageDraw.Draw(img)
 
     # ---- EMA 21 & EMA 50 Curves ----
-    n = len(bars)
-    usable_w = plot_r - plot_l - 36
-    step = usable_w / max(n, 1)
-    xs = [int(plot_l + 18 + i * step + step / 2) for i in range(n)]
-
-    ema21_pts = _ema_series(closes, 21)
-    ema50_pts = _ema_series(closes, 50)
+    # v8.17.11 chart-truth: these are the ENGINE series handed over by
+    # analytics (same computation the KPI cards print) sliced to this window —
+    # so the curve's right edge lands EXACTLY on the printed E21/E50. A
+    # hand-made chart_data without series falls back to the display-window
+    # math (still real closes, honestly computed).
+    ema21_pts = list(cd.get("ema21_series") or [])[-n:]
+    ema50_pts = list(cd.get("ema50_series") or [])[-n:]
+    if len(ema21_pts) != n:
+        ema21_pts = _ema_series(closes, 21)
+    if len(ema50_pts) != n:
+        ema50_pts = _ema_series(closes, 50)
     if len(xs) >= 2:
         pts21 = [(xs[i], max(plot_t + 6, min(plot_b - 6, y_of(ema21_pts[i])))) for i in range(n)]
         pts50 = [(xs[i], max(plot_t + 6, min(plot_b - 6, y_of(ema50_pts[i])))) for i in range(n)]
@@ -1243,6 +1304,23 @@ def render_analysis_chart(an: dict, market_row=None) -> bytes | None:
         p_txt = instruments.fmt_price(symbol, lv, market_row)
         draw.text((plot_r + 16, tag_y + 4), f"{tag} {p_txt}"[:17], fill=fg_col, font=f_mono_sm)
 
+    # ---- v8.17.11 LIVE↔candle honesty tie: when the documented live quote
+    # sits apart from the last CLOSED candle, draw the gap EXPLICITLY (dotted
+    # vertical + hollow live node) instead of letting two truthful numbers
+    # look silently disconnected. Post-v8.17.10 the headline already labels
+    # this gap; now the pixels show it too.
+    try:
+        _y_live, _y_c = y_of(live_px), y_of(float(bars[-1]["close"]))
+        if abs(_y_live - _y_c) > 4:
+            _tie_x = xs[-1]
+            _y1t, _y2t = min(_y_live, _y_c) + 6, max(_y_live, _y_c) - 6
+            if _y2t > _y1t:
+                _draw_dotted_vertical(draw, _tie_x, _y1t, _y2t, (245, 197, 66, 170))
+            draw.ellipse([_tie_x - 5, _y_live - 5, _tie_x + 5, _y_live + 5],
+                         outline=(245, 197, 66, 230), width=2)
+    except Exception:
+        pass
+
     # ---- RSI (14) Dedicated Institutional Sub-Panel ----
     rsi_l, rsi_t, rsi_r, rsi_b = 30, 708, W - 24, 838
     draw.rounded_rectangle([rsi_l, rsi_t, rsi_r, rsi_b], radius=12, fill=PANEL_BG, outline=CARD_BORDER, width=1)
@@ -1264,10 +1342,15 @@ def render_analysis_chart(an: dict, market_row=None) -> bytes | None:
         _draw_dashed_line(draw, rsi_l + 8, plot_r - 8, yr, lcol, dash=6, gap=6, width=1)
         draw.text((plot_r + 16, yr - 7), str(lvl), fill=TEXT_MUTED, font=f_mono_sm)
 
-    rsi_pts = _rsi_series(closes, 14)
-    start_r = min(14, max(0, n - 5))
-    if len(xs) - start_r >= 2:
-        r_line = [(xs[i], y_rsi(rsi_pts[i])) for i in range(start_r, n)]
+    # v8.17.11 chart-truth: the FULL Wilder RSI curve across the entire
+    # visible window — engine series when present (curve endpoint == the RSI
+    # printed on the card, one computation), honest display-window recompute
+    # as fallback. The old «last 5 points» stub is gone for good.
+    rsi_pts = list(cd.get("rsi_series") or [])[-n:]
+    if len(rsi_pts) != n:
+        rsi_pts = _rsi_series(closes, 14)
+    if n >= 2:
+        r_line = [(xs[i], y_rsi(rsi_pts[i])) for i in range(n)]
         draw.line(r_line, fill=(168, 85, 247, 255), width=2)
         lx_r, ly_r = r_line[-1]
         draw.ellipse([lx_r - 4, ly_r - 4, lx_r + 4, ly_r + 4], fill=GOLD_SOFT, outline=OBSIDIAN)

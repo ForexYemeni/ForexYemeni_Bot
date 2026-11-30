@@ -63,9 +63,16 @@ def test_fresh_close_beyond_tight_corridor_is_refused(_q):
 
 
 def test_premium_basis_beyond_age_corridor_is_refused():
-    """+73$ on a 50min-old close (2%!) is a DIFFERENT basis — refused."""
-    px, live, _ = analytics._basis_gated_headline(
-        "XAUUSD", CLOSE, close_age_s=_age(50 / 60.0))
+    """+73$ on a 50min-old close (2%!) is a DIFFERENT basis — refused.
+    v8.17.21 hermetic fix: this test used to run against the REAL live
+    market (unpatched execution_quote) and only passed while the actual
+    gold price sat OUTSIDE the hardcoded corridor — a ticking time bomb
+    that exploded when the market drifted back inside it on CI. The
+    subject is the no-live-quote fallback: pin it offline like siblings."""
+    with patch.object(analytics.market_data, "execution_quote",
+                      return_value={"ok": False}):
+        px, live, _ = analytics._basis_gated_headline(
+            "XAUUSD", CLOSE, close_age_s=_age(50 / 60.0))
     assert live is False and px == pytest.approx(CLOSE)
 
 

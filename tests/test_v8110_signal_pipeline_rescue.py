@@ -152,11 +152,17 @@ def test_news_data_void_fail_open_is_admin_opt_in(isolated, monkeypatch):
     assert (blocked, event) == (False, None)
 
 
-def test_news_cache_beyond_max_age_is_a_void(isolated):
+def test_news_cache_beyond_max_age_is_a_void(isolated, monkeypatch):
     ev = _event_in(10)
     news_guard.set_cached_events([ev], ts=time.time() - 100 * 3600)
     news_guard._CACHE["error"] = "FeedUnavailable"
     assert news_guard.feed_health()["state"] == "UNKNOWN"
+    # v8.17.27 CI hermeticity — check_news_block refreshes a beyond-TTL cache:
+    # on Actions the mirror answers LIVE and overwrites the stale cache
+    # (flaky pass/fail between runs). Pin the refresh to the cached events —
+    # the contract under test is «stale cache + failing refresh = void».
+    monkeypatch.setattr(news_guard, "fetch_events",
+                        lambda *a, **k: list(news_guard._CACHE.get("events") or []))
     blocked, event = news_guard.check_news_block("XAUUSD")
     assert blocked and event["health"] == "UNKNOWN"
 

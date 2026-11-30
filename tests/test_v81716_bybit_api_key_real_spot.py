@@ -149,8 +149,10 @@ def test_03_verify_bybit_api_signature_and_honest_fail(tmp_path, monkeypatch):
     key, secret = "TESTKEY1234567890", "TESTSECRET0123456789abcdef"
     ts, recv = headers["x-bapi-timestamp"], headers["x-bapi-recv-window"]
     url = str(req.full_url)
-    query = url.split("?", 1)[1].split("&sign=")[0]
-    expect = _hmac.new(secret.encode(), f"{ts}{key}{recv}{query}".encode(),
+    # v8.17.20 — PURE v5: no query string at all, auth/sign ride the headers;
+    # the signed payload is ts + key + recv_window (empty request params).
+    assert "?" not in url, "v5 must not carry auth params in the URL"
+    expect = _hmac.new(secret.encode(), f"{ts}{key}{recv}".encode(),
                        hashlib.sha256).hexdigest()
     assert headers["x-bapi-sign"] == expect, "the v5 signature must match the spec"
     # honest failure: wrong pair → retCode error surfaces, ok False

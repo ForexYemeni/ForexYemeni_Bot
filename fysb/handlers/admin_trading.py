@@ -825,13 +825,36 @@ def _engine_diag_sync() -> dict:
 
 
 def _probe_market_data_sync() -> str:
-    """REAL live-data probe (admin-only): actual fetch, actual ages, sanitized."""
+    """REAL live-data probe (admin-only): actual fetch, actual ages, sanitized.
+
+    v8.17.20 — LAYER TRANSPARENCY: the headline is shown WITH the per-layer
+    live prices (keyed institutional layer first — it headlines the chain
+    when a key is configured; layers only, never vendor names), so any
+    divergence between layers is visible on the spot."""
     out = []
     try:
         q = market_data.fetch_price("XAUUSD", use_cache=False)
         out.append(f"▎🥇 السعر اللحظي للذهب: <b>{float(q['price']):,.2f}</b> ✅")
     except RuntimeError as e:
         out.append(f"▎🥇 السعر اللحظي للذهب: ⚠️ تعذر — {esc(str(e))[:90]}")
+    # v8.17.20 — the layers, live, side by side
+    _layers: list[tuple[str, str]] = []
+    if config.has_market_api():
+        try:
+            px = market_data._fetch_td_price(
+                market_data._td_symbol("XAUUSD", "XAUUSD"), config.market_api_key())
+            _layers.append(("الطبقة المفتاحية المؤسسية (مصدر العنوان)", f"{px:,.2f} ✅"))
+        except Exception as e:
+            _layers.append(("الطبقة المفتاحية المؤسسية", f"⚠️ تعذر — {esc(str(e))[:70]}"))
+    try:
+        ref = market_data._fetch_goldapi_price(market_data.GOLD_API_MAP["XAUUSD"])
+        _layers.append(("المرجع العام الحقيقي (احتياط)", f"{float(ref['price']):,.2f}"))
+    except Exception as e:
+        _layers.append(("المرجع العام الحقيقي", f"⚠️ تعذر — {esc(str(e))[:70]}"))
+    if _layers:
+        out.append("▎⚖️ <b>الطبقات الآن:</b> " + " · ".join(f"{n}: <b>{v}</b>" for n, v in _layers))
+        if config.has_market_api():
+            out.append("▎📌 العنوان يأخذ <b>الطبقة المفتاحية المؤسسية أولاً</b> — والطبقات الأخرى احتياط عند فشلها")
     try:
         p = market_data.fetch_candles("XAUUSD", "1h", use_cache=False)
         age_min = int(p["age_seconds"]) // 60

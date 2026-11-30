@@ -120,6 +120,8 @@ section{padding:64px 0}
 .ladder .lv:last-child::after{display:none}
 .ladder .lv .tp{font-weight:800;color:var(--gold2);font-size:1.05rem}
 .ladder .lv p{color:var(--muted);font-size:.82rem;margin-top:6px}
+.banner{margin:18px auto 0;display:flex;align-items:center;gap:12px;justify-content:center;background:linear-gradient(135deg,rgba(212,175,55,.16),rgba(212,175,55,.05));border:1px solid var(--line);border-radius:16px;padding:14px 18px;color:var(--gold3);font-weight:700;text-align:center}
+.banner .b-link{color:#14110a;background:linear-gradient(135deg,var(--gold2),#a8842a);border-radius:10px;padding:7px 14px;text-decoration:none;font-weight:800}
 /* faq */
 details{background:var(--panel);border:1px solid rgba(46,56,80,.9);border-radius:14px;margin-bottom:12px;overflow:hidden}
 details summary{cursor:pointer;padding:16px 20px;font-weight:700;color:var(--txt);list-style:none;position:relative}
@@ -162,13 +164,14 @@ footer .rights{margin-top:6px}
 </header>
 
 <main class="wrap">
+  <div id="royalBanner" class="banner" hidden><span class="b-txt"></span><a class="b-link" href="#" target="_blank" rel="noopener" hidden>التفاصيل</a></div>
 
   <!-- HERO -->
   <div class="hero">
-    <div class="kicker"><i></i> البوت يعمل الآن على تيليجرام — @ForexYemeni1_BOT</div>
-    <h1>الدليل الملكي لاستخدام<br><span class="g">بوت التحليل المؤسسي الملكي</span></h1>
-    <p class="sub">كل ما تحتاجه لاستخدام FOREXYEMENI باحتراف كامل: من أول /start إلى قراءة بطاقة التحليل، والإشارات الآلية، وسلّم الخروج الملكي، وإدارة المخاطر — في دليل واحد فاخر.</p>
-    <div class="badges">
+    <div class="kicker" id="heroKicker"><i></i> البوت يعمل الآن على تيليجرام — @ForexYemeni1_BOT</div>
+    <h1 id="heroTitle">الدليل الملكي لاستخدام<br><span class="g">بوت التحليل المؤسسي الملكي</span></h1>
+    <p class="sub" id="heroSub">كل ما تحتاجه لاستخدام FOREXYEMENI باحتراف كامل: من أول /start إلى قراءة بطاقة التحليل، والإشارات الآلية، وسلّم الخروج الملكي، وإدارة المخاطر — في دليل واحد فاخر.</p>
+    <div class="badges" id="badges">
       <div class="badge"><b>101</b> سوقاً مدعوماً</div>
       <div class="badge"><b>18</b> محرك استراتيجية منفذاً</div>
       <div class="badge"><b>6</b> فئات: معادن · فوركس · عملات · أسهم · مؤشرات · سلع</div>
@@ -202,7 +205,7 @@ footer .rights{margin-top:6px}
       <h2><span class="u">أقسام البوت — كل شيء بين يديك</span></h2>
       <p>هذه هي الأقسام الحقيقية داخل البوت، بنفس أسمائها وأزرارها.</p>
     </div>
-    <div class="grid g3 reveal">
+    <div class="grid g3 reveal" id="cardsSections">
       <div class="card"><div class="ic">🔬</div><h3>التحليلات المؤسسية</h3><p>تحليل متعدد الأطباق (M5→H4) لأي سوق: انحياز، جودة سياق /100، مناطق الأوامر وفجوات القيمة، التفعيل والإبطال — كل رقم من شموع حقيقية.</p></div>
       <div class="card"><div class="ic">📡</div><h3>الإشارات المباشرة</h3><p>إشارات آلية فورية مع درجة /100 ونقاط الدخول والأهداف — «⚡ إشارة الآن» للطلب الفوري حسب باقتك.</p></div>
       <div class="card"><div class="ic">🧪</div><h3>الحساب التجريبي</h3><p>تدرب بلا مخاطرة حقيقية: رصيد تجريبي (250$ حتى 10K$)، رافعة، نسبة مخاطرة، فتح وإغلاق وإدارة صفقات كاملة.</p></div>
@@ -251,7 +254,7 @@ footer .rights{margin-top:6px}
       <h2><span class="u">الإشارات الآلية ودرجات الصدق</span></h2>
       <p>لا إشارات يدوية ولا رأي شخصي — منظومة آلية صارمة.</p>
     </div>
-    <div class="grid g2 reveal">
+    <div class="grid g2 reveal" id="cardsSignals">
       <div class="card"><div class="ic">🤖</div><h3>إصدار آلي فقط (AUTO)</h3><p>كل إشارة تمر عبر بوابات آلية: جودة السياق، انحياز الإطار الأعلى، فلتر التذبذب، ودرع الأخبار — لا تُصدر إشارة إلا إذا استوفت الشروط كلها. الباقة المجانية معفاة من بعض البوابات وفق وثيقتها.</p></div>
       <div class="card"><div class="ic">📜</div><h3>الدرجة = استيفاء شروط</h3><p>درجة الإشارة (مثال 87/100) تعني كم شرطاً مؤسسياً استوفاه السياق — وليست احتمال فوز ولا ضمان ربح. هذا عقد صدق مثبت على كل بطاقة.</p></div>
       <div class="card"><div class="ic">🪜</div><h3>سلّم الخروج الملكي</h3><p>خروج على ثلاث دفعات: الثلث عند TP1، الثلث عند TP2، الثلث عند TP3 — وبعد TP1 يُنقل الوقف للتعادل تلقائياً (حماية رأس المال).</p></div>
@@ -273,7 +276,7 @@ footer .rights{margin-top:6px}
       <h2><span class="u">إدارة المخاطر — عقد الانضباط</span></h2>
       <p>الانضباط التنفيذي هو ما يحوّل التحليل إلى نتائج.</p>
     </div>
-    <div class="grid g3 reveal">
+    <div class="grid g3 reveal" id="cardsRisk">
       <div class="card"><div class="ic">⚖️</div><h3>1–2% لكل فكرة</h3><p>حجم مخاطرة 1–2% من رأس المال كحد أقصى لكل صفقة — وطبّق وقف الخسارة المخطط بلا مساومة.</p></div>
       <div class="card"><div class="ic">🕯</div><h3>لا مطاردة ولا انتقام</h3><p>انتظر السعر عند المناطق ولا تلاحق الشموع؛ وبعد خسارة متتالية توقف وراجع — لا تضاعف للانتقام.</p></div>
       <div class="card"><div class="ic">🧪</div><h3>تدرّب تجريبياً أولاً</h3><p>قبل الحقيقي: شغّل الحساب التجريبي بنفس إعدادات مخاطرتك واختبر انضباطك 30 صفقة على الأقل.</p></div>
@@ -287,7 +290,7 @@ footer .rights{margin-top:6px}
       <h2><span class="u">الأسواق المدعومة — 101 سوقاً</span></h2>
       <p>كل الفئات الحقيقية داخل البوت، بمواصفات لكل سوق (بِب، سبريد مرجعي، مصدر بيانات حي).</p>
     </div>
-    <div class="mkt reveal">
+    <div class="mkt reveal" id="mktGrid">
       <div class="mc"><div class="em">🥇</div><b>5</b><span>المعادن (ذهب، فضة، بلاتين، بالاديوم، نحاس)</span></div>
       <div class="mc"><div class="em">💱</div><b>34</b><span>الفوركس (رئيسي + تقاطعات G8 كاملة + ناشئة)</span></div>
       <div class="mc"><div class="em">🪙</div><b>25</b><span>العملات الرقمية (BTC، ETH، SOL، XRP وغيرها)</span></div>
@@ -304,7 +307,7 @@ footer .rights{margin-top:6px}
       <h2><span class="u">18 محرك استراتيجية منفذاً</span></h2>
       <p>محركات حقيقية مبرمجة ومختبَرة آلياً — كل محرك بمنطقه الخاص ودخوله ووقفته وأهدافه.</p>
     </div>
-    <div class="chips reveal">
+    <div class="chips reveal" id="chips">
       <span class="chip">ICT</span><span class="chip">SMC</span><span class="chip">PRICE_ACTION</span>
       <span class="chip">CRT</span><span class="chip">AMD — Power of Three</span><span class="chip">TURTLE_SOUP</span>
       <span class="chip">SILVER_BULLET</span><span class="chip">FIBONACCI</span><span class="chip">TREND</span>
@@ -337,7 +340,7 @@ footer .rights{margin-top:6px}
       <div class="num">— 09 —</div>
       <h2><span class="u">الأسئلة الشائعة</span></h2>
     </div>
-    <div class="reveal">
+    <div class="reveal" id="faqList">
       <details open><summary>هل الدرجة 95/100 تعني أن الصفقة مضمونة؟</summary><div class="body">لا — أبداً. الدرجة تعني عدد شروط السياق المؤسسي المستوفاة (هيكل، مناطق، سيولة، تقلب). نتائج تاريخية ليست ضماناً للمستقبل، والدرجة استيفاء شروط وليست احتمال فوز ولا ضمان ربح.</div></details>
       <details><summary>لماذا لم تصلني إشارة رغم أن السوق يتحرك؟</summary><div class="body">المنظومة إصدار آلي صارم: لا تُصدر إشارة إلا عند استيفاء كل البوابات (جودة، انحياز الإطار الأعلى، فلتر التذبذب، درع الأخبار). صمت المنظومة أثناء الفوضى ميزة حماية، لا عيب.</div></details>
       <details><summary>متى ينتقل الوقف للتعادل؟</summary><div class="body">بعد إغلاق الثلث الأول عند TP1 يُنقل الوقف إلى سعر الدخول (التعادل) تلقائياً حسب سلّم الخروج الملكي — فتصبح الصفقة بلا مخاطرة أصل.</div></details>
@@ -358,14 +361,44 @@ footer .rights{margin-top:6px}
 </main>
 
 <footer>
-  <div class="honesty">نتائج تاريخية ليست ضماناً للمستقبل — الدرجة استيفاء شروط وليست احتمال فوز ولا ضمان ربح.</div>
-  <div>FOREXYEMENI · ROYAL GUIDE · تداول العقود مقابل الفروقات يحمل مخاطر عالية وقد يؤدي لخسارة رأس المال — تعلّم وتدرّب أولاً.</div>
-  <div class="rights">كل الحقوق للمالك — FOREXYEMENI © 2026</div>
+  <div class="honesty" id="footHonesty">نتائج تاريخية ليست ضماناً للمستقبل — الدرجة استيفاء شروط وليست احتمال فوز ولا ضمان ربح.</div>
+  <div id="footNote">FOREXYEMENI · ROYAL GUIDE · تداول العقود مقابل الفروقات يحمل مخاطر عالية وقد يؤدي لخسارة رأس المال — تعلّم وتدرّب أولاً.</div>
+  <div class="rights" id="footRights">كل الحقوق للمالك — FOREXYEMENI © 2026</div>
 </footer>
 
 <script>
 const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target)}}),{threshold:.12});
 document.querySelectorAll('.reveal').forEach(el=>io.observe(el));
+</script>
+
+<script>
+/* v8.17.6 — «المحتوى الملكي المتحكم به»: the guide renders from content.json
+   when present (edited via the royal panel); without it the built-in defaults
+   above stand untouched. ?preview=1 shows a local draft from localStorage. */
+(async function(){
+try{
+let data=null;
+const pv=new URLSearchParams(location.search).get('preview');
+if(pv&&localStorage.getItem('royalPreview')){data=JSON.parse(localStorage.getItem('royalPreview'));}
+else{const r=await fetch('content.json?t='+Date.now(),{cache:'no-store'});if(r.ok)data=await r.json();}
+if(!data)return;
+const $=(id)=>document.getElementById(id);
+if(data.banner&&data.banner.enabled){const b=$('royalBanner');if(b){b.hidden=false;const t=b.querySelector('.b-txt');if(t)t.textContent=data.banner.text||'';const a=b.querySelector('.b-link');if(a){if(data.banner.link){a.href=data.banner.link;a.hidden=false;}}}}
+if(data.hero){if($('heroKicker'))$('heroKicker').textContent=data.hero.kicker||'';if($('heroTitle')&&data.hero.title_html)$('heroTitle').innerHTML=data.hero.title_html;if($('heroSub'))$('heroSub').textContent=data.hero.sub||'';}
+const badges=(el,arr)=>{if(el&&arr)el.innerHTML=arr.map(b=>'<div class="badge"><b>'+b.value+'</b>'+b.label+'</div>').join('')};
+badges($('badges'),data.badges);
+const cards=(el,arr)=>{if(el&&arr)el.innerHTML=arr.map(c=>'<div class="card"><div class="ic">'+c.icon+'</div><h3>'+c.title+'</h3><p>'+c.text+'</p></div>').join('')};
+const sec=data.sections||{};
+cards($('cardsSections'),sec.sections&&sec.sections.cards);
+cards($('cardsSignals'),sec.signals&&sec.signals.cards);
+cards($('cardsRisk'),sec.risk&&sec.risk.cards);
+if($('chips')&&data.strategies)$('chips').innerHTML=data.strategies.map(s=>'<span class="chip">'+s+'</span>').join('');
+if($('mktGrid')&&data.markets)$('mktGrid').innerHTML=data.markets.map(m=>'<div class="mc"><div class="em">'+m.em+'</div><b>'+m.count+'</b><span>'+m.label+'</span></div>').join('');
+if($('faqList')&&data.faq)$('faqList').innerHTML=data.faq.map((f,i)=>'<details'+(i===0?' open':'')+'><summary>'+f.q+'</summary><div class="body">'+f.a+'</div></details>').join('');
+if(data.footer){if($('footHonesty'))$('footHonesty').textContent=data.footer.honesty||'';if($('footNote'))$('footNote').textContent=data.footer.note||'';if($('footRights'))$('footRights').textContent=data.footer.rights||'';}
+if(pv){const n=document.createElement('div');n.style.cssText='position:fixed;bottom:14px;inset-inline-start:14px;z-index:99;background:rgba(212,175,55,.95);color:#14110a;font-weight:800;padding:10px 16px;border-radius:12px;font-family:inherit';n.textContent='وضع المعاينة — الموقع العام لم يتغير حتى النشر';document.body.appendChild(n);}
+}catch(e){}
+})();
 </script>
 </body>
 </html>

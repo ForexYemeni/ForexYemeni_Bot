@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<title>👑 لوحة التحكم الملكية — دليل FOREXYEMENI</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Kufi+Arabic:wght@300;400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0b0e14;--panel:rgba(17,22,34,.8);--gold:#d4af37;--gold2:#f5c542;--gold3:#ffe9a3;
+--line:rgba(212,175,55,.28);--txt:#eef2f8;--muted:#92a0b8;--green:#16c784;--red:#e87474;
+--f:"Noto Kufi Arabic","Segoe UI",Tahoma,Arial,sans-serif}
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:var(--bg);color:var(--txt);font-family:var(--f);line-height:1.8;min-height:100vh;
+background-image:radial-gradient(60% 40% at 80% -10%,rgba(212,175,55,.12),transparent 60%),
+radial-gradient(50% 35% at 10% 110%,rgba(212,175,55,.08),transparent 60%)}
+.wrap{max-width:1080px;margin:0 auto;padding:26px 20px 60px}
+.top{display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--line);padding-bottom:16px;margin-bottom:24px}
+.crown{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;background:linear-gradient(135deg,var(--gold),#8a6d1d);color:#12100a;font-size:22px;box-shadow:0 6px 18px rgba(212,175,55,.35)}
+h1{font-size:1.3rem;color:var(--gold2)}
+.sub{color:var(--muted);font-size:.85rem}
+.spacer{margin-inline-start:auto}
+.card{background:var(--panel);border:1px solid rgba(46,56,80,.9);border-radius:16px;padding:22px;margin-bottom:18px;backdrop-filter:blur(6px)}
+.card h2{color:var(--gold2);font-size:1.05rem;margin-bottom:14px;display:flex;align-items:center;gap:8px}
+label{display:block;color:var(--muted);font-size:.82rem;margin:12px 0 6px}
+input[type=text],input[type=password],textarea,select{width:100%;background:#0d1119;border:1px solid rgba(46,56,80,.9);
+border-radius:10px;color:var(--txt);padding:11px 14px;font-family:var(--f);font-size:.92rem;outline:none;transition:.2s}
+input:focus,textarea:focus{border-color:var(--gold);box-shadow:0 0 0 3px rgba(212,175,55,.12)}
+textarea{min-height:96px;resize:vertical}
+.btn{display:inline-flex;align-items:center;gap:8px;border:none;cursor:pointer;font-family:var(--f);font-weight:800;
+border-radius:12px;padding:12px 22px;font-size:.95rem;transition:.25s}
+.btn.gold{background:linear-gradient(135deg,var(--gold2),#a8842a);color:#14110a;box-shadow:0 10px 26px rgba(212,175,55,.3)}
+.btn.gold:hover{transform:translateY(-2px)}
+.btn.ghost{background:rgba(212,175,55,.07);border:1px solid var(--line);color:var(--gold2)}
+.btn.ghost:hover{background:rgba(212,175,55,.14)}
+.btn.danger{background:rgba(232,116,116,.12);border:1px solid rgba(232,116,116,.4);color:var(--red)}
+.btn.mini{padding:7px 13px;font-size:.8rem;border-radius:9px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.hint{color:var(--muted);font-size:.8rem;margin-top:8px}
+.status{border-radius:12px;padding:12px 16px;font-size:.9rem;margin-top:14px;display:none}
+.status.ok{display:block;background:rgba(22,199,132,.12);border:1px solid rgba(22,199,132,.45);color:var(--green)}
+.status.err{display:block;background:rgba(232,116,116,.12);border:1px solid rgba(232,116,116,.45);color:var(--red)}
+.status.info{display:block;background:rgba(212,175,55,.1);border:1px solid var(--line);color:var(--gold3)}
+.item{border:1px solid rgba(46,56,80,.9);border-radius:12px;padding:14px;margin-bottom:12px;background:rgba(13,17,25,.55);position:relative}
+.item .del{position:absolute;top:10px;inset-inline-end:10px}
+.grid2{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(230px,1fr))}
+.tog{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.tog input{width:20px;height:20px;accent-color:var(--gold)}
+.chiprow{display:flex;flex-wrap:wrap;gap:8px}
+.chiprow textarea{min-height:60px}
+.foot{color:var(--muted);font-size:.78rem;text-align:center;border-top:1px solid var(--line);padding-top:16px}
+.foot b{color:var(--gold2)}
+a{color:var(--gold2)}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div class="crown">👑</div>
+    <div><h1>لوحة التحكم الملكية</h1><div class="sub">تحكّم كامل بمحتوى الدليل العام — بضغطات، بلا أي كود</div></div>
+    <div class="spacer"></div>
+    <a class="btn ghost mini" href="../guide/" target="_blank" rel="noopener">👁 الموقع العام</a>
+    <button class="btn danger mini hidden" id="logoutBtn">خروج</button>
+  </div>
+
+  <!-- LOGIN -->
+  <div class="card" id="loginCard">
+    <h2>🔐 الدخول الملكي</h2>
+    <div class="tog"><input type="checkbox" id="passTog"><label style="margin:0">شغّل قفل مرور إضافياً على هذه الجهاز (اختياري)</label></div>
+    <div id="passRow" class="hidden">
+      <label>مرور اللوحة (يُحفظ في جهازك فقط)</label>
+      <input type="password" id="passSet" placeholder="اختر مروراً ملكياً">
+    </div>
+    <label>رمز GitHub الملكي (Fine-grained PAT — الإعداد لمرة واحدة، الخطوات بالأسفل)</label>
+    <input type="password" id="token" placeholder="github_pat_..." autocomplete="off">
+    <div class="row" style="margin-top:14px">
+      <button class="btn gold" id="loginBtn">👑 دخول لوحة التحكم</button>
+      <a class="btn ghost" href="#help">كيف أُنشئ الرمز؟ (دقيقتان)</a>
+    </div>
+    <div class="status" id="loginStatus"></div>
+    <div class="hint" id="help">
+      <b style="color:var(--gold2)">إنشاء الرمز — مرة واحدة فقط (دقيقتان):</b><br>
+      1) افتح <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">GitHub → Fine-grained tokens → Generate new</a><br>
+      2) Token name: <code>royal-guide-panel</code> · Expiration: 90 يوماً أو أكثر · Resource owner: <code>ForexYemeni</code><br>
+      3) Repository access → Only select repositories → اختر <code>ForexYemeni_Bot</code><br>
+      4) Permissions → Repository permissions → <b>Contents: Read and write</b> → Generate token<br>
+      5) انسخ الرمز والصقه هنا. <b style="color:var(--gold3)">الرمز يُحفظ في متصفح جهازك فقط ولا يُرسل إلا إلى GitHub عبر HTTPS مباشرة — لا يُخزَّن في الموقع ولا يظهر لأحد.</b>
+    </div>
+  </div>
+
+  <!-- EDITOR -->
+  <div id="editor" class="hidden">
+    <div class="card">
+      <h2>📢 شريط الإعلان (أعلى الدليل)</h2>
+      <div class="tog"><input type="checkbox" id="bEnabled"><label style="margin:0" for="bEnabled">تشغيل الإعلان</label></div>
+      <label>نص الإعلان</label>
+      <textarea id="bText" placeholder="مثال: عرض خاص — ترقية الباقة بنصف السعر حتى نهاية الأسبوع 🎉"></textarea>
+      <label>رابط الإعلان (اختياري)</label>
+      <input type="text" id="bLink" placeholder="https://t.me/ForexYemeni1_BOT">
+    </div>
+
+    <div class="card">
+      <h2>🚀 الواجهة الرئيسية</h2>
+      <label>الشريط العلوي (kicker)</label>
+      <input type="text" id="hKicker">
+      <label>العنوان الرئيسي (يسمح بـ HTML مثل &lt;br&gt; و&lt;span class="g"&gt;...&lt;/span&gt;)</label>
+      <textarea id="hTitle"></textarea>
+      <label>الوصف تحت العنوان</label>
+      <textarea id="hSub"></textarea>
+      <label>الشارات (كل سطر: القيمة | الوصف)</label>
+      <textarea id="badges" style="min-height:80px"></textarea>
+    </div>
+
+    <div class="card">
+      <h2>🧩 بطاقات الأقسام — إضافة وتعديل وحذف</h2>
+      <div id="secSections"></div>
+      <button class="btn ghost mini" data-add="sections">＋ إضافة بطاقة قسم</button>
+    </div>
+
+    <div class="card">
+      <h2>📡 بطاقات الإشارات ودرجات الصدق</h2>
+      <div id="secSignals"></div>
+      <button class="btn ghost mini" data-add="signals">＋ إضافة بطاقة إشارات</button>
+    </div>
+
+    <div class="card">
+      <h2>🛡 بطاقات إدارة المخاطر</h2>
+      <div id="secRisk"></div>
+      <button class="btn ghost mini" data-add="risk">＋ إضافة بطاقة مخاطر</button>
+    </div>
+
+    <div class="card">
+      <h2>🌍 الأسواق (كل سطر: الإيموجي | العدد | الوصف)</h2>
+      <textarea id="markets" style="min-height:120px"></textarea>
+    </div>
+
+    <div class="card">
+      <h2>⚙️ الاستراتيجيات (كل سطر = شريحة)</h2>
+      <textarea id="strategies" style="min-height:120px"></textarea>
+    </div>
+
+    <div class="card">
+      <h2>❓ الأسئلة الشائعة — إضافة وتعديل وحذف</h2>
+      <div id="secFaq"></div>
+      <button class="btn ghost mini" data-add="faq">＋ إضافة سؤال</button>
+    </div>
+
+    <div class="card">
+      <h2>📜 التذييل الملكي</h2>
+      <label>سطر الصدق (لا يُحذف — عقد البوت)</label>
+      <textarea id="fHonesty"></textarea>
+      <label>سطر التنبيه بالمخاطر</label>
+      <input type="text" id="fNote">
+      <label>سطر الحقوق</label>
+      <input type="text" id="fRights">
+    </div>
+
+    <div class="card">
+      <h2>📤 النشر الملكي</h2>
+      <label>رسالة النشر (تُسجَّل في سجل المستودع)</label>
+      <input type="text" id="commitMsg" value="تحديث الدليل الملكي من لوحة التحكم">
+      <div class="row" style="margin-top:12px">
+        <button class="btn gold" id="publishBtn">👑 انشر الآن</button>
+        <button class="btn ghost" id="previewBtn">👁 معاينة التغييرات</button>
+        <button class="btn ghost" id="reloadBtn">↩️ إعادة تحميل من GitHub</button>
+      </div>
+      <div class="status" id="pubStatus"></div>
+      <div class="hint">النشر يُسجَّل كتعديل حقيقي في مستودعك (قابل للتراجع من سجل GitHub) وتُعاد بناء صفحات GitHub تلقائياً خلال دقيقة تقريباً — ثم يتحدث الرابط العام عند مستخدميك.</div>
+    </div>
+  </div>
+
+  <div class="foot">
+    <b>عقد الأمان الصادق:</b> الرمز الملكي يبقى في متصفح جهازك فقط — يُرسل مباشرة إلى <b>api.github.com</b> عبر HTTPS ولا يُخزَّن في أي مكان آخر؛ وهذه الصفحة بلا رمز <b>عاجزة عن أي شيء</b>.<br>
+    نتائج تاريخية ليست ضماناً للمستقبل — الدرجة استيفاء شروط وليست احتمال فوز ولا ضمان ربح. كل الحقوق للمالك.
+  </div>
+</div>
+
+<script>
+"use strict";
+const REPO="ForexYemeni/ForexYemeni_Bot", PATH="docs/guide/content.json";
+const API="https://api.github.com/repos/"+REPO+"/contents/"+PATH;
+const $=(id)=>document.getElementById(id);
+let SHA=null, DATA=null;
+const show=(el,cls,msg)=>{el.className="status "+cls;el.textContent=msg;};
+const b64e=(s)=>btoa(unescape(encodeURIComponent(s)));
+const b64d=(s)=>decodeURIComponent(escape(atob(s)));
+
+/* ---- auth ---- */
+async function gh(method, body){
+  const r=await fetch(API,{method,
+    headers:{"Authorization":"Bearer "+localStorage.getItem("royalToken"),
+             "Accept":"application/vnd.github+json","Content-Type":"application/json"},
+    body:body?JSON.stringify(body):undefined});
+  return r;
+}
+async function load(){
+  const r=await gh("GET");
+  if(r.status===401||r.status===403) throw new Error("الرمز مرفوض أو ناقص الصلاحيات (Contents: Read and write)");
+  if(r.status===404) throw new Error("ملف المحتوى غير موجود بعد — انشر أولاً");
+  const j=await r.json();
+  SHA=j.sha; DATA=JSON.parse(b64d(j.content));
+  renderEditor(DATA);
+  $("editor").classList.remove("hidden");
+  $("loginCard").classList.add("hidden");
+  $("logoutBtn").classList.remove("hidden");
+}
+$("loginBtn").onclick=async()=>{
+  const t=$("token").value.trim();
+  if(!t){show($("loginStatus"),"err","أدخل الرمز الملكي أولاً.");return;}
+  localStorage.setItem("royalToken",t);
+  if($("passTog").checked&&$("passSet").value) localStorage.setItem("royalPass",$("passSet").value);
+  try{await load();}catch(e){localStorage.removeItem("royalToken");show($("loginStatus"),"err",e.message);}
+};
+$("logoutBtn").onclick=()=>{localStorage.removeItem("royalToken");location.reload();};
+$("passTog").onchange=()=>$("passRow").classList.toggle("hidden",$("passTog").checked);
+if(localStorage.getItem("royalPass")&&!sessionStorage.getItem("royalOpen")){
+  const p=prompt("مرور اللوحة الملكي:");if(p!==localStorage.getItem("royalPass")){document.body.innerHTML="";throw new Error("locked");}
+  sessionStorage.setItem("royalOpen","1");
+}
+if(localStorage.getItem("royalToken")){load().catch(e=>{show($("loginStatus"),"err",e.message);});}
+
+/* ---- editors ---- */
+function field(label,val,ta){const w=document.createElement("div");
+  const l=document.createElement("label");l.textContent=label;
+  const i=ta?document.createElement("textarea"):document.createElement("input");i.type="text";i.value=val||"";
+  w.appendChild(l);w.appendChild(i);return {w,i};}
+function cardEditor(host,arr,labels,onchange){
+  host.innerHTML="";
+  arr.forEach((c,idx)=>{
+    const d=document.createElement("div");d.className="item";
+    const del=document.createElement("button");del.className="btn danger mini del";del.textContent="حذف";
+    del.onclick=()=>{arr.splice(idx,1);cardEditor(host,arr,labels,onchange);onchange();};
+    d.appendChild(del);
+    labels.forEach(([key,lab,ta])=>{const f=field(lab,c[key],ta);f.i.oninput=()=>{c[key]=f.i.value;onchange();};d.appendChild(f.w);});
+    host.appendChild(d);
+  });
+}
+function renderEditor(D){
+  $("bEnabled").checked=!!(D.banner&&D.banner.enabled);
+  $("bText").value=(D.banner&&D.banner.text)||"";
+  $("bLink").value=(D.banner&&D.banner.link)||"";
+  $("hKicker").value=(D.hero&&D.hero.kicker)||"";
+  $("hTitle").value=(D.hero&&D.hero.title_html)||"";
+  $("hSub").value=(D.hero&&D.hero.sub)||"";
+  $("badges").value=(D.badges||[]).map(b=>b.value+" | "+b.label).join("\n");
+  const sec=D.sections||{};
+  cardEditor($("secSections"),(sec.sections&&sec.sections.cards)||[],[["icon","الإيموجي"],["title","العنوان"],["text","النص",1]],()=>{});
+  cardEditor($("secSignals"),(sec.signals&&sec.signals.cards)||[],[["icon","الإيموجي"],["title","العنوان"],["text","النص",1]],()=>{});
+  cardEditor($("secRisk"),(sec.risk&&sec.risk.cards)||[],[["icon","الإيموجي"],["title","العنوان"],["text","النص",1]],()=>{});
+  $("markets").value=(D.markets||[]).map(m=>m.em+" | "+m.count+" | "+m.label).join("\n");
+  $("strategies").value=(D.strategies||[]).join("\n");
+  $("secFaq").dataset.mode="faq";
+  cardEditor($("secFaq"),D.faq||[],[["q","السؤال"],["a","الإجابة",1]],()=>{});
+  $("fHonesty").value=(D.footer&&D.footer.honesty)||"";
+  $("fNote").value=(D.footer&&D.footer.note)||"";
+  $("fRights").value=(D.footer&&D.footer.rights)||"";
+  DATA=D;
+}
+document.querySelectorAll("[data-add]").forEach(b=>b.onclick=()=>{
+  const k=b.dataset.add;
+  if(k==="faq"){(DATA.faq=DATA.faq||[]).push({q:"سؤال جديد؟",a:"الإجابة…"});cardEditor($("secFaq"),DATA.faq,[["q","السؤال"],["a","الإجابة",1]],()=>{});}
+  else{const sec=DATA.sections=DATA.sections||{};const grp=sec[k]=sec[k]||{cards:[]};grp.cards=grp.cards||[];grp.cards.push({icon:"✨",title:"عنوان جديد",text:"النص…"});
+    const hosts={sections:"secSections",signals:"secSignals",risk:"secRisk"};
+    cardEditor($(hosts[k]),grp.cards,[["icon","الإيموجي"],["title","العنوان"],["text","النص",1]],()=>{});}
+});
+function collect(){
+  const lines=(s)=>s.split("\n").map(x=>x.trim()).filter(Boolean);
+  return {
+    version:1,
+    banner:{enabled:$("bEnabled").checked,text:$("bText").value.trim(),link:$("bLink").value.trim()},
+    hero:{kicker:$("hKicker").value,title_html:$("hTitle").value,sub:$("hSub").value},
+    badges:lines($("badges").value).map(l=>{const [v,...rest]=l.split("|");return {value:v.trim(),label:rest.join("|").trim()};}),
+    sections:{
+      sections:{cards:(DATA.sections.sections.cards||[])},
+      signals:{cards:(DATA.sections.signals.cards||[])},
+      risk:{cards:(DATA.sections.risk.cards||[])}
+    },
+    strategies:lines($("strategies").value),
+    markets:lines($("markets").value).map(l=>{const [em,c,...rest]=l.split("|");return {em:(em||"").trim(),count:parseInt(c)||0,label:rest.join("|").trim()};}),
+    faq:DATA.faq||[],
+    footer:{honesty:$("fHonesty").value,note:$("fNote").value,rights:$("fRights").value}
+  };
+}
+/* ---- publish & preview ---- */
+$("previewBtn").onclick=()=>{
+  localStorage.setItem("royalPreview",JSON.stringify(collect()));
+  window.open("../guide/?preview=1","_blank");
+};
+$("reloadBtn").onclick=()=>load().catch(e=>show($("pubStatus"),"err",e.message));
+$("publishBtn").onclick=async()=>{
+  const btn=$("publishBtn");btn.disabled=true;
+  show($("pubStatus"),"info","⏳ جارٍ النشر الملكي إلى GitHub…");
+  const payload={message:$("commitMsg").value.trim()||"تحديث الدليل الملكي من لوحة التحكم",
+                 content:b64e(JSON.stringify(collect(),null,2)),branch:"main"};
+  if(SHA)payload.sha=SHA;
+  try{
+    let r=await gh("PUT",payload);
+    if(r.status===409){const j=await (await gh("GET")).json();SHA=j.sha;payload.sha=SHA;r=await gh("PUT",payload);}
+    if(r.ok){const j=await r.json();SHA=j.content&&j.content.sha;
+      show($("pubStatus"),"ok","✅ تم النشر الملكي! يُعاد بناء الموقع الآن تلقائياً — الرابط العام يتحدث خلال دقيقة تقريباً: https://forexyemeni.github.io/ForexYemeni_Bot/guide/");
+      localStorage.removeItem("royalPreview");
+    }else{const t=await r.text();show($("pubStatus"),"err","فشل النشر ("+r.status+"): "+t.slice(0,200));}
+  }catch(e){show($("pubStatus"),"err","تعذر الاتصال بـ GitHub: "+e.message);}
+  btn.disabled=false;
+};
+</script>
+</body>
+</html>

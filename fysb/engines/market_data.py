@@ -215,7 +215,7 @@ _CANDLE_CHAINS = {
     "crypto": ["binance", "bybit", "yahoo-crypto", "twelvedata"],
 }
 _QUOTE_CHAINS = {
-    "gold":   ["spot-ref", "venue-gold", "twelvedata"],
+    "gold":   ["spot-ref", "venue-gold", "bybit-gold", "twelvedata"],
     "metal":  ["spot-ref", "twelvedata"],
     "fx":     ["fx-ref", "twelvedata"],
     "equity": ["fx-ref", "twelvedata"],
@@ -753,6 +753,31 @@ def fetch_bybit_linear_price(symbol: str = "XAUUSDT") -> float:
     return fetch_bybit_price_category("linear", symbol)
 
 
+def fetch_bybit_linear_quote(symbol: str = "XAUUSDT") -> dict:
+    """v8.17.14 — the keyless 24/7 LIVE gold quote WITH its venue observation
+    timestamp (the v5 server `time`, milliseconds). `execution_quote` needs
+    that timestamp for freshness (`ok`), which is exactly what the headline
+    basis gate requires before ANY number may be labeled «السعر الحي»."""
+    raw = _http_json(config.BYBIT_BASE_URL + "/v5/market/tickers?" + urllib.parse.urlencode(
+        {"category": "linear", "symbol": symbol}), timeout=10)
+    if not isinstance(raw, dict) or int(raw.get("retCode", 0) or 0) != 0:
+        raise RuntimeError(f"bybit ticker error: {str((raw or {}).get('retMsg', ''))[:120]}")
+    items = ((raw.get("result") or {}).get("list") or [])
+    if not items:
+        raise RuntimeError("bybit: empty ticker list")
+    price = float(items[0]["lastPrice"])
+    if not math.isfinite(price) or price <= 0:
+        raise RuntimeError("bybit: non-positive price")
+    observed = ""
+    try:
+        ts_ms = int(raw.get("time") or 0)
+        if ts_ms > 1e11:
+            observed = datetime.fromtimestamp(ts_ms / 1000.0, tz=timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+    except (ValueError, OverflowError, OSError):
+        observed = ""
+    return {"symbol": symbol, "price": price, "observed_at": observed, "source": "LIVE"}
+
+
 def fetch_bybit_linear_candles(symbol: str, interval: str, outputsize: int = 200) -> list[dict]:
     """«XAUUSDT — Bybit Linear Gold Perpetual» closed candles (chronological)."""
     return _fetch_bybit_kline("linear", symbol, interval, outputsize)
@@ -1219,6 +1244,24 @@ def fetch_price(symbol: str, api_key: str = "", use_cache: bool = True) -> dict:
                 return _store_quote(internal, provider,
                                     {"symbol": symbol, "price": venue_price,
                                      "fetched_at": config.now(), "source": "LIVE", "spot_ref": bool(offset)},
+                                    use_cache)
+            if provider == "bybit-gold":
+                # v8.17.14 — the keyless 24/7 LIVE leg: Bybit linear XAUUSDT
+                # with the venue's server timestamp. The headline basis gate
+                # (v8.17.10) corridor-checks it against the analyzed close
+                # before it may headline — a diverged perpetual premium is
+                # refused exactly like any other basis mismatch.
+                if internal != "XAUUSD":
+                    continue
+                q = fetch_bybit_linear_quote("XAUUSDT")
+                if not _gate_quote(float(q["price"])):
+                    _mark_failure(provider, internal, "quote", "gate-refused")
+                    continue
+                provider_health.record_success(provider, (time.monotonic() - t0) * 1000.0)
+                return _store_quote(internal, provider,
+                                    {"symbol": symbol, "price": q["price"],
+                                     "fetched_at": config.now(), "observed_at": q.get("observed_at") or "",
+                                     "source": "LIVE"},
                                     use_cache)
             if provider == "binance":
                 if not venue:

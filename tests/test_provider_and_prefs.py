@@ -46,7 +46,7 @@ class ConfigSurfaceTests(unittest.TestCase):
         self.assertEqual(md._ordered_chain(md._CANDLE_CHAINS["gold"], "", False),
                          ["fx-ref", "venue-gold", "bybit-gold"])
         self.assertEqual(md._ordered_chain(md._QUOTE_CHAINS["gold"], "", False),
-                         ["spot-ref", "venue-gold"])
+                         ["spot-ref", "venue-gold", "bybit-gold"])
         self.assertEqual(md._ordered_chain(md._QUOTE_CHAINS["metal"], "", False),
                          ["spot-ref"])
 
@@ -63,10 +63,10 @@ class PreferredProviderTests(unittest.TestCase):
     def test_alias_resolution(self):
         self.assertEqual(
             md._ordered_chain(md._QUOTE_CHAINS["gold"], "GOLDAPI", False),
-            ["spot-ref", "venue-gold"])
+            ["spot-ref", "venue-gold", "bybit-gold"])
         self.assertEqual(
             md._ordered_chain(md._QUOTE_CHAINS["gold"], "PAXG", False),
-            ["venue-gold", "spot-ref"])
+            ["venue-gold", "spot-ref", "bybit-gold"])
         self.assertEqual(
             md._ordered_chain(md._QUOTE_CHAINS["fx"], "YAHOO", False),
             ["fx-ref"])

@@ -51,6 +51,9 @@ _MODES = ("strict", "standard", "open")
 
 _cache: dict = {}
 _LAST: dict = {"state": "", "at": 0.0}
+# v8.17.13 — quota-aware keyed-reference cache (see _ref_td).
+_TD_REF_CACHE: dict = {"px": None, "t": 0.0}
+_TD_REF_TTL = 300.0         # 5 min — credit safety for keyed plans
 # per-reference last outcome for the admin panel: name -> {ok, px, err, ts}
 REF_STATUS: dict = {}
 
@@ -117,11 +120,26 @@ def _ref_td(internal: str) -> float | None:
     if not config.has_market_api():
         _record_ref("keyed", False, err="غير مفعّل — بلا مفتاح")
         return None
+    # v8.17.13 — QUOTA-AWARE keyed reference: free keyed plans are credit-
+    # limited (typically ~8/min and a daily cap), and this reference used to
+    # fire on EVERY anchor refresh (45s TTL) — burning the daily quota within
+    # hours and blinding the keyed source for everything else (the owner's
+    # sixth report: «المصدر المفتاحي: فشل أيضاً»). A 5-minute keyed cache is
+    # honest consensus membership: the corridor tolerances (max($6, 0.25%))
+    # absorb normal 5-minute drift, and when fresher sources exist they lead
+    # the median anyway; when keyed is the ONLY witness, chain agreement
+    # (check_quote) still verifies every issued number against live closes.
+    now = time.time()
+    px_c = _TD_REF_CACHE["px"]
+    if px_c and now - _TD_REF_CACHE["t"] < _TD_REF_TTL:
+        _record_ref("keyed", True, px_c)
+        return px_c
     try:
         from fysb.engines.market_data import TWELVEDATA_MAP, _fetch_td_price
         px = float(_fetch_td_price(TWELVEDATA_MAP.get(internal, "XAU/USD"),
                                    config.market_api_key()))
         if math.isfinite(px) and px > 0:
+            _TD_REF_CACHE["px"], _TD_REF_CACHE["t"] = px, now
             _record_ref("keyed", True, px)
             return px
     except Exception as e:

@@ -94,7 +94,7 @@ def test_xauusd_maps_to_real_spot_yahoo():
 def test_gold_chain_spot_first():
     # v8.14.1: fx-ref (XAUUSD=X true spot) FIRST — the traded instrument is
     # spot; offset futures are the fallback (PROXY/للعرض فقط), keyed last
-    assert md._CANDLE_CHAINS["gold"] == ["fx-ref", "venue-gold", "twelvedata"]
+    assert md._CANDLE_CHAINS["gold"] == ["fx-ref", "venue-gold", "bybit-gold", "twelvedata"]
 
 
 def _spot_gold_candles(n=60, base=3665.0):

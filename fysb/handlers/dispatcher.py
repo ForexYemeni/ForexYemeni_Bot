@@ -976,6 +976,14 @@ async def _route_admin(q, context, uid: int, action: str):
         await admin_system.admin_bybitkey_clear(q, uid, context, bot)
     elif act == "sys_bbtest":
         await admin_system.admin_bybitkey_test(q, uid, context, bot)
+    elif act == "priceprov":
+        await admin_system.admin_price_provider(q, uid, context, bot)
+    elif act == "priceprov_biquote":
+        await admin_system.admin_price_provider_biquote(q, uid, context, bot)
+    elif act == "priceprov_td":
+        await admin_system.admin_price_provider_td(q, uid, context, bot)
+    elif act == "priceprov_auto":
+        await admin_system.admin_price_provider_auto(q, uid, context, bot)
     elif act == "togglemaintenance":
         await admin_system.admin_toggle_maintenance(q, uid, context, bot)
     elif act == "toggleblocknew":

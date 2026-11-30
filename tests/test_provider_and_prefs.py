@@ -42,13 +42,14 @@ class ConfigSurfaceTests(unittest.TestCase):
         self.assertEqual(
             md._ordered_chain(md._CANDLE_CHAINS["crypto"], "", False),
             ["binance", "bybit", "yahoo-crypto"])
-        # v8.14.1: fx-ref (XAUUSD=X true spot) FIRST in the gold candle chain
+        # v8.17.26 OWNER DECREE: BiQuote (MT5 basis) FIRST, TD second;
+        # keyless keeps biquote (free) and drops keyed TD; failover intact.
         self.assertEqual(md._ordered_chain(md._CANDLE_CHAINS["gold"], "", False),
-                         ["fx-ref", "venue-gold", "bybit-gold"])
+                         ["biquote", "fx-ref", "venue-gold", "bybit-gold"])
         self.assertEqual(md._ordered_chain(md._QUOTE_CHAINS["gold"], "", False),
-                         ["spot-ref", "venue-gold", "bybit-gold"])
+                         ["biquote", "spot-ref", "venue-gold", "bybit-gold"])
         self.assertEqual(md._ordered_chain(md._QUOTE_CHAINS["metal"], "", False),
-                         ["spot-ref"])
+                         ["biquote", "spot-ref"])
 
 
 class PreferredProviderTests(unittest.TestCase):
@@ -61,15 +62,16 @@ class PreferredProviderTests(unittest.TestCase):
             ["binance", "bybit", "yahoo-crypto", "twelvedata"])
 
     def test_alias_resolution(self):
+        # an EXPLICIT preference (panel choice) outranks the decree default
         self.assertEqual(
             md._ordered_chain(md._QUOTE_CHAINS["gold"], "GOLDAPI", False),
-            ["spot-ref", "venue-gold", "bybit-gold"])
+            ["spot-ref", "biquote", "venue-gold", "bybit-gold"])
         self.assertEqual(
             md._ordered_chain(md._QUOTE_CHAINS["gold"], "PAXG", False),
-            ["venue-gold", "spot-ref", "bybit-gold"])
+            ["venue-gold", "biquote", "spot-ref", "bybit-gold"])
         self.assertEqual(
             md._ordered_chain(md._QUOTE_CHAINS["fx"], "YAHOO", False),
-            ["fx-ref"])
+            ["fx-ref", "biquote"])
 
     def test_unknown_value_is_ignored(self):
         self.assertEqual(
@@ -78,11 +80,11 @@ class PreferredProviderTests(unittest.TestCase):
 
     def test_goldapi_never_serves_candles(self):
         # Honest rule: the spot reference has no candles anywhere.
-        # v8.17.25: TD first by decree; the GOLDAPI preference is ignored
-        # (spot-ref is not a candle leg) so the decree order stands.
+        # v8.17.26: BiQuote first by decree; the GOLDAPI preference is
+        # ignored (spot-ref is not a candle leg) so the decree order stands.
         self.assertEqual(
             md._ordered_chain(md._CANDLE_CHAINS["gold"], "GOLDAPI", True),
-            ["twelvedata", "fx-ref", "venue-gold", "bybit-gold"])
+            ["biquote", "twelvedata", "fx-ref", "venue-gold", "bybit-gold"])
 
 
 class _U(dict):

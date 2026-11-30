@@ -986,6 +986,7 @@ DEFAULT_SETTINGS = {
     "ta_cycle_last_start_epoch": "0",
     "price_gate_tol_abs": "6.0",
     "price_gate_tol_ratio": "0.0025",
+    "price_provider": "",
 }
 
 SEED_MARKETS = [

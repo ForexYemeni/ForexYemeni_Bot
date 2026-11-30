@@ -55,7 +55,7 @@ def _fresh_bars(n: int = 120, base: float = 3668.0, step_min: int = 15) -> list[
 # 1 — chain contract: the independent rescue sits before keyed
 # ---------------------------------------------------------------------------
 def test_01_gold_chain_has_independent_rescue_leg():
-    assert md._CANDLE_CHAINS["gold"] == ["fx-ref", "venue-gold", "bybit-gold", "twelvedata"]
+    assert md._CANDLE_CHAINS["gold"] == ["twelvedata", "fx-ref", "venue-gold", "bybit-gold"]
     # still no keyed leg without a key; the rescue NEVER depends on the key
     assert md._ordered_chain(md._CANDLE_CHAINS["gold"], "", False) == \
         ["fx-ref", "venue-gold", "bybit-gold"]

@@ -208,15 +208,18 @@ _CANDLE_CHAINS = {
     # spot gold, so spot candles need zero offset fiction and are execution-
     # grade by construction. The offset-futures venue becomes the FALLBACK
     # (its payloads stay PROXY/«للعرض فقط» — signal-grade never), keyed last.
-    "gold":   ["fx-ref", "venue-gold", "bybit-gold", "twelvedata"],
-    "metal":  ["fx-ref", "twelvedata"],
+    "gold":   ["twelvedata", "fx-ref", "venue-gold", "bybit-gold"],
+    "metal":  ["twelvedata", "fx-ref"],
     "fx":     ["fx-ref", "twelvedata"],
     "equity": ["fx-ref", "twelvedata"],
     "crypto": ["binance", "bybit", "yahoo-crypto", "twelvedata"],
 }
 _QUOTE_CHAINS = {
-    "gold":   ["spot-ref", "venue-gold", "bybit-gold", "twelvedata"],
-    "metal":  ["spot-ref", "twelvedata"],
+    # v8.17.25 — OWNER DECREE: TwelveData is the PRIMARY gold/metals basis
+    # (its XAU/USD feed matches the owner's platform pricing); the public
+    # reference and venue legs become FAILOVER only.
+    "gold":   ["twelvedata", "spot-ref", "venue-gold", "bybit-gold"],
+    "metal":  ["twelvedata", "spot-ref"],
     "fx":     ["fx-ref", "twelvedata"],
     "equity": ["fx-ref", "twelvedata"],
     "crypto": ["binance", "bybit", "twelvedata"],

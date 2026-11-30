@@ -103,7 +103,7 @@ def _clean():
 # 1 — quote chain contract: the keyless live leg sits before keyed
 # ---------------------------------------------------------------------------
 def test_01_gold_quote_chain_has_keyless_live_leg():
-    assert md._QUOTE_CHAINS["gold"] == ["spot-ref", "venue-gold", "bybit-gold", "twelvedata"]
+    assert md._QUOTE_CHAINS["gold"] == ["twelvedata", "spot-ref", "venue-gold", "bybit-gold"]
     # NEVER dependent on the key
     assert md._ordered_chain(md._QUOTE_CHAINS["gold"], "", False) == \
         ["spot-ref", "venue-gold", "bybit-gold"]

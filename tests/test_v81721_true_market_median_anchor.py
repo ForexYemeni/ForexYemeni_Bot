@@ -47,14 +47,14 @@ def env(tmp_path, monkeypatch):
     return tmp_path
 
 
-def test_01_deviant_keyed_never_anchors_the_pack(env):
-    """The report #13 story: keyed 3,634 vs the pack ~3,640-3,645 →
-    the anchor is the pack's trimmed median (~3,641.75), NOT the deviant."""
+def test_01_keyed_td_is_the_crowned_basis_per_owner_decree(env):
+    """v8.17.25 OWNER DECREE supersedes the v8.17.21 median: the keyed TD
+    feed IS the anchor when alive (report #14 proved the public pack — not
+    TD — was the side diverging from the owner's platform)."""
     with patch.object(pg, "_fetch_sources", return_value=REAL_PACK):
         a = pg.anchor("XAUUSD")
-    assert a["price"] == pytest.approx(3641.75, abs=0.2)
-    assert a["price"] != pytest.approx(3634.0, abs=0.5), "the deviant layer never crowns"
-    assert a["tier"] == "VERIFIED"
+    assert a["price"] == pytest.approx(3634.0, abs=0.2), "TD IS the basis by decree"
+    assert a["tier"] == "VERIFIED", "gold-ref/fx-ref sit inside the corridor → VERIFIED at TD"
 
 
 def test_02_close_real_refs_are_verified_at_their_median(env):
@@ -65,11 +65,20 @@ def test_02_close_real_refs_are_verified_at_their_median(env):
     assert a["tier"] == "VERIFIED"
 
 
-def test_03_contradicted_real_refs_freeze_everything(env):
-    """The v8.17.8 decree stands: contradicted real references NEVER yield an
-    invented median — the anchor freezes honestly (price None, DOWN)."""
+def test_03_keyed_alive_with_disagreeing_refs_is_honest_single(env):
+    """v8.17.25: TD alive = the basis (3634), disagreeing pack → honest
+    SINGLE (unverified; trading needs chain agreement). No invented median."""
     with patch.object(pg, "_fetch_sources",
                       return_value=[("keyed", 3634.0), ("gold-ref", 3648.0)]):
+        a = pg.anchor("XAUUSD")
+    assert a["price"] == pytest.approx(3634.0, abs=0.2) and a["tier"] == "SINGLE"
+
+
+def test_03b_td_dead_contradicted_refs_still_freeze(env):
+    """The v8.17.8 decree stands on the median ladder: TD dead + contradicted
+    real references NEVER yield an invented median — freeze (None, DOWN)."""
+    with patch.object(pg, "_fetch_sources",
+                      return_value=[("gold-ref", 3648.0), ("fx-ref-quote", 3696.0)]):
         a = pg.anchor("XAUUSD")
     assert a["price"] is None and a["tier"] == "DOWN"
 
@@ -82,13 +91,14 @@ def test_04_venue_only_day_uses_legacy_consensus(env):
     assert a["tier"] == "VERIFIED"
 
 
-def test_05_headline_is_the_verified_anchor_not_a_deviant_chain_layer(env):
-    """fetch_price must headline the proven anchor — the chain (keyed first)
-    would have returned 3,634; the market truth is ~3,641.75."""
-    with patch.object(pg, "_fetch_sources", return_value=REAL_PACK), \
+def test_05_headline_follows_the_td_basis_when_verified(env):
+    """The headline carries the anchor; with TD alive and a pack agreeing
+    within the corridor it is VERIFIED at TD's price."""
+    pack_agreeing = [("keyed", 3634.0), ("gold-ref", 3636.0), ("fx-ref-quote", 3635.5)]
+    with patch.object(pg, "_fetch_sources", return_value=pack_agreeing), \
          patch.object(market_data, "_fetch_td_price", return_value=3634.0):
         q = market_data.fetch_price("XAUUSD", use_cache=False)
-    assert q["price"] == pytest.approx(3641.75, abs=0.2)
+    assert q["price"] == pytest.approx(3634.0, abs=0.6)
     assert q.get("source") == "GATE-VERIFIED"
 
 

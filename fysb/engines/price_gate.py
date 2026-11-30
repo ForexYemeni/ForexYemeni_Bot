@@ -285,13 +285,13 @@ def anchor(internal: str = "XAUUSD", force: bool = False) -> dict:
     if last and age is not None and age <= grace_seconds():
         a.update({"price": float(last["price"]), "verified": False, "tier": "GRACE",
                   "anchor_age_s": int(age),
-                  "note": f"آخر مرساة موثّقة قبل {int(age) // 60} دقيقة — ضمن مهلة الثقة"})
+                  "note": f"آخر مرساة موثّقة {_age_ar(age)} — ضمن مهلة الثقة"})
         _cache[internal] = {"t": now, "a": a}
         return a
     if last:
         a.update({"price": float(last["price"]), "verified": False, "tier": "STALE",
                   "anchor_age_s": int(age),
-                  "note": f"آخر مرساة موثّقة قبل {int(age) // 3600} سا — للعرض فقط، الأوامر متوقفة بصدق"})
+                  "note": f"آخر مرساة موثّقة {_age_ar(age)} — للعرض فقط، الأوامر متوقفة بصدق"})
         _cache[internal] = {"t": now, "a": a}
         return a
 
@@ -315,7 +315,16 @@ def _tradable_reason(a: dict) -> str | None:
     if m == "open":
         return None
     tier = a.get("tier")
+    if tier in ("N/A", None, ""):
+        # v8.17.12 — the reference machinery is GOLD-scoped (the anchor itself
+        # says «بوابة المرجع مفعّلة للذهب حالياً»), yet the fall-through below
+        # refused every non-gold market on tier N/A — freezing ALL markets
+        # (the owner's fifth report). Non-gold passes: its chain keeps its own
+        # staleness honesty (execution_quote freshness + closed-candle labels
+        # + market-closed marking). Gold keeps the full tier ladder.
+        return None
     if tier == "VERIFIED":
+
         return None
     if tier == "SINGLE":
         if m == "strict":
@@ -343,6 +352,35 @@ def assert_tradable(internal: str = "XAUUSD") -> dict:
     if why:
         raise GateUnavailable(why)
     return a
+
+
+def _age_ar(seconds: float) -> str:
+    """Arabic honest age — «قبل 0 سا» for a 20-minute anchor is a lie by
+    rounding (the owner's fifth report quoted exactly that). Minutes under
+    an hour, hours+minutes above, seconds under a minute."""
+    s = max(0, int(seconds))
+    if s < 60:
+        return f"قبل {s} ثانية"
+    m = s // 60
+    if m < 60:
+        return f"قبل {m} دقيقة"
+    h, mm = m // 60, m % 60
+    return f"قبل {h} سا و{mm} دقيقة" if mm else f"قبل {h} سا"
+
+
+def assert_analyzable(internal: str = "XAUUSD") -> dict:
+    """v8.17.12 — the DISPLAY gate. Analysis is a display product: the tier
+    contract itself says GRACE/STALE anchors are «للعرض فقط» — yet
+    run_analysis called the TRADING gate, so a temporary reference outage
+    froze even the honest display (the owner's fifth report: every market
+    refused with «آخر مرساة موثّقة قبل 0 سا»). This gate never freezes
+    display: EVERY tier passes and the anchor is returned so the card can
+    stamp its tier honestly. Poison protection is untouched —
+    check_quote/check_close still guard every issued number, and
+    SIGNALS/activations/locks keep the strict assert_tradable (ta_cycle)."""
+    if not enabled():
+        return {}
+    return anchor(internal)
 
 
 def check_quote(internal: str, price: float) -> float:

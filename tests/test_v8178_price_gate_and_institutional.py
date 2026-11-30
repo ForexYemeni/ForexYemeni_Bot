@@ -116,16 +116,43 @@ def test_watch_notifies_transitions_with_numbers(gate_on):
 
 
 def test_issuance_gate_blocks_run_analysis(monkeypatch):
-    """run_analysis returns an honest refusal when the gate is truly DOWN."""
+    """v8.17.12 — the owner's fifth report fixed: a reference outage must
+    never blind DISPLAY. On a truly-DOWN gate run_analysis proceeds with an
+    honest DOWN stamp on the card, while the TRADING gate (signals/radar
+    via assert_tradable) stays frozen — «للعرض فقط» finally means it."""
+    from fysb import config as _config
+    from fysb.engines import market_data as md
     from fysb.services import analytics as anl
     monkeypatch.setenv("FYSB_PRICE_GATE", "1")
     db.set_setting("price_gate_mode", "standard")
     db.set_setting("price_gate_anchor_json", "")
     pg._cache.clear()
+
+    def _fake_payload(*a, **k):
+        bars = []
+        px = 2630.0
+        for i in range(90):
+            o = px
+            c = 2630.0 + i * 0.35 + (1.6 if i % 3 else -1.2)
+            bars.append({"datetime": f"2026-11-25 {i // 4:02d}:{(i % 4) * 15:02d}:00",
+                         "open": o, "high": max(o, c) + 2.2, "low": min(o, c) - 2.0, "close": c})
+            px = c
+        return {"symbol": "XAUUSD", "interval": "60min", "values": bars,
+                "fetched_at": _config.now(), "fetched_epoch": 0,
+                "last_candle_iso": bars[-1]["datetime"], "age_seconds": 15}
+
     with patch.object(pg, "_fetch_sources", return_value=[]), \
-         patch.object(pg, "_ref_yahoo_spot_candles", return_value=None):
+         patch.object(pg, "_ref_yahoo_spot_candles", return_value=None), \
+         pytest.raises(pg.GateUnavailable):
+        pg.assert_tradable("XAUUSD")
+    pg._cache.clear()
+    with patch.object(pg, "_fetch_sources", return_value=[]), \
+         patch.object(pg, "_ref_yahoo_spot_candles", return_value=None), \
+         patch.object(md, "fetch_candles", side_effect=_fake_payload), \
+         patch.object(anl.market_data, "execution_quote",
+                      return_value={"ok": True, "price": 2660.0, "provider": "anchor"}):
         res = anl.run_analysis(1, "XAUUSD", "H1", "", "", "ALL", enforce_plan=False)
-    assert not res["ok"] and "بوابة السعر" in res["error"]
+    assert res["ok"] and res["analysis"]["gate_tier"] == "DOWN"
     pg._cache.clear()
 
 

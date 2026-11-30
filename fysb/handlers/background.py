@@ -987,6 +987,13 @@ async def watchers_loop(app):
         except Exception:
             log.exception("true_analysis radar loop failed")
         try:
+            from fysb.services import ta_cycle as _tac
+            await _tac.tick(app.bot)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            log.exception("ta_cycle loop failed")
+        try:
             await _engine_disabled_daily_notice(app)
         except asyncio.CancelledError:
             raise

@@ -12,6 +12,7 @@ from fysb import afn, config, db, instruments
 from fysb.handlers.common import render
 from fysb.services import audit as audit_log
 from fysb.services import payments as payments_service
+from fysb.services import ta_cycle
 from fysb.services import true_analysis as ta_svc
 from fysb.theme import esc, human_dt
 from fysb.ui import keyboards as kb
@@ -553,6 +554,7 @@ async def render_admin_studio(q, uid: int, context, bot, notice: str = "") -> No
             style="danger" if cfg["enabled_global"] else "success",
         )],
         [kb.btn("👥 عرض المشتركين والرادارات النشطة", "a:talist", style="primary")],
+        [kb.btn("🔄 الدورة الملكية الذاتية (تحليل ← إشارة ← تتبع ← جديد)", "a:tacycle", style="success")],
         [kb.btn("👥 فتح الميزة لمستخدم (قائمة المستخدمين)", "a:users")],
     ]
     await render(q, "\n".join(lines), kb.admin_nav(rows_kb), bot)
@@ -589,7 +591,162 @@ async def render_admin_user_ta_menu(q, uid: int, context, bot, target: int, noti
     await render(q, "\n".join(lines), kb.admin_nav(rows_kb), bot)
 
 
+# --- v8.17.7 «الدورة الملكية الذاتية» — the owner's self-driving cycle page ---
+_CYCLE_MODES = (("fixed", "📌 سوق ثابت"), ("rotation", "🔄 تدوير تلقائي"), ("auto_best", "🧠 الأفضل تلقائياً"))
+_CYCLE_COOLS = (("0", "⚡ فوري"), ("5", "5د"), ("15", "15د"), ("30", "30د"), ("60", "ساعة"),
+                ("120", "ساعتان"), ("240", "4س"), ("720", "12س"), ("1440", "يوم"))
+_CYCLE_CAPS = ("6", "12", "24", "48")
+_CYCLE_TFS = ("M15", "H1", "H4")
+
+
+def _cycle_symbol_chips() -> list[dict]:
+    """A compact royal pool: top symbols of every real category."""
+    out, per, seen = [], 4, set()
+    for cat in ("metal", "forex", "crypto", "stock", "index", "commodity"):
+        try:
+            with db.conn() as c:
+                rows = c.execute(
+                    "SELECT symbol FROM market_catalog WHERE category=? ORDER BY symbol LIMIT ?",
+                    (cat, per)).fetchall()
+        except Exception:
+            rows = []
+        for r in rows:
+            s = str(r["symbol"]).upper()
+            if s not in seen:
+                seen.add(s)
+                out.append({"symbol": s, "cat": cat})
+    return out
+
+
+async def render_admin_cycle(q, uid: int, context, bot, notice: str = "") -> None:
+    snap = await afn.run(ta_cycle.snapshot)
+    st, state = snap["settings"], snap["state"]
+    enabled = st["ta_cycle_enabled"] == "1"
+    badge = {"IDLE": "⚪ جاهزة", "TRACKING": "👁 تتبّع جارٍ",
+             "COOLDOWN": "⏱ فاصل بين الدورات"}.get(state, state)
+    on_off = "🟢 تعمل" if enabled else "⚪ موقوفة"
+    mon = snap.get("monitor")
+    until = snap.get("cooldown_until") or ""
+    until_txt = human_dt(until) if until else "—"
+    lines = [
+        "🔄 <b><u>الدورة الملكية الذاتية — تحليل ForexYemeni الحقيقي</u></b>",
+        f"🕒 <code>{config.mecca_time_12h()}</code> · <code>v{config.VERSION}</code>",
+        "<blockquote>"
+        f"▎الحالة الآن: <b>{badge}</b> · {on_off}\n"
+        f"▎الدورة الحالية: <b>{esc(snap['symbol'] or '—')}</b> · الإطار <b>{esc(st['ta_cycle_tf'])}</b>"
+        + (f" · رادار <code>#{mon['id']}</code> ({esc(mon['status'])})" if mon else "") + "\n"
+        f"▎النمط: <b>{dict((k, v) for k, v in _CYCLE_MODES).get(st['ta_cycle_mode'], st['ta_cycle_mode'])}</b> · "
+        f"الأسواق ({len(st['symbols'])}): <b>{esc('، '.join(st['symbols'][:8]) or '—')}</b>\n"
+        f"▎الفاصل بعد اكتمال التتبع: <b>{dict(_CYCLE_COOLS).get(st['ta_cycle_cooldown_min'], st['ta_cycle_cooldown_min'] + 'د')}</b>"
+        + (f" · الفاصل ينتهي: <b>{esc(until_txt)}</b>" if state == "COOLDOWN" and until != "—" else "") + "\n"
+        f"▎قاعدة الاكتمال: <b>{'دورة جديدة دائماً' if st['ta_cycle_complete'] == 'always' else 'فقط بعد إشارة فعلية'}</b> · "
+        f"السقف اليومي: <b>{snap['cap']}</b> · المنجز اليوم: <b>{snap['done_count']}</b>\n"
+        f"▎القنوات المستلمة ({len(st['channels'])}): <b>{esc('، '.join(map(str, st['channels'][:6])) or 'لا شيء — لك وحدك')}</b>\n"
+        + (f"▎📝 {esc(snap['last_note'])}\n" if snap["last_note"] else "")
+        + "▎🛡 درع السوق المغلق ودرع الأخبار يعملان داخل كل دورة — توقفاتها صادقة"
+        "</blockquote>",
+    ]
+    if notice:
+        lines.insert(2, f"✅ <b>{esc(notice)}</b>")
+    sel = "🔵 "
+    rows_kb = [[kb.btn("▶️ تشغيل الدورة" if not enabled else "⏹ إيقاف الدورة",
+                       "a:tacon" if not enabled else "a:tacoff", style="success" if not enabled else "danger"),
+                kb.btn("↩️ الاستوديو", "a:true_analysis", style="primary")]]
+    rows_kb.append([kb.btn(("🔵 " if st["ta_cycle_mode"] == m else "") + lbl, f"a:tacmode:{m}",
+                           style="primary" if st["ta_cycle_mode"] == m else "")
+                    for m, lbl in _CYCLE_MODES])
+    chips = _cycle_symbol_chips()
+    chosen = set(st["symbols"])
+    for i in range(0, len(chips), 4):
+        rows_kb.append([kb.btn(("✅ " if c["symbol"] in chosen else "") + c["symbol"],
+                               f"a:tacsym:{c['symbol']}",
+                               style="success" if c["symbol"] in chosen else "")
+                        for c in chips[i:i + 4]])
+    rows_kb.append([kb.btn(("🔵 " if st["ta_cycle_tf"] == t else "") + t, f"a:tactf:{t}",
+                           style="primary" if st["ta_cycle_tf"] == t else "") for t in _CYCLE_TFS])
+    rows_kb.append([kb.btn(("🔵 " if st["ta_cycle_cooldown_min"] == v else "") + lbl, f"a:taccool:{v}",
+                           style="primary" if st["ta_cycle_cooldown_min"] == v else "")
+                    for v, lbl in _CYCLE_COOLS[:5]])
+    rows_kb.append([kb.btn(("🔵 " if st["ta_cycle_cooldown_min"] == v else "") + lbl, f"a:taccool:{v}",
+                           style="primary" if st["ta_cycle_cooldown_min"] == v else "")
+                    for v, lbl in _CYCLE_COOLS[5:]])
+    rows_kb.append([kb.btn("قاعدة الاكتمال: " + ("🔵 دائماً" if st["ta_cycle_complete"] == "always" else "دائماً"),
+                           "a:taccomp:always", style="primary" if st["ta_cycle_complete"] == "always" else ""),
+                    kb.btn("فقط بعد إشارة" + (" 🔵" if st["ta_cycle_complete"] == "signal_only" else ""),
+                           "a:taccomp:signal_only",
+                           style="primary" if st["ta_cycle_complete"] == "signal_only" else "")])
+    rows_kb.append([kb.btn(("🔵 " if st["ta_cycle_cap_daily"] == cv else "") + f"سقف {cv}",
+                           f"a:taccap:{cv}", style="primary" if st["ta_cycle_cap_daily"] == cv else "")
+                    for cv in _CYCLE_CAPS])
+    from fysb.handlers.admin_channels import list_channels
+    chans = await afn.run(list_channels)
+    ch_row = []
+    for c in chans[:6]:
+        on = str(c["chat_id"]) in set(st["channels"])
+        ch_row.append(kb.btn(("✅ " if on else "") + esc(str(c["title"])[:12]), f"a:tacch:{c['id']}",
+                             style="success" if on else ""))
+    if ch_row:
+        rows_kb.append(ch_row)
+    rows_kb.append([kb.btn("➕ إضافة قناة جديدة (قسم القنوات)", "a:channels", style="")])
+    await render(q, "\n".join(lines), kb.admin_nav(rows_kb), bot)
+
+
 async def handle_admin_true_analysis(q, uid: int, act: str, arg: str, arg2: str, context, bot) -> bool:
+    # --- v8.17.7 «الدورة الملكية الذاتية» — the owner's self-driving cycle ---
+    if act == "tacycle":
+        await render_admin_cycle(q, uid, context, bot)
+        return True
+    if act in ("tacon", "tacoff"):
+        val = "1" if act == "tacon" else "0"
+        await afn.run(ta_cycle.update, uid, ta_cycle_enabled=val)
+        await render_admin_cycle(q, uid, context, bot,
+                                 notice="🟢 بدأت الدورة الملكية الذاتية — تحليل ← إشارة ← تتبع ← ثم تحليل جديد"
+                                 if val == "1" else "⏹ أُوقفت الدورة الملكية الذاتية")
+        return True
+    if act == "tacmode":
+        await afn.run(ta_cycle.update, uid, ta_cycle_mode=(arg or "auto_best"))
+        await render_admin_cycle(q, uid, context, bot)
+        return True
+    if act == "tacsym":
+        snap = await afn.run(ta_cycle.snapshot)
+        syms = list(snap["settings"]["symbols"])
+        sym = (arg or "").upper()
+        if sym in syms:
+            syms.remove(sym)
+        else:
+            syms.append(sym)
+        await afn.run(ta_cycle.update, uid, ta_cycle_symbols=",".join(syms))
+        await render_admin_cycle(q, uid, context, bot)
+        return True
+    if act == "taccool":
+        await afn.run(ta_cycle.update, uid, ta_cycle_cooldown_min=str(int(arg or 15)))
+        await render_admin_cycle(q, uid, context, bot)
+        return True
+    if act == "taccomp":
+        await afn.run(ta_cycle.update, uid, ta_cycle_complete=(arg or "always"))
+        await render_admin_cycle(q, uid, context, bot)
+        return True
+    if act == "taccap":
+        await afn.run(ta_cycle.update, uid, ta_cycle_cap_daily=str(int(arg or 12)))
+        await render_admin_cycle(q, uid, context, bot)
+        return True
+    if act == "tactf":
+        await afn.run(ta_cycle.update, uid, ta_cycle_tf=(arg or "H1"))
+        await render_admin_cycle(q, uid, context, bot)
+        return True
+    if act == "tacch":
+        from fysb.handlers import admin_channels as _ach
+        chans = await afn.run(_ach.list_channels)
+        ch = next((c for c in chans if int(c["id"]) == int(arg or 0)), None)
+        if ch:
+            snap = await afn.run(ta_cycle.snapshot)
+            ids = list(snap["settings"]["channels"])
+            cid = str(ch["chat_id"])
+            ids.remove(cid) if cid in ids else ids.append(cid)
+            await afn.run(ta_cycle.update, uid, ta_cycle_channels=json.dumps(ids))
+        await render_admin_cycle(q, uid, context, bot)
+        return True
+
     if act == "true_analysis":
         await render_admin_studio(q, uid, context, bot)
         return True

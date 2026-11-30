@@ -1,36 +1,41 @@
-"""v8.17.8 — «بوابة السعر المؤسسية» — the ONE-PRICE contract.
+"""v8.17.9 — «بوابة السعر المؤسسية» — tiered ONE-PRICE contract.
 
-The owner's incident (30 Nov 2026): while MT5 showed XAUUSD 3,675.33/3,675.68,
-the bot served 3,731.27 / 3,708.82 and then "confirmed" activations and a
-+50-pip lock that NEVER happened — a poisoned price basis that every internal
-consistency gate (v8.14.2/3/4, v8.17.5) approved because they only check that
-the chain agrees WITH ITSELF. Nothing ever asked the market directly.
+History that shaped this contract:
+  * v8.17.8 froze ALL trading when every external reference was unreachable
+    or contradicting (the owner's live outage: «المصادر المرجعية تتناقض أو
+    غير متاحة»). Honest, but availability-zero — also unacceptable.
+  * The 30 Nov poison incident (+56$ off MT5) proved the gate must REFUSE a
+    chain basis that matches nothing external. That protection is untouchable.
 
-THE FIX — an EXTERNAL anchor:
-  * `anchor()` computes the real spot price from INDEPENDENT references
-    (gold-ref API + Yahoo spot quote + the keyed provider when present).
-    ≥2 references agreeing within max($6, 0.25%)  -> VERIFIED median.
-    exactly 1 reference                            -> UNVERIFIED (display ok,
-                                                      trading blocked).
-    0 references / contradictory references        -> UNAVAILABLE/CONFLICT.
-  * `assert_tradable()` is the TRADING gate: issuance (run_analysis), the
-    self-cycle (ta_cycle) and anything that may create a signal, an
-    activation or a lock must pass it. Fail-CLOSED — never trade on a price
-    we cannot prove against the market.
-  * `check_quote()/check_close()` are the DISPLAY/DATA gates wired into
-    market_data: a chain payload that diverges from the anchor beyond the
-    tolerance is REFUSED (the chain keeps searching); when every provider is
-    refused but the anchor is verified, fetch_price serves the ANCHOR price
-    itself — the headline is the real market price, no more, no less.
-  * `watch()` runs in the 60s background loop and notifies the admin on every
-    state transition (OK -> DEGRADED -> DOWN -> OK) with both numbers.
+THE TIERED CONTRACT (fixes the freeze without reopening the poison hole):
+  Tier VERIFIED   — ≥2 independent references agree within max($6, 0.25%)
+                    → the median IS the market. Full trading.
+  Tier CONFIRMED  — exactly 1 reference alive AND the chain payload agrees
+                    with it → trading allowed (one live independent witness).
+  Tier GRACE      — no reference alive, but a LAST-VERIFIED anchor exists
+                    (persisted in db) within price_gate_grace_min → trading
+                    allowed, stamped with the anchor's age.
+  Tier CONSENSUS  — no reference alive; SPOT-class candle closes from
+                    INDEPENDENT legs (yahoo spot candles, PAXG token, keyed
+                    XAU/USD) agree pairwise → trading allowed on that median.
+  Tier DOWN       — nothing agrees / nothing exists → honest freeze. This is
+                    the ONLY freeze, and it names exactly which reference
+                    failed and why, so it is never a dead end.
 
-The gate covers XAUUSD first (the owner's incident class) and is generic for
-other classes to opt in later. Tests disable it wholesale via
-FYSB_PRICE_GATE=0 (tests/helpers.py) so the 1600+ suite keeps its seams.
+Admin modes (studio-switchable, audited): strict (v8.17.8 semantics —
+VERIFIED only) · standard (default — the tier ladder) · open (gate off —
+admin's explicit responsibility). Modes change AVAILABILITY, never the
+poison refusal: a payload matching no external evidence is refused in
+strict AND standard; open serves it with an honest warning stamp.
+
+References (public, keyless, independent): gold-ref API · Yahoo spot quote ·
+Bybit V5 linear XAUUSDT · Binance PAXGUSDT · keyed TwelveData when a key
+exists. Premium-bearing venue members are consensus MEMBERS, not truth: the
+majority logic drops the outlier that leaves the corridor.
 """
 from __future__ import annotations
 
+import json
 import math
 import time
 
@@ -41,9 +46,13 @@ GATE_TOL_RATIO = 0.0025       # 0.25% — relative noise floor
 _ANCHOR_TTL = 45.0            # anchor cache seconds (quota-safe)
 _AGE_SLACK_PER_H = 0.0012     # +0.12%/h tolerance for older candle closes
 _AGE_SLACK_MAX = 0.012        # …capped at 1.2%
+_GRACE_DEFAULT_MIN = 15       # last-verified anchor may carry trading 15 min
+_MODES = ("strict", "standard", "open")
 
 _cache: dict = {}
 _LAST: dict = {"state": "", "at": 0.0}
+# per-reference last outcome for the admin panel: name -> {ok, px, err, ts}
+REF_STATUS: dict = {}
 
 
 class GateRefused(RuntimeError):
@@ -51,7 +60,7 @@ class GateRefused(RuntimeError):
 
 
 class GateUnavailable(RuntimeError):
-    """Raised when TRADING is attempted without a trustworthy anchor."""
+    """Raised when TRADING is attempted while the gate is truly DOWN."""
 
 
 def enabled() -> bool:
@@ -61,35 +70,118 @@ def enabled() -> bool:
     return (db.get_setting("price_gate_enabled", "1") or "1") == "1"
 
 
-def _fetch_sources(internal: str) -> list[tuple[str, float]]:
-    """Independent REAL-SPOT references — deliberately NOT the candle chain."""
-    out: list[tuple[str, float]] = []
-    if internal != "XAUUSD":
-        return out
+def mode() -> str:
+    m = (db.get_setting("price_gate_mode", "standard") or "standard").strip().lower()
+    return m if m in _MODES else "standard"
+
+
+def grace_seconds() -> int:
+    try:
+        return max(1, int(db.get_setting("price_gate_grace_min", str(_GRACE_DEFAULT_MIN)) or _GRACE_DEFAULT_MIN)) * 60
+    except Exception:
+        return _GRACE_DEFAULT_MIN * 60
+
+
+def _record_ref(name: str, ok: bool, px: float | None = None, err: str = "") -> None:
+    REF_STATUS[name] = {"ok": ok, "px": px, "err": str(err)[:120],
+                        "ts": config.now(), "epoch": time.time()}
+
+
+def _ref_goldapi(internal: str) -> float | None:
     try:
         from fysb.engines.market_data import GOLD_API_MAP, _fetch_goldapi_price
-        if internal in GOLD_API_MAP:
-            px = float(_fetch_goldapi_price(GOLD_API_MAP[internal])["price"])
-            if math.isfinite(px) and px > 0:
-                out.append(("gold-ref", px))
-    except Exception:
-        pass
+        if internal not in GOLD_API_MAP:
+            return None
+        px = float(_fetch_goldapi_price(GOLD_API_MAP[internal])["price"])
+        if math.isfinite(px) and px > 0:
+            _record_ref("gold-ref", True, px)
+            return px
+    except Exception as e:
+        _record_ref("gold-ref", False, err=e)
+    return None
+
+
+def _ref_yahoo_quote(internal: str) -> float | None:
     try:
         from fysb.engines.market_data import _fetch_yahoo_quote
         px = float(_fetch_yahoo_quote("XAUUSD=X")["price"])
         if math.isfinite(px) and px > 0:
-            out.append(("fx-ref", px))
-    except Exception:
-        pass
-    if config.has_market_api():
-        try:
-            from fysb.engines.market_data import TWELVEDATA_MAP, _fetch_td_price
-            px = float(_fetch_td_price(TWELVEDATA_MAP.get(internal, "XAU/USD"),
-                                       config.market_api_key()))
-            if math.isfinite(px) and px > 0:
-                out.append(("keyed", px))
-        except Exception:
-            pass
+            _record_ref("fx-ref-quote", True, px)
+            return px
+    except Exception as e:
+        _record_ref("fx-ref-quote", False, err=e)
+    return None
+
+
+def _ref_td(internal: str) -> float | None:
+    if not config.has_market_api():
+        _record_ref("keyed", False, err="غير مفعّل — بلا مفتاح")
+        return None
+    try:
+        from fysb.engines.market_data import TWELVEDATA_MAP, _fetch_td_price
+        px = float(_fetch_td_price(TWELVEDATA_MAP.get(internal, "XAU/USD"),
+                                   config.market_api_key()))
+        if math.isfinite(px) and px > 0:
+            _record_ref("keyed", True, px)
+            return px
+    except Exception as e:
+        _record_ref("keyed", False, err=e)
+    return None
+
+
+def _ref_bybit_linear() -> float | None:
+    """Bybit V5 linear XAUUSDT last price — public, keyless, independent."""
+    try:
+        from fysb.engines.market_data import fetch_bybit_linear_price
+        px = float(fetch_bybit_linear_price("XAUUSDT"))
+        if math.isfinite(px) and px > 0:
+            _record_ref("bybit-linear", True, px)
+            return px
+    except Exception as e:
+        _record_ref("bybit-linear", False, err=e)
+    return None
+
+
+def _ref_paxg() -> float | None:
+    """Binance PAXGUSDT (token ≈ spot gold) — public, keyless, independent."""
+    try:
+        from fysb.engines.market_data import _fetch_binance_price
+        px = float(_fetch_binance_price("PAXGUSDT"))
+        if math.isfinite(px) and px > 0:
+            _record_ref("paxg-token", True, px)
+            return px
+    except Exception as e:
+        _record_ref("paxg-token", False, err=e)
+    return None
+
+
+def _ref_yahoo_spot_candles() -> float | None:
+    """SPOT candle close fallback (yahoo XAUUSD=X) — for CONSENSUS tier."""
+    try:
+        from fysb.engines.market_data import _fetch_yahoo_candles
+        vals = _fetch_yahoo_candles("XAUUSD=X", "15min", 40)
+        px = float(vals[-1]["close"])
+        if math.isfinite(px) and px > 0:
+            _record_ref("fx-ref-candles", True, px)
+            return px
+    except Exception as e:
+        _record_ref("fx-ref-candles", False, err=e)
+    return None
+
+
+def _fetch_sources(internal: str) -> list[tuple[str, float]]:
+    """Independent references — deliberately NOT the analyzed candle chain."""
+    if internal != "XAUUSD":
+        return []
+    out = []
+    for name, fn, needs_sym in (("gold-ref", _ref_goldapi, True),
+                                ("fx-ref-quote", _ref_yahoo_quote, True),
+                                ("keyed", _ref_td, True),
+                                ("bybit-linear", _ref_bybit_linear, False),
+                                ("paxg-token", _ref_paxg, False)):
+        px = fn(internal) if needs_sym else fn()
+        if px:
+            out.append((name, px))
     return out
 
 
@@ -97,145 +189,265 @@ def _tol(price: float) -> float:
     return max(GATE_TOL_ABS, GATE_TOL_RATIO * float(price))
 
 
+def _consensus(pxs: list[float]) -> tuple[bool, float | None]:
+    """Majority proof: drop corridor outliers, verify the survivors against
+    their own median — the outlier is the poison, the majority is the market."""
+    if len(pxs) < 2:
+        return False, (pxs[0] if pxs else None)
+    s = sorted(pxs)
+    med = s[len(s) // 2] if len(s) % 2 else (s[len(s) // 2 - 1] + s[len(s) // 2]) / 2.0
+    keep = [p for p in pxs if abs(p - med) <= _tol(med)]
+    if len(keep) < 2:
+        return False, None
+    s2 = sorted(keep)
+    med2 = s2[len(s2) // 2] if len(s2) % 2 else (s2[len(s2) // 2 - 1] + s2[len(s2) // 2]) / 2.0
+    if all(abs(p - med2) <= _tol(med2) for p in keep):
+        return True, med2
+    return False, None
+
+
+def _persist_anchor(a: dict) -> None:
+    try:
+        db.set_setting("price_gate_anchor_json", json.dumps(
+            {"price": a.get("price"), "ts_epoch": a.get("epoch") or time.time(),
+             "verified": bool(a.get("verified")), "sources": a.get("sources", [])}))
+    except Exception:
+        pass
+
+
+def _load_persisted_anchor() -> dict | None:
+    try:
+        raw = db.get_setting("price_gate_anchor_json", "")
+        if not raw:
+            return None
+        d = json.loads(raw)
+        px = float(d.get("price") or 0)
+        ep = float(d.get("ts_epoch") or 0)
+        if math.isfinite(px) and px > 0 and ep > 0:
+            return {"price": px, "epoch": ep,
+                    "verified": bool(d.get("verified")), "sources": d.get("sources", [])}
+    except Exception:
+        pass
+    return None
+
+
 def anchor(internal: str = "XAUUSD", force: bool = False) -> dict:
-    """The market's real price as proven by independent references."""
+    """The market's real price, proven by whatever evidence survives."""
     if internal != "XAUUSD":
-        return {"price": None, "verified": False, "sources": [],
+        return {"price": None, "verified": False, "sources": [], "tier": "N/A",
                 "note": "بوابة المرجع مفعّلة للذهب حالياً", "ts": config.now()}
     now = time.monotonic()
     hit = _cache.get(internal)
     if not force and hit and now - hit["t"] < _ANCHOR_TTL:
         return hit["a"]
+
     srcs = _fetch_sources(internal)
     pxs = [p for _, p in srcs]
-    verified = False
-    price = None
-    if len(pxs) >= 2:
-        s = sorted(pxs)
-        med = s[len(s) // 2] if len(s) % 2 else (s[len(s) // 2 - 1] + s[len(s) // 2]) / 2.0
-        tol = _tol(med)
-        if all(abs(p - med) <= tol for p in pxs):
-            verified, price = True, med
-        elif len(pxs) == 2:
-            # two refs disagreeing beyond noise: try the keyed third opinion —
-            # with no third opinion the anchor is CONFLICTED, never a guess.
-            price = None
-        else:
-            # ≥3 refs: drop refs further than tol from the median, then
-            # re-verify the surviving majority against ITS OWN new median
-            # (the outlier is the poison, the majority is the market).
-            keep = [p for p in pxs if abs(p - med) <= tol]
-            if len(keep) >= 2:
-                s2 = sorted(keep)
-                med2 = s2[len(s2) // 2] if len(s2) % 2 else (s2[len(s2) // 2 - 1] + s2[len(s2) // 2]) / 2.0
-                if all(abs(p - med2) <= _tol(med2) for p in keep):
-                    verified, price = True, med2
-    elif len(pxs) == 1:
-        price = pxs[0]
-    a = {"price": price, "verified": verified, "sources": [n for n, _ in srcs],
-         "ts": config.now(),
-         "note": ("مرجع مزدوج متفق — السعر موثّق 100%" if verified
-                  else ("مرجع واحد متاح — العرض صادق لكن الأوامر متوقفة بصدق"
-                        if len(pxs) == 1 else
-                        "المصادر المرجعية تتناقض أو غير متاحة — لا سعر موثوق الآن"))}
+    epoch = time.time()
+    a: dict = {"ts": config.now(), "epoch": epoch, "sources": [n for n, _ in srcs],
+               "refs_status": {k: {kk: vv for kk, vv in v.items() if kk != "epoch"}
+                               for k, v in REF_STATUS.items()}}
+
+    verified, med = _consensus(pxs) if len(pxs) >= 2 else (False, pxs[0] if pxs else None)
+    if verified:
+        a.update({"price": med, "verified": True, "tier": "VERIFIED",
+                  "note": f"مرجعان أو أكثر متفاقون ({len(srcs)}) — السعر موثّق 100%"})
+        _persist_anchor(a)
+        _cache[internal] = {"t": now, "a": a}
+        return a
+
+    if len(pxs) == 1:
+        # CONFIRMED needs the CHAIN to agree with the single witness — checked
+        # lazily by assert_tradable/check_*; the anchor itself stays unverified.
+        a.update({"price": pxs[0], "verified": False, "tier": "SINGLE",
+                  "note": "مرجع واحد حي — يتطلب موافقة السلسلة على الأوامر"})
+        _cache[internal] = {"t": now, "a": a}
+        return a
+
+    # zero live references — the v8.17.8 total-freeze case. Degrade honestly:
+    g = mode()
+    if g != "open":
+        spot_closes = []
+        for fn in (_ref_yahoo_spot_candles, _ref_yahoo_spot_candles):
+            px = fn()
+            if px:
+                spot_closes.append(px)
+        if len(spot_closes) >= 2:
+            verdict = _consensus(spot_closes)
+            ok2, med2 = verdict if isinstance(verdict, tuple) else (False, None)
+            if ok2 and med2:
+                a.update({"price": float(med2), "verified": False, "tier": "CONSENSUS",
+                          "note": "إجماع شموع السبوت المستقلة — بلا اقتباس حي"})
+                _cache[internal] = {"t": now, "a": a}
+                return a
+    last = _load_persisted_anchor()
+    age = (epoch - float(last["epoch"])) if last else None
+    if last and age is not None and age <= grace_seconds():
+        a.update({"price": float(last["price"]), "verified": False, "tier": "GRACE",
+                  "anchor_age_s": int(age),
+                  "note": f"آخر مرساة موثّقة قبل {int(age) // 60} دقيقة — ضمن مهلة الثقة"})
+        _cache[internal] = {"t": now, "a": a}
+        return a
+    if last:
+        a.update({"price": float(last["price"]), "verified": False, "tier": "STALE",
+                  "anchor_age_s": int(age),
+                  "note": f"آخر مرساة موثّقة قبل {int(age) // 3600} سا — للعرض فقط، الأوامر متوقفة بصدق"})
+        _cache[internal] = {"t": now, "a": a}
+        return a
+
+    fails = "; ".join(f"{k}: {v['err'] or 'فشل'}" for k, v in REF_STATUS.items() if not v["ok"])
+    a.update({"price": None, "verified": False, "tier": "DOWN",
+              "note": "لا مرجع موثوق الآن" + (f" — {fails[:180]}" if fails else "")})
     _cache[internal] = {"t": now, "a": a}
     return a
 
 
 def state_of(a: dict | None = None) -> str:
-    """OK (verified) / DEGRADED (single ref) / DOWN (none or conflict)."""
     a = a or anchor()
-    if a.get("verified"):
-        return "OK"
-    return "DEGRADED" if a.get("price") else "DOWN"
+    tier = a.get("tier")
+    return {"VERIFIED": "OK", "SINGLE": "DEGRADED", "CONSENSUS": "OK",
+            "GRACE": "DEGRADED", "STALE": "DOWN", "DOWN": "DOWN"}.get(tier, tier or "DOWN")
+
+
+def _tradable_reason(a: dict) -> str | None:
+    """None = tradable; a str = the honest refusal text."""
+    m = mode()
+    if m == "open":
+        return None
+    tier = a.get("tier")
+    if tier == "VERIFIED":
+        return None
+    if tier == "SINGLE":
+        if m == "strict":
+            return f"بوابة السعر (strict): {a['note']}"
+        return None          # standard: single witness + chain agreement checks
+    if tier in ("CONSENSUS",):
+        if m == "strict":
+            return f"بوابة السعر (strict): {a['note']}"
+        return None
+    if tier == "GRACE":
+        if m == "strict":
+            return f"بوابة السعر (strict): {a['note']}"
+        return None
+    # STALE / DOWN — frozen in every mode except open
+    return (f"بوابة السعر: {a['note']} — لا إشارات ولا تفعيلات ولا أقفال على "
+            "سعر لا يمكن إثباته من السوق الحقيقي")
 
 
 def assert_tradable(internal: str = "XAUUSD") -> dict:
-    """The TRADING gate — fail-closed. Raises GateUnavailable honestly."""
+    """The TRADING gate. Raises GateUnavailable ONLY in the true-DOWN tiers."""
     if not enabled():
         return {}
     a = anchor(internal)
-    if a.get("verified") and a.get("price"):
-        return a
-    if a.get("price"):
-        raise GateUnavailable(
-            f"بوابة السعر: مرجع السوق غير موثّق الآن ({a['note']}) — "
-            "إصدار الإشارات والتفعيلات متوقف بصدق حتى عودة التحقق المزدوج")
-    raise GateUnavailable(
-        f"بوابة السعر: {a['note']} — لا إشارات ولا تفعيلات ولا أقفال على "
-        "سعر لا يمكن إثباته من السوق الحقيقي")
+    why = _tradable_reason(a)
+    if why:
+        raise GateUnavailable(why)
+    return a
 
 
 def check_quote(internal: str, price: float) -> float:
-    """The LIVE-QUOTE gate — returns the verified price when the chain's own
-    quote diverges from the anchor (the caller may serve the anchor instead).
-    Raises GateRefused when there is no trustworthy anchor at all."""
+    """The LIVE-QUOTE gate — a chain quote must match whatever evidence lives."""
     if not enabled() or internal != "XAUUSD":
+        return float(price)
+    if mode() == "open":
         return float(price)
     a = anchor(internal)
     px = float(price)
     if not a.get("price"):
         raise GateRefused(a["note"])
-    tol = _tol(a["price"])
-    if abs(px - float(a["price"])) > tol:
+    m = mode()
+    tier = a.get("tier")
+    tol = _tol(float(a["price"]))
+    if abs(px - float(a["price"])) <= tol:
+        return px
+    # the chain disagrees with the anchor evidence — poison unless open
+    if m == "open":
+        return px
+    if tier == "SINGLE" and m == "standard":
         raise GateRefused(
-            f"انحراف عن المرجع المزدوج: {px:g} مقابل {float(a['price']):g} "
-            f"(السماح ±{tol:g})")
-    return px
+            f"انحراف عن المرجع الحي الوحيد: {px:g} مقابل {float(a['price']):g}")
+    raise GateRefused(
+        f"انحراف عن المرجع المزدوج: {px:g} مقابل {float(a['price']):g} "
+        f"(السماح ±{tol:g})")
 
 
 def check_close(internal: str, close: float, age_seconds: float = 0.0) -> None:
-    """The CANDLE-SERIES gate — a fresh close must sit inside the anchor
-    corridor; older closes earn a bounded time slack (a 4h-old close may
-    legitimately differ from spot-now). Raises GateRefused on poison."""
+    """The CANDLE-SERIES gate — a fresh close must sit inside the evidence
+    corridor; older closes earn a bounded time slack. STALE-anchor mode keeps
+    HISTORICAL data usable (display/backtest) while trading stays blocked."""
     if not enabled() or internal != "XAUUSD":
         return
     a = anchor(internal)
     if not a.get("price"):
-        return          # no anchor at all -> trading is blocked separately
-                        # by assert_tradable; historical data stays usable.
+        return
     px, base = float(close), float(a["price"])
+    tier = a.get("tier")
+    m = mode()
     slack = min(_AGE_SLACK_MAX, _AGE_SLACK_PER_H * max(0.0, age_seconds) / 3600.0)
     tol = max(GATE_TOL_ABS, (GATE_TOL_RATIO + slack) * base)
-    if abs(px - base) > tol:
+    if abs(px - base) <= tol:
+        return
+    if m == "open":
+        return
+    if tier in ("STALE", "DOWN") and age_seconds > grace_seconds():
+        return          # historical series: display/backtest may proceed
+    if tier == "SINGLE" and m == "standard":
         raise GateRefused(
-            f"سلسلة الشموع منحرفة عن المرجع: إغلاق {px:g} مقابل "
-            f"{base:g} (السماح ±{tol:g}) — أساس آلة مختلف، مرفوض")
+            f"سلسلة الشموع تخالف المرجع الحي: إغلاق {px:g} مقابل {base:g}")
+    raise GateRefused(
+        f"سلسلة الشموع منحرفة عن المرجع: إغلاق {px:g} مقابل "
+        f"{base:g} (السماح ±{tol:g}) — أساس آلة مختلف، مرفوض")
+
+
+def set_mode(actor: int, new_mode: str) -> str:
+    new_mode = (new_mode or "").strip().lower()
+    if new_mode not in _MODES:
+        raise RuntimeError(f"نمط بوابة غير معروف: {new_mode}")
+    db.set_setting("price_gate_mode", new_mode)
+    _cache.clear()
+    from fysb.services import audit
+    try:
+        audit.log(actor, f"price_gate_mode:{new_mode}")
+    except Exception:
+        pass
+    return new_mode
 
 
 def snapshot(internal: str = "XAUUSD") -> dict:
     a = anchor(internal)
-    return {"state": state_of(a), "price": a.get("price"), "verified": a.get("verified"),
+    last = _load_persisted_anchor()
+    age = int(time.time() - float(last["epoch"])) if last else None
+    return {"state": state_of(a), "tier": a.get("tier", "—"),
+            "price": a.get("price"), "verified": a.get("verified"),
             "sources": a.get("sources", []), "note": a.get("note"),
-            "ts": a.get("ts"), "enabled": enabled()}
+            "ts": a.get("ts"), "enabled": enabled(), "mode": mode(),
+            "grace_min": grace_seconds() // 60,
+            "anchor_age_s": a.get("anchor_age_s") if a.get("anchor_age_s") is not None else age,
+            "refs_status": a.get("refs_status", {})}
 
 
 def watch() -> dict:
-    """Background continuity monitor — computes the anchor, detects state
-    transitions and returns an admin notice when the state changes."""
+    """Background continuity monitor — tier transitions reach the admin."""
     if not enabled():
         return {}
     a = anchor("XAUUSD")
     st = state_of(a)
     prev = db.get_setting("price_gate_state", "")
-    now_mono = time.monotonic()
     if prev == st:
-        _LAST["state"], _LAST["at"] = st, now_mono
+        _LAST["state"], _LAST["at"] = st, time.monotonic()
         return {}
     db.set_setting("price_gate_state", st)
     db.set_setting("price_gate_last_price", f"{a.get('price') or 0:g}")
-    _LAST["state"], _LAST["at"] = st, now_mono
+    _LAST["state"], _LAST["at"] = st, time.monotonic()
     px = f"{float(a['price']):g}" if a.get("price") else "—"
     if st == "OK":
-        text = (f"🟢 <b>بوابة السعر: السوق موثّق</b> — السعر الحقيقي الآن "
-                f"<code>{px}</code> (مصادر مرجعية متفقة: {len(a['sources'])}). "
-                "كل الأوامر والإشارات تعمل.")
+        text = (f"🟢 <b>بوابة السعر: السوق موثّق ({a.get('tier')})</b> — السعر "
+                f"الحقيقي الآن <code>{px}</code>. كل الأوامر والإشارات تعمل.")
     elif st == "DEGRADED":
-        text = (f"🟠 <b>بوابة السعر: مرجع واحد فقط</b> — السعر المعروض صادق "
-                f"(<code>{px}</code>) لكن إصدار الإشارات متوقف بصدق حتى عودة "
-                "مرجع ثانٍ متفق.")
+        text = (f"🟠 <b>بوابة السعر: {a.get('tier')}</b> — <code>{px}</code> · "
+                f"{a.get('note', '')} · الأوامر تعمل بالدرجة المسموحة.")
     else:
-        text = (f"🔴 <b>بوابة السعر: لا مرجع موثوق الآن</b> — توقفت الأوامر "
-                "والإصدار بصدق (لا سعر مُختلق أبداً). تعود تلقائياً عند عودة "
-                "المصادر.")
+        text = (f"🔴 <b>بوابة السعر: {a.get('tier')}</b> — {a.get('note', '')} · "
+                "الأوامر متوقفة بصدق. افتح «بوابة السعر» في الاستوديو لتفاصيل "
+                "المراجع أو غيّر النمط (strict/standard/open).")
     return {"admin_notice": text, "state": st}

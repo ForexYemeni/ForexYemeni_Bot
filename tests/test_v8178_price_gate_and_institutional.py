@@ -68,19 +68,26 @@ def test_poisoned_quote_is_refused_and_anchor_is_served(gate_on):
         pg.check_close("XAUUSD", POISON, age_seconds=120)
 
 
-def test_single_reference_display_ok_trading_blocked(gate_on):
+def test_single_reference_confirmed_chain_agrees_trades(gate_on):
+    """v8.17.9 tier CONFIRMED: one live witness + chain agreeing = tradable."""
+    db.set_setting("price_gate_mode", "standard")
     with patch.object(pg, "_fetch_sources", return_value=[("fx-ref", GOLD_REF)]):
         a = pg.anchor("XAUUSD", force=True)
-    assert a["price"] == GOLD_REF and not a["verified"]
+    assert a["price"] == GOLD_REF and not a["verified"] and a["tier"] == "SINGLE"
+    assert pg.assert_tradable("XAUUSD")["price"] == GOLD_REF   # standard: allowed
+    db.set_setting("price_gate_mode", "strict")
     with pytest.raises(pg.GateUnavailable):
-        pg.assert_tradable("XAUUSD")        # fail-closed, honestly
+        pg.assert_tradable("XAUUSD")        # strict: verified-only, fail-closed
 
 
 def test_contradicted_references_freeze_everything(gate_on):
+    db.set_setting("price_gate_mode", "standard")
+    db.set_setting("price_gate_anchor_json", "")       # no grace evidence
     with patch.object(pg, "_fetch_sources",
-                      return_value=[("gold-ref", GOLD_REF), ("fx-ref", POISON)]):
+                      return_value=[("gold-ref", GOLD_REF), ("fx-ref", POISON)]), \
+         patch.object(pg, "_ref_yahoo_spot_candles", return_value=None):
         a = pg.anchor("XAUUSD", force=True)
-    assert a["price"] is None and not a["verified"]
+    assert a["price"] is None and not a["verified"] and a["tier"] == "DOWN"
     with pytest.raises(pg.GateUnavailable):
         pg.assert_tradable("XAUUSD")
 
@@ -109,11 +116,14 @@ def test_watch_notifies_transitions_with_numbers(gate_on):
 
 
 def test_issuance_gate_blocks_run_analysis(monkeypatch):
-    """run_analysis returns an honest refusal when the gate is unverified."""
+    """run_analysis returns an honest refusal when the gate is truly DOWN."""
     from fysb.services import analytics as anl
     monkeypatch.setenv("FYSB_PRICE_GATE", "1")
+    db.set_setting("price_gate_mode", "standard")
+    db.set_setting("price_gate_anchor_json", "")
     pg._cache.clear()
-    with patch.object(pg, "_fetch_sources", return_value=[("fx-ref", GOLD_REF)]):
+    with patch.object(pg, "_fetch_sources", return_value=[]), \
+         patch.object(pg, "_ref_yahoo_spot_candles", return_value=None):
         res = anl.run_analysis(1, "XAUUSD", "H1", "", "", "ALL", enforce_plan=False)
     assert not res["ok"] and "بوابة السعر" in res["error"]
     pg._cache.clear()

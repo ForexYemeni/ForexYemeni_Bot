@@ -557,6 +557,7 @@ async def render_admin_studio(q, uid: int, context, bot, notice: str = "") -> No
     rows_kb = [
         [kb.btn("▶️ تحليل الآن (السوق ← الإطار ← المنهجية)", "u:ta_anl", style="success")],
         [kb.btn("🔄 الدورة الذاتية (تحليل ← إشارة ← تتبع ← جديد)", "a:tacycle", style="primary")],
+        [kb.btn("🛡 بوابة السعر — الحالة والمراجع والنمط", "a:pgate", style="")],
         [kb.btn(f"💰 تعديل السعر ({cfg['price_usd']:g}$)", "a:taset:price", style=""),
          kb.btn(f"📅 تعديل المدة ({cfg['duration_days']} يوم)", "a:taset:days", style="")],
         [kb.btn(f"🎁 تعديل المدة التجريبية ({cfg['trial_days']} يوم)", "a:taset:trial", style="")],
@@ -631,6 +632,60 @@ def _gate_badge_line() -> str:
     icon = {"OK": "🟢", "DEGRADED": "🟠", "DOWN": "🔴"}.get(g["state"], "⚪")
     px = f"{float(g['price']):g}" if g.get("price") else "—"
     return f"▎{icon} <b>بوابة السعر:</b> <code>{px}</code> · المراجع: <b>{len(g['sources'])}</b>\n"
+
+
+def _gate_ref_lines(g: dict) -> list[str]:
+    """Per-reference honesty lines for the gate panel — never a dead end."""
+    lines = []
+    for name, st in (g.get("refs_status") or {}).items():
+        if st.get("ok"):
+            lines.append(f"▎🟢 <code>{esc(name)}</code>: <b>{float(st['px']):g}</b>")
+        else:
+            err = esc(str(st.get("err") or "فشل")[:60])
+            lines.append(f"▎🔴 <code>{esc(name)}</code>: {err}")
+    return lines or ["▎⚪ لا مراجع بعد — اضغط تحديث"]
+
+
+async def render_admin_price_gate(q, uid: int, context, bot, notice: str = "") -> None:
+    """بوابة السعر — tier, evidence, per-ref status, and the mode switch."""
+    from fysb.engines import price_gate as _pgate
+    g = await afn.run(_pgate.snapshot, "XAUUSD")
+    icon = {"OK": "🟢", "DEGRADED": "🟠", "DOWN": "🔴"}.get(g["state"], "⚪")
+    tier_lbl = {"VERIFIED": "موثّق — مرجعان متفاقان", "SINGLE": "مرجع واحد حي",
+                "CONSENSUS": "إجماع شموع السبوت", "GRACE": "مهلة آخر مرساة موثّقة",
+                "STALE": "آخر مرساة قديمة — للعرض فقط", "DOWN": "منقطع — لا دليل"}.get(
+        g.get("tier", ""), g.get("tier", ""))
+    px = f"{float(g['price']):g}" if g.get("price") else "—"
+    age = g.get("anchor_age_s")
+    age_txt = (f"{int(age) // 60} دقيقة" if age is not None and age < 3600
+               else (f"{int(age) // 3600} سا" if age is not None else "—"))
+    mode_lbl = {"strict": "🔒 صارم (مرجعان فقط)", "standard": "⚖️ قياسي (سلّم الدرجات)",
+                "open": "🔓 مفتوح (مسؤوليتك)"}[g["mode"]]
+    lines = [
+        "🛡 <b><u>بوابة السعر المؤسسية — XAUUSD</u></b>",
+        f"🕒 <code>{config.mecca_time_12h()}</code> · <code>v{config.VERSION}</code>",
+        "<blockquote>"
+        f"▎{icon} <b>الدرجة:</b> <b>{esc(tier_lbl)}</b> · السعر الموثّق: <code>{px}</code>\n"
+        f"▎عُمر الدليل: <b>{esc(age_txt)}</b> · مهلة الثقة: <b>{g['grace_min']} دقيقة</b>\n"
+        f"▎النمط الحالي: <b>{esc(mode_lbl)}</b>\n"
+        f"▎📝 {esc(g['note'])}\n"
+        + "\n".join(_gate_ref_lines(g))
+        + "</blockquote>",
+        "<i>الأوامر تعمل في الدرجات المسموحة فقط؛ انقطاع كل المراجع يجمّد الإصدار "
+        "بصدق مع هذا التقرير — لا صمت ولا اختلاق.</i>",
+    ]
+    if notice:
+        lines.insert(2, f"✅ <b>{esc(notice)}</b>")
+    rows_kb = []
+    rows_kb.append([kb.btn(("✅ " if g["mode"] == "standard" else "") + "⚖️ قياسي",
+                           "a:pgatemode:standard", style="success" if g["mode"] == "standard" else ""),
+                    kb.btn(("✅ " if g["mode"] == "strict" else "") + "🔒 صارم",
+                           "a:pgatemode:strict", style="primary" if g["mode"] == "strict" else ""),
+                    kb.btn(("✅ " if g["mode"] == "open" else "") + "🔓 مفتوح",
+                           "a:pgatemode:open", style="danger" if g["mode"] == "open" else "")])
+    rows_kb.append([kb.btn("🔄 إعادة فحص المراجع الآن", "a:pgaterefresh", style="success"),
+                    kb.btn("↩️ الاستوديو", "a:true_analysis", style="primary")])
+    await render(q, "\n".join(lines), kb.admin_nav(rows_kb), bot)
 
 
 def _symbol_category(sym: str) -> str:
@@ -712,7 +767,8 @@ async def render_admin_cycle(q, uid: int, context, bot, notice: str = "") -> Non
     rows_kb.append([kb.btn(("🔵 " if st["ta_cycle_mode"] == m else "") + lbl, f"a:tacmode:{m}",
                            style="primary" if st["ta_cycle_mode"] == m else "")
                     for m, lbl in _CYCLE_MODES])
-    rows_kb.append([kb.btn(f"🏪 الأسواق ({len(st['symbols'])} مختارة)", "a:tacpool:metal:1", style="success"),
+    rows_kb.append([kb.btn("🛡 بوابة السعر", "a:pgate", style=""),
+                    kb.btn(f"🏪 الأسواق ({len(st['symbols'])} مختارة)", "a:tacpool:metal:1", style="success"),
                     kb.btn((f"🧠 المنهجية: {strat}" if strat != "ALL" else "🧠 المنهجية: الشاملة"),
                            "a:tacstrat", style="primary")])
     rows_kb.append([kb.btn(("🔵 " if st["ta_cycle_tf"] == t else "") + t, f"a:tactf:{t}",
@@ -836,6 +892,20 @@ async def handle_admin_true_analysis(q, uid: int, act: str, arg: str, arg2: str,
         except ValueError:
             pg = 1
         await render_admin_cycle_pool(q, uid, context, bot, cat, pg)
+        return True
+    if act == "pgate":
+        await render_admin_price_gate(q, uid, context, bot)
+        return True
+    if act == "pgaterefresh":
+        from fysb.engines import price_gate as _pgate
+        await afn.run(_pgate.anchor, "XAUUSD", True)
+        await render_admin_price_gate(q, uid, context, bot, notice="أُعيد فحص كل المراجع الآن")
+        return True
+    if act == "pgatemode":
+        from fysb.engines import price_gate as _pgate
+        newm = await afn.run(_pgate.set_mode, uid, (arg or "standard"))
+        await render_admin_price_gate(q, uid, context, bot,
+                                      notice=f"نمط البوابة أصبح: {newm} — مُدقَّق في السجل")
         return True
     if act == "tacpoolreset":
         await afn.run(ta_cycle.update, uid, ta_cycle_symbols="XAUUSD")

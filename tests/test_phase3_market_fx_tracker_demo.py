@@ -57,7 +57,7 @@ class TestPhase3MarketData(unittest.TestCase):
         payload = {"retCode": 0, "retMsg": "OK", "result": {"list": rows}}
         with patch.object(md, "_http_json", return_value=payload):
             candles = md._fetch_bybit_candles("BTCUSDT", "15min", 45)
-        self.assertEqual(len(candles), 45)
+        self.assertEqual(len(candles), 44)  # v8.17.9: the forming candle is dropped
         # Oldest-first, valid UTC timestamp (year 2023, NOT year 55839 overflow!)
         self.assertTrue(candles[0]["datetime"].startswith("2023-11-14"))
         self.assertLess(candles[0]["datetime"], candles[-1]["datetime"])

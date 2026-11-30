@@ -125,6 +125,15 @@ CHECK_AR = {
     "zone_mitigated": "المنطقة غير مُستهلكة", "kill_zone": "داخل منطقة قتل مؤسسية",
     "crt_mid": "الوصول لنقطة 50% من النطاق", "day_ref_swept": "جرف مرجع اليوم",
     "confirm_ladder": "سلم تأكيد لاحق",
+    # v8.17.30 — ICT institutional repair (new auditable factors)
+    "model": "موديل دخول ICT مكتمل", "sweep_confirm": "تأكيد الاستعادة بعد الجرف",
+    "mss_true": "كسر بنية داخلية حقيقي (MSS)", "disp_body": "دفع مؤسسي بجسم الشمعة",
+    "fvg_linked": "FVG مرتبطة بالدفع", "ob_event": "كتلة أوامر مرتبطة بالحدث",
+    "eq_pools": "قمم/قيعان متساوية عند مستوى الجرف", "inducement": "إغراء قابل للقياس",
+    "ifvg": "فجوة منقلبة (IFVG)", "rejection_block": "كتلة رفض بذيل",
+    "dwb": "انحياز يومي/أسبوعي", "dr_valid": "مدى تداول خارجي سليم",
+    "dol_untested": "جيب السحب غير مختبر", "breaker_violated": "كاسر مخترق بلا إعادة اختبار",
+    "entry_zone": "منطقة الدخول", "zone_kind": "نوع المنطقة",
 }
 
 

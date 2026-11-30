@@ -122,6 +122,15 @@ def test_admin_signal_proof_publish_no_nameerror_and_shows_live_pips(isolated_db
         "fetch_candles",
         lambda symbol, interval, api_key="", outputsize=120, use_cache=True: {"values": candles, "source": "mock"},
     )
+    # v8.17.28 — the tick is sovereign: pin the LIVE tick to the candle-
+    # aligned price so the mock world stays consistent (on CI the real
+    # spot-ref quote would leak in and honestly beat the fixture).
+    monkeypatch.setattr(
+        market_data,
+        "execution_quote",
+        lambda *a, **k: {"ok": True, "price": 4545.0, "provider": "biquote",
+                         "observed_at": "2026-11-30T18:00:00Z", "source": "LIVE"},
+    )
     with db.conn() as c:
         c.execute(
             """INSERT INTO signals
@@ -152,6 +161,13 @@ def test_admin_signal_proof_publish_no_nameerror_and_shows_live_pips(isolated_db
 
 def test_chart_scheduler_settings_and_send_now(isolated_db, monkeypatch):
     candles = _sample_xau_sell_candles(entry=4555.0, current=4545.0)
+    # v8.17.28 — same tick pin as the proof-publish sibling above.
+    monkeypatch.setattr(
+        market_data,
+        "execution_quote",
+        lambda *a, **k: {"ok": True, "price": 4545.0, "provider": "biquote",
+                         "observed_at": "2026-11-30T18:00:00Z", "source": "LIVE"},
+    )
     monkeypatch.setattr(
         market_data,
         "fetch_candles",

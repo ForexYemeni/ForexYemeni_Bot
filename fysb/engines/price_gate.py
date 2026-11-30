@@ -321,16 +321,30 @@ def anchor(internal: str = "XAUUSD", force: bool = False) -> dict:
                "refs_status": {k: {kk: vv for kk, vv in v.items() if kk != "epoch"}
                                for k, v in REF_STATUS.items()}}
 
-    # v8.17.21 — TRUE-MARKET MEDIAN ANCHOR (report #13: the owner's platform
-    # AND Bybit showed 3,645 while the bot's headline read 3,633.99 — the
-    # v8.17.16 «keyed-crowned» rule handed the anchor to the ONE layer that
-    # was itself the outlier, ~11$ off every other live reference). The crown
-    # is ABOLISHED: the anchor is the outlier-trimmed median of the live
-    # NON-VENUE references (gold-ref / fx-ref / keyed); venue tokens (bybit
-    # spot tokens / paxg / linear) may AGREE — lifting VERIFIED — but can
-    # never outvote a real reference (the owner's oath, report #9, intact).
-    # Any layer that strays from the pack — keyed or venue — is trimmed by
-    # the majority; the majority is the market.
+    # v8.17.25 — OWNER DECREE (final): TwelveData IS the gold/metals basis.
+    # Report #14's simultaneous screenshots proved the public-reference pack
+    # (gold-api/yahoo ~3,667) diverges from the owner's platform (3,638) while
+    # the keyed TD feed tracks it — so the owner commanded a SINGLE primary:
+    # when the keyed reference is alive it IS the anchor (VERIFIED when any
+    # other real reference agrees within the corridor, else SINGLE honest).
+    # Venue tokens still never price (decree #9 intact); the trimmed-median
+    # ladder remains only when TD is dead.
+    keyed_px = next((float(p) for n, p in srcs if n == "keyed"), None)
+    if keyed_px and math.isfinite(keyed_px) and keyed_px > 0:
+        others = [p for n, p in srcs if n != "keyed"]
+        agree = [p for p in others if abs(p - keyed_px) <= _tol(keyed_px)]
+        if agree:
+            a.update({"price": keyed_px, "verified": True, "tier": "VERIFIED",
+                      "note": f"الأساس: تغذية المالك المفتاحية (TD) الحية + موافقة {len(agree)} مرجع — السعر موثّق"})
+            _persist_anchor(a)
+            _cache[internal] = {"t": now, "a": a}
+            return a
+        a.update({"price": keyed_px, "verified": False, "tier": "SINGLE",
+                  "note": "الأساس: تغذية المالك المفتاحية (TD) الحية — مراجع أخرى غير موافقة، والأوامر بموافقة السلسلة"})
+        _cache[internal] = {"t": now, "a": a}
+        return a
+
+    # v8.17.21 median ladder — only when TD is dead (failover net intact).
     venue = {"bybit-linear", "paxg-token"}
     base = [(n, p) for n, p in srcs if n not in venue]
     venue_refs = [p for n, p in srcs if n in venue]

@@ -169,12 +169,14 @@ def test_04_anchor_real_spot_priority_over_bybit_tokens():
     # v8.17.21 — the TRUE-MARKET MEDIAN contract: venue tokens never outvote
     # a real reference; the anchor is the outlier-trimmed median of the real
     # references (the crown of any single layer — keyed or venue — is gone).
+    # v8.17.25 — keyed TD is the CROWNED basis (owner decree); venue tokens
+    # may agree (VERIFIED) but the price stays TD's (venue never prices).
     cases = [
         # (sources, expected_price, expected_tier)
         ([("keyed", 3648.0), ("bybit-linear", 3660.5)], 3648.0, "SINGLE"),
-        ([("keyed", 3648.0), ("paxg-token", 3652.0)], 3648.0, "VERIFIED"),
+        ([("keyed", 3648.0), ("paxg-token", 3649.5)], 3648.0, "VERIFIED"),
         ([("gold-ref", 3648.0), ("keyed", 3648.5), ("bybit-linear", 3662.0)],
-         3648.25, "VERIFIED"),
+         3648.5, "VERIFIED"),
     ]
     for srcs, exp_px, exp_tier in cases:
         pg._cache.clear()

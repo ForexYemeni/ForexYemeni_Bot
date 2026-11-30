@@ -78,10 +78,11 @@ class PreferredProviderTests(unittest.TestCase):
 
     def test_goldapi_never_serves_candles(self):
         # Honest rule: the spot reference has no candles anywhere.
-        # v8.14.1: fx-ref (XAUUSD=X true spot) FIRST in the gold candle chain
+        # v8.17.25: TD first by decree; the GOLDAPI preference is ignored
+        # (spot-ref is not a candle leg) so the decree order stands.
         self.assertEqual(
             md._ordered_chain(md._CANDLE_CHAINS["gold"], "GOLDAPI", True),
-            ["fx-ref", "venue-gold", "bybit-gold", "twelvedata"])
+            ["twelvedata", "fx-ref", "venue-gold", "bybit-gold"])
 
 
 class _U(dict):

@@ -9,6 +9,7 @@ rendered through the Arabic name maps, and the data source is shown as a
 neutral "بيانات السوق اللحظية" (provider names are never exposed).
 """
 from fysb import instruments
+from fysb.engines import true_price
 from fysb.theme import (DIRECTION_EMOJI, ICON, ar_reason as theme_ar_reason, bar, card, dir_badge, esc,
                         expandable, footer, human_dt, is_signal_closed, rich,
                         signal_status_ar, signal_status_badge, status_ar, status_badge,
@@ -156,6 +157,14 @@ def render_analysis_card(an: dict, market_row=None) -> str:
                 f"📱 <b>تقريب منصات التداول (CFD):</b> <code>{fmt_sym_price(an['symbol'], float(_cfd), market_row)}</code> — للعلم فقط، غير موثَّق ولا يدخل التحليل")
         except (TypeError, ValueError):
             pass
+    # v8.17.24 — TRUE_LIVE_PRICE_ENGINE status line: explicit data status,
+    # price type, and the honest Bid/Ask statement (public refs are Last-only).
+    if an.get("live_quote") and an.get("price_status"):
+        _w = true_price.word_of(str(an.get("price_status")))
+        _age = an.get("price_age_s")
+        _age_txt = f" · عمر المرساة: {int(_age)}ث" if isinstance(_age, (int, float)) else ""
+        price_block.append(
+            f"🏷 <b>حالة البيانات:</b> {_w} · نوع السعر: Last{_age_txt} · Bid/Ask غير متوفرين من المراجع العامة")
     if an.get("market_open") is False:
         price_block.append("🔴 <b>السوق مغلق حالياً</b> — التحليل على آخر أسعار إغلاق فعلية (لا تخمين).")
     # v8.17.12 — honest gate stamp: a degraded gate tier is VISIBLE on the

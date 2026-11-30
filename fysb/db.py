@@ -984,6 +984,8 @@ DEFAULT_SETTINGS = {
     "twelvedata_api_key_enc": "",
     "bybit_api_key_enc": "",
     "ta_cycle_last_start_epoch": "0",
+    "price_gate_tol_abs": "6.0",
+    "price_gate_tol_ratio": "0.0025",
 }
 
 SEED_MARKETS = [

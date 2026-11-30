@@ -218,8 +218,21 @@ def _fetch_sources(internal: str) -> list[tuple[str, float]]:
     return out
 
 
+def _tol_setting(key: str, default: float) -> float:
+    """v8.17.24 — deviation-guard tolerances are ADMIN-ADJUSTABLE via the
+    settings store (price_gate_tol_abs / price_gate_tol_ratio); unset keys
+    fall back to the code constants (behaviour unchanged by default)."""
+    try:
+        raw = db.get_setting(key, "")
+        return float(raw) if str(raw).strip() else float(default)
+    except (TypeError, ValueError):
+        return float(default)
+
+
 def _tol(price: float) -> float:
-    return max(GATE_TOL_ABS, GATE_TOL_RATIO * float(price))
+    abs_t = _tol_setting("price_gate_tol_abs", GATE_TOL_ABS)
+    ratio_t = _tol_setting("price_gate_tol_ratio", GATE_TOL_RATIO)
+    return max(abs_t, ratio_t * float(price))
 
 
 # v8.17.21 — the ANCHOR corridor is deliberately tighter than the trade-level
@@ -528,7 +541,8 @@ def check_close(internal: str, close: float, age_seconds: float = 0.0) -> None:
     tier = a.get("tier")
     m = mode()
     slack = min(_AGE_SLACK_MAX, _AGE_SLACK_PER_H * max(0.0, age_seconds) / 3600.0)
-    tol = max(GATE_TOL_ABS, (GATE_TOL_RATIO + slack) * base)
+    tol = max(_tol_setting("price_gate_tol_abs", GATE_TOL_ABS),
+              (_tol_setting("price_gate_tol_ratio", GATE_TOL_RATIO) + slack) * base)
     if abs(px - base) <= tol:
         return
     if m == "open":

@@ -327,7 +327,7 @@ _BYBIT_ENV_HOSTS: tuple[tuple[str, str], ...] = (
 _BYBIT_RET_HINTS = {
     10002: "وقت الطلب منحرف عن Bybit (10002) — أعد الفحص بعد دقيقة",
     10003: "Bybit لا يعرف هذا المفتاح على أي بيئة (10003)",
-    10004: "التوقيع غير مطابق (10004)",
+    10004: "التوقيع غير مطابق (10004) — إن كنت على آخر نسخة فالسرّ لا يطابق هذا المفتاح: أنشئ مفتاحاً جديداً وانسخ المفتاح والسرّ معاً بزر النسخ",
     10005: "المفتاح لا يملك صلاحية هذا النداء (10005) — أنشئ مفتاحاً بصلاحية قراءة",
     10006: "تجاوز حد الطلبات (10006) — أعد الفحص بعد دقيقة",
     10010: "المفتاح معلّق أو مقيَّد (10010) — راجع قائمة API Management",
@@ -335,12 +335,19 @@ _BYBIT_RET_HINTS = {
 
 
 def _bybit_signed_query_api(host: str, key: str, secret: str) -> dict:
-    """ONE signed GET /v5/user/query-api against `host` (v8.17.18 env probe)."""
+    """ONE signed GET /v5/user/query-api against `host`.
+
+    v8.17.19 — pybit-canonical signing: the query string is built in SORTED
+    key order (api_key < recv_window < timestamp) and the signature is
+    computed over EXACTLY the bytes transmitted (ts + api_key + recv_window
+    + that same sorted query, sent verbatim). The old order (api_key,
+    timestamp, recv_window) is a well-formed but non-canonical string — the
+    first KNOWN key exposed it as retCode 10004 «Error sign»."""
     import hashlib
     import hmac as _hmac
     ts = str(int(time.time() * 1000))
     recv = "5000"
-    query = f"api_key={key}&timestamp={ts}&recv_window={recv}"
+    query = f"api_key={key}&recv_window={recv}&timestamp={ts}"
     sign = _hmac.new(secret.encode(), f"{ts}{key}{recv}{query}".encode(),
                      hashlib.sha256).hexdigest()
     url = (host + "/v5/user/query-api?" + query + f"&sign={sign}")

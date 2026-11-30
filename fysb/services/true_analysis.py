@@ -1288,14 +1288,17 @@ def render_monitoring_started_banner(res: dict) -> str:
         extra_shield = "▎🛡 <b>فلتر منع المطاردة:</b> الشمعة الأخيرة ممتدة حالياً — بانتظار إعادة اختبار نظيفة لدخول احترافي.\n"
 
     return (
-        f"\n\n👁‍🗨 <b><u>رادار تحليل ForexYemeni المؤسسي v8.5 — مفعّل الآن</u></b>\n"
+        f"\n\n👁‍🗨 <b><u>بطاقة التحقق الحي — رادار تحليل ForexYemeni الحقيقي</u></b>\n"
         f"<blockquote>"
-        f"▎🛡 <b>أراقب الشارت عنك لحظة بلحظة بأعلى دقة مؤسسية!</b>\n"
+        f"▎🔍 <b>يعمل الآن على التحقق من الثبات والتأكيد</b> على الشارت الحقيقي — "
+        f"لا تخمين ولا شموع نصف مكتملة: <b>إشارات حقيقية وتأكيدات حقيقية فقط</b>.\n"
         f"{entry_line}"
-        f"▎2️⃣ تأكيد الإغلاق الفعلي على <b>{esc(mon['confirm_tf'])}</b> دون كسر الإبطال <code>{fmt(mon['invalidation_px'])}</code>\n"
-        f"▎3️⃣ إرسال <b>إشارتك الحقيقية الخاصة + الشارت المحدّث</b> فور اكتمال الشرطين تلقائياً.\n"
+        f"▎2️⃣ <b>التأكيد:</b> إغلاق فعلي لشمعة <b>{esc(mon['confirm_tf'])}</b> ثابتاً في الاتجاه دون كسر الإبطال <code>{fmt(mon['invalidation_px'])}</code>\n"
+        f"▎3️⃣ <b>الإصدار:</b> فور اكتمال الشرطين تُرسل لك <b>إشارتك الحقيقية الخاصة + الشارت المحدّث</b> تلقائياً — "
+        f"وأي كسر للإبطال يُلغى الرادار فوراً بحماية صادقة.\n"
         f"{extra_shield}"
-        f"▎🔐 <b>الدروع النشطة:</b> إيقاف تلقائي بعطلة السوق · درع الأخبار القوية · منع مطاردة الشموع · أهداف مرتبطة بالسيولة."
+        f"▎🔐 <b>الدروع النشطة:</b> إيقاف تلقائي بعطلة السوق · درع الأخبار القوية · منع مطاردة الشموع · أهداف مرتبطة بالسيولة.\n"
+        f"▎⏳ <b>نافذة المراقبة:</b> تنتهي تلقائياً بعد <b>{res.get('expires_hours', 24)}</b> ساعة إن لم تكتمل الشروط — بصدق، بلا إشارة مُختلقة."
         f"</blockquote>"
     )
 
@@ -1358,8 +1361,18 @@ async def _deliver_private_signal_with_chart(
                 parse_mode="HTML",
             )
         else:
+            # v8.17.29 — a long card is split LUXURIOUSLY: the chart carries a
+            # short PLAIN headline (HTML-stripped — never a broken tag soup),
+            # and the full formatted card lands as its own message.
+            import re as _re
+            import html as _html
+            head = _html.unescape(_re.sub(r"<[^>]+>", " ", cap))
+            head = " ".join(head.split())[:200].strip()
             if png:
-                await bot.send_photo(chat_id=uid, photo=io.BytesIO(png))
+                await bot.send_photo(
+                    chat_id=uid, photo=io.BytesIO(png),
+                    caption=(head + "…" if len(head) >= 200 else head),
+                )
             msg = await bot.send_message(chat_id=uid, text=cap, reply_markup=markup, parse_mode="HTML")
         if msg and getattr(msg, "message_id", None):
             with db.tx() as c:
@@ -1369,6 +1382,10 @@ async def _deliver_private_signal_with_chart(
                 )
     except Exception as exc:
         log.warning("true_analysis deliver failed for uid=%s sig=%s: %s", uid, sig.get("id"), exc)
+
+
+_RADAR_CAP = 150               # v8.17.29 — was 60 newest-first: subscribers grew,
+_RADAR_FETCH_BATCH = 8         # and monitors beyond #60 were NEVER checked again.
 
 
 async def poll_active_monitors(bot, *, now_dt: datetime | None = None) -> dict:
@@ -1384,6 +1401,22 @@ async def poll_active_monitors(bot, *, now_dt: datetime | None = None) -> dict:
       - Anti-Chase Filter: rejects overextended spike candles (> 1.8x ATR).
       - High-Impact News Guard: holds final signal trigger during NFP/CPI/FOMC window.
       - Cancels immediately on real closed-candle invalidation or expiry.
+
+    v8.17.29 — «الرادار الملكي المتنفس»:
+      * FAIR ROTATION: oldest-checked-first over a 150 cap — a monitor can
+        never starve behind newer ones again (the LIMIT-60 newest-first trap).
+      * BOUNDARY ALIGNMENT: a monitor whose check timeframe has not closed a
+        NEW bar since its last check is skipped WITHOUT any network call —
+        checks land right after their own candle boundaries (≤60s from close)
+        and idle monitors cost zero fetches.
+      * PARALLEL PREFETCH: candles for due monitors are fetched in fixed
+        batches of 8 (the network is the cost; the DB stays serial).
+      * TICK PRICE: the stored display price comes from the live provider
+        tick (BiQuote-first) with the candle close as honest fallback.
+      * ROYAL CYCLE LIFECYCLE ON CHANNELS: when the monitored radar belongs
+        to the owner's self-driving cycle, its milestones (stage confirm,
+        real signal + chart, invalidation/expiry) reach the linked channels —
+        the analysis, its signals and its tracking, 100%.
     """
     summary = {
         "checked": 0,
@@ -1394,12 +1427,14 @@ async def poll_active_monitors(bot, *, now_dt: datetime | None = None) -> dict:
         "paused_market_closed": 0,
         "paused_news": 0,
         "anti_chase_blocked": 0,
+        "not_due": 0,
     }
     _sync_completed_signal_monitors()
     with db.conn() as c:
         mons = [dict(r) for r in c.execute(
             "SELECT * FROM analysis_monitors WHERE status IN ('WATCHING_STABILITY','WATCHING_CONFIRM') "
-            "ORDER BY id ASC LIMIT 60"
+            "ORDER BY COALESCE(last_checked_at,'') ASC LIMIT ?",
+            (_RADAR_CAP,),
         ).fetchall()]
     if not mons:
         return summary
@@ -1407,6 +1442,8 @@ async def poll_active_monitors(bot, *, now_dt: datetime | None = None) -> dict:
     now = now_dt or _now_utc()
     now_iso = now.isoformat()
 
+    # ---- PHASE 1 — cheap gates + boundary due filter (no network at all) ----
+    due: list[dict] = []
     for m in mons:
         summary["checked"] += 1
         mid = int(m["id"])
@@ -1454,26 +1491,80 @@ async def poll_active_monitors(bot, *, now_dt: datetime | None = None) -> dict:
                     pass
             continue
 
-        psym = (mrow_d["provider_symbol"] if mrow_d else sym)
-        fmt = lambda v: instruments.fmt_price(sym, float(v or 0.0), mrow_d)
-
         st = str(m["status"]).upper()
         check_tf = str(m["stability_tf"] if st == "WATCHING_STABILITY" else m["confirm_tf"]).upper()
         iv = _TF_TO_INTERVAL.get(check_tf, "15min")
 
-        try:
-            payload = await asyncio.to_thread(
-                market_data.fetch_candles, psym, iv, config.market_api_key(), 80, True
-            )
-            candles = list(payload.get("values") or [])
-        except Exception as exc:
-            log.debug("true_analysis fetch skipped for %s/%s: %s", sym, check_tf, exc)
-            continue
+        # 2. v8.17.29 — BOUNDARY ALIGNMENT (quiet-grid law): while the last
+        # pulse ended in a QUIET heartbeat (no paused shields) and the check
+        # timeframe's next candle-close boundary has not passed yet, there is
+        # provably NO new closed candle to judge — skip early, zero fetches.
+        # Any paused state (anti-chase / news) or a passed boundary re-opens
+        # full evaluation, so the v842/v850 regression contracts stay intact.
+        tf_sec = _TF_SECONDS.get(check_tf, 900)
+        last_chk = _parse_utc(m.get("last_checked_at") or "")
+        if last_chk is not None:
+            nxt_close = datetime.fromtimestamp(
+                (int(last_chk.timestamp()) // tf_sec) * tf_sec + tf_sec, tz=timezone.utc)
+            if now < nxt_close and not str(m.get("pause_alert_key") or ""):
+                summary["not_due"] += 1
+                continue
 
+        psym = (mrow_d["provider_symbol"] if mrow_d else sym)
+        due.append({"m": m, "mid": mid, "uid": uid, "sym": sym,
+                    "mrow_d": mrow_d, "st": st, "check_tf": check_tf, "psym": psym, "iv": iv})
+
+    if not due:
+        return summary
+
+    # ---- PHASE 2 — parallel candle prefetch in fixed batches (network = cost) ----
+    fetched: dict[int, list[dict]] = {}
+    for i in range(0, len(due), _RADAR_FETCH_BATCH):
+        batch = due[i:i + _RADAR_FETCH_BATCH]
+        try:
+            results = await asyncio.gather(*[
+                asyncio.to_thread(
+                    market_data.fetch_candles, d["psym"], d["iv"], config.market_api_key(), 80, True
+                ) for d in batch
+            ], return_exceptions=True)
+        except Exception:
+            continue
+        for d, r in zip(batch, results):
+            if isinstance(r, BaseException):
+                log.debug("true_analysis fetch skipped for %s/%s: %s", d["sym"], d["check_tf"], r)
+                continue
+            vals = list((r or {}).get("values") or [])
+            if vals:
+                fetched[int(d["mid"])] = vals
+
+    # ---- PHASE 3 — sequential evaluation (DB writes stay serial & honest) ----
+    for d in due:
+        m = d["m"]
+        mid = d["mid"]
+        uid = d["uid"]
+        sym = d["sym"]
+        mrow_d = d["mrow_d"]
+        st = d["st"]
+        check_tf = d["check_tf"]
+        candles = fetched.get(mid)
         if not candles:
             continue
 
-        last_px = float(candles[-1].get("close") or 0.0)
+        fmt = lambda v: instruments.fmt_price(sym, float(v or 0.0), mrow_d)
+
+        # v8.17.29 — the stored display price is the LIVE TICK (owner decree:
+        # never the last candle close presented as a price); the close is the
+        # honest fallback when no fresh tick exists.
+        last_px = 0.0
+        try:
+            _lq = market_data.execution_quote(d["psym"])
+            if _lq.get("ok"):
+                last_px = float(_lq.get("price") or 0.0)
+        except Exception:
+            last_px = 0.0
+        if last_px <= 0:
+            last_px = float(candles[-1].get("close") or 0.0)
+
         created_dt = _parse_utc(m.get("created_at") or "")
         min_close_dt = created_dt if st == "WATCHING_STABILITY" else None
         min_open_dt = None
@@ -1508,6 +1599,22 @@ async def poll_active_monitors(bot, *, now_dt: datetime | None = None) -> dict:
             atr=atr_ref,
         )
 
+        # v8.17.29 — the royal cycle's channel hooks (lazy import: ta_cycle
+        # imports this module at the top — a module-level import would cycle).
+        def _is_cycle_monitor() -> bool:
+            try:
+                from fysb.services import ta_cycle as _tc
+                return mid == int(_tc._get("ta_cycle_monitor_id") or 0)
+            except Exception:
+                return False
+
+        async def _cycle_note(text: str) -> None:
+            try:
+                from fysb.services import ta_cycle as _tc
+                await _tc.cycle_note_to_channels(bot, text)
+            except Exception:
+                pass
+
         # Invalidation -> cancel immediately and alert user!
         if res["state"] == "INVALIDATED":
             win_txt = f" ({res.get('window_lbl')})" if res.get("window_lbl") else ""
@@ -1532,6 +1639,10 @@ async def poll_active_monitors(bot, *, now_dt: datetime | None = None) -> dict:
                     )
                 except Exception:
                     pass
+            if _is_cycle_monitor():
+                await _cycle_note(
+                    f"⛔ <b>الدورة الذاتية — أُبطلت فكرة {esc(sym)}</b>\n"
+                    f"▎أغلقت شمعة {esc(check_tf)} عند <code>{fmt(res['close'])}</code> خلف الإبطال — الرادار توقف بحماية حقيقية.")
             continue
 
         # Anti-Chase Spike Filter (v8.5.0) -> DO NOT chase blow-off candle!
@@ -1603,6 +1714,11 @@ async def poll_active_monitors(bot, *, now_dt: datetime | None = None) -> dict:
                         )
                     except Exception:
                         pass
+                if _is_cycle_monitor():
+                    await _cycle_note(
+                        f"✅ <b>الدورة الذاتية — تأكيد المرحلة 1</b>\n"
+                        f"▎{esc(sym)}: تأكد إغلاق شمعة {esc(m['stability_tf'])} بجسم <b>{res['body_pct']:.0f}%</b> "
+                        f"({trig_ar}) — بانتظار تأكيد {esc(m['confirm_tf'])}.")
                 continue
 
             # High-Impact News Guard (v8.5.0) before firing final live signal!
@@ -1702,6 +1818,17 @@ async def poll_active_monitors(bot, *, now_dt: datetime | None = None) -> dict:
                     (res["candle_ts"], int(sig["id"]), now_iso, confirmed_entry, reason, now_iso, mid),
                 )
             summary["signals_fired"] += 1
+            is_cycle = _is_cycle_monitor()
+            if is_cycle:
+                # v8.17.29 — the cycle's REAL signal reaches the linked channels:
+                # registered in signal_deliveries (user_id<=0) so the tracker's
+                # TP1/TP2/TP3/SL alerts mirror to them automatically (tracking
+                # 100%), plus the signal card + chart broadcast right now.
+                try:
+                    from fysb.services import ta_cycle as _tc
+                    _tc.register_cycle_channels_for_signal(int(sig["id"]))
+                except Exception:
+                    pass
             if bot:
                 await _deliver_private_signal_with_chart(
                     bot, uid, sig,
@@ -1713,6 +1840,12 @@ async def poll_active_monitors(bot, *, now_dt: datetime | None = None) -> dict:
                     trigger_kind=trig_kind,
                     tp_grounded=bool(live_plan.get("tp_grounded")),
                 )
+                if is_cycle:
+                    try:
+                        from fysb.services import ta_cycle as _tc
+                        await _tc.broadcast_signal_to_channels(bot, sig, candles)
+                    except Exception:
+                        pass
             continue
 
         # Still waiting -> update heartbeat quietly

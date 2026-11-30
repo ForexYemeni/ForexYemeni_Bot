@@ -71,6 +71,7 @@ def _recording_urlopen(default_payload: dict):
 def _clean():
     pg._cache.clear()
     pg._TD_REF_CACHE.update(px=None, t=0.0)
+    pg._BQ_REF_CACHE.update(px=None, t=0.0)   # v8.17.26 — biquote ref cache
     config._BYBIT_KEY_CACHE.update(v="", t=0.0)
     md._cache.clear()
     md._fail_streak.clear()

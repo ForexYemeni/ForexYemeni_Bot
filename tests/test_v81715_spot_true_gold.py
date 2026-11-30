@@ -118,8 +118,9 @@ def _clean():
     md.provider_health.reset()
     pg._cache.clear()
     pg._TD_REF_CACHE.update(px=None, t=0.0)
-    yield
-    md._cache.clear()
+    pg._BQ_REF_CACHE.update(px=None, t=0.0)   # v8.17.26 — the 60s biquote
+    yield                                     # reference cache must never
+    md._cache.clear()                         # leak a LIVE tick into tests
 
 
 @pytest.fixture

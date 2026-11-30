@@ -743,6 +743,18 @@ def render_analysis_caption(an: dict, market_row=None) -> str:
     kz_txt = f" · 🕒 جلسة {kz_map.get(kz_raw, kz_raw)}" if kz_raw else ""
     filled = max(0, min(10, round(quality / 10)))
     qbar = "🟩" * filled + "⬜" * (10 - filled)
+    # v8.17.10 — the caption NEVER labels an old candle close «السعر الحي»:
+    # live quote → live label + the candle basis beside it when they diverge;
+    # no live quote → the close is labeled as exactly that, with its time.
+    close_v = float(an.get("candle_close") or 0.0)
+    close_time = str(an.get("candle_time") or "")
+    basis_line = ""
+    if an.get("live_quote") and close_v > 0 and abs(price - close_v) > max(6.0, close_v * 0.0025):
+        basis_line = (f"\n▎🕯 أساس التحليل (آخر إغلاق): <code>"
+                      f"{instruments.fmt_price(sym, close_v, market_row)}</code>"
+                      + (f" · {close_time}" if close_time else ""))
+    if not an.get("live_quote") and close_time:
+        kz_txt = f"{kz_txt} · 🕯 وقت الإغلاق: {close_time}"
     setup = cd.get("setup") or {}
     setup_line = ""
     if setup and float(setup.get("entry") or 0) > 0 and float(setup.get("stop") or 0) > 0:
@@ -768,7 +780,8 @@ def render_analysis_caption(an: dict, market_row=None) -> str:
             f"👑 <b>{config.BRAND} · الشارت التحليلي المؤسسي الفاخر</b>\n"
             f"<blockquote>"
             f"▎📊 السوق: <b>{_esc(sym)}</b> · الإطار: <b>{_esc(tf)}</b>\n"
-            f"▎💵 السعر الحي: <code>{px_str}</code>{kz_txt}\n"
+            f"▎💵 {'السعر الحي' if an.get('live_quote') else 'إغلاق شمعة التحليل'}: <code>{px_str}</code>{kz_txt}\n"
+            f"{basis_line}"
             f"▎🧭 الاتجاه: <b>{dir_badge}</b>\n"
             f"▎⭐ جودة السياق: <b>{quality}/100</b> {qbar}\n"
             f"▎📈 مؤشر RSI(14): <b>{rsi_v:.1f}</b> · المنهجية: <b>{_esc(str(an.get('strategy_name') or 'مؤسسي شامل')[:48])}</b>"

@@ -12,9 +12,15 @@ from __future__ import annotations
 import hashlib
 import io
 from datetime import datetime, timezone
+from pathlib import Path
 
 from fysb import config
 from fysb.ui.charts import live_signal_metrics
+# v8.17.27 — the canonical shaper: any payload field may carry Arabic
+# (strategy names, slice labels, owner-edited attributions) — every
+# variable-driven string is shaped before it touches a PNG board. The
+# idempotence guard inside _ar makes double-shaping impossible.
+from fysb.ui.update_emblem import _ar
 
 try:
     from PIL import Image, ImageDraw, ImageFont
@@ -39,12 +45,19 @@ TEXT_MAIN = (241, 245, 249, 255)
 TEXT_MUTED = (148, 163, 184, 255)
 LINE_SUB = (36, 47, 68, 255)
 
+_ASSETS_FONTS = Path(__file__).resolve().parent / "assets" / "fonts"
+# v8.17.27 — bundled Arabic-capable Tajawal FIRST (same law as charts.py):
+# DejaVu/Liberation/Roboto have NO Arabic glyphs — Arabic on the share &
+# digest cards rendered as tofu boxes or reversed. Bundled = correct everywhere.
 _BOLD_FONTS = (
+    str(_ASSETS_FONTS / "Tajawal-Bold.ttf"),
+    str(_ASSETS_FONTS / "Tajawal-Regular.ttf"),
     "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
     "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
     "/system/fonts/Roboto-Bold.ttf",
 )
 _REG_FONTS = (
+    str(_ASSETS_FONTS / "Tajawal-Regular.ttf"),
     "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
     "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
     "/system/fonts/Roboto-Regular.ttf",
@@ -253,7 +266,9 @@ def render_pnl_share_card(payload: dict) -> bytes | None:
     is_buy = direction in ("BUY", "LONG")
     dir_col = EMERALD if is_buy else CRIMSON
     dir_bg = EMERALD_SOFT if is_buy else CRIMSON_SOFT
-    strat = str(payload.get("strategy") or "ROYAL").upper()
+    # v8.17.27 — payload fields may carry Arabic (manual studio strategies,
+    # owner-edited labels): shaped here, tofu-free Tajawal draws them right.
+    strat = _ar(str(payload.get("strategy") or "ROYAL").upper())
     tf = str(payload.get("timeframe") or "M15").upper()
 
     draw.text((56, 152), sym, font=f_sym, fill=TEXT_MAIN)
@@ -292,7 +307,7 @@ def render_pnl_share_card(payload: dict) -> bytes | None:
     entry_str = _fmt_px(payload.get("entry"))
     exit_str = _fmt_px(payload.get("exit_price"))
     target_str = _fmt_px(payload.get("tp3") or payload.get("tp1") or payload.get("sl"))
-    status_str = str(payload.get("tp_label") or ("WIN" if is_win else "CLOSED")).upper()[:14]
+    status_str = _ar(str(payload.get("tp_label") or ("WIN" if is_win else "CLOSED")).upper()[:14])
 
     cards_data = [
         ("ENTRY PRICE", entry_str, GOLD_BRIGHT),
@@ -316,7 +331,7 @@ def render_pnl_share_card(payload: dict) -> bytes | None:
     fy0 = 498
     draw.rounded_rectangle([54, fy0, W - 54, H - 46], radius=20, fill=(12, 17, 28, 240), outline=(212, 175, 55, 130), width=1)
     ref_link = str(payload.get("ref_link") or f"t.me/{brand}Bot").strip()
-    ref_label = str(payload.get("ref_label") or "JOIN THE ROYAL INSTITUTIONAL TRADING DESK").strip()
+    ref_label = _ar(str(payload.get("ref_label") or "JOIN THE ROYAL INSTITUTIONAL TRADING DESK").strip())
 
     _draw_ref_matrix(draw, 80, fy0 + 24, 88, ref_link)
     draw.text((196, fy0 + 26), ref_label, font=f_pill, fill=GOLD_BRIGHT)
@@ -362,9 +377,13 @@ def render_performance_digest_card(digest: dict) -> bytes | None:
     brand = str(config.BRAND or "FOREXYEMENI").upper()
     ts = config.mecca_chart_dt_12h(digest.get("generated_at") or None)
     # v8.14.20 — the exact slice is stamped on the card (only named dimensions)
-    slice_en = str(digest.get("slice_ar") or "").strip()
+    # v8.17.27 — the slice is ARABIC («الذهب فقط»…) and was stamped RAW into a
+    # DejaVu card: reversed + tofu. Shaped by the canonical _ar now; the
+    # «كل الأبعاد» comparison stays on the RAW string (shaped would never match).
+    slice_raw = str(digest.get("slice_ar") or "").strip()
+    slice_en = _ar(slice_raw)
     audit_line = f"VERIFIED SIGNAL PERFORMANCE AUDIT  •  {ts}"
-    if slice_en and slice_en != "كل الأبعاد":
+    if slice_raw and slice_raw != "كل الأبعاد":
         audit_line = f"SLICE: {slice_en}  •  {audit_line}"
 
     draw.text((54, 44), f"{brand}  EXECUTIVE DIGEST", font=f_title, fill=GOLD_BRIGHT)
@@ -408,7 +427,7 @@ def render_performance_digest_card(digest: dict) -> bytes | None:
     else:
         for idx, s in enumerate(strats):
             ry = ly0 + 68 + idx * 54
-            name = str(s.get("strategy") or "MANUAL").upper()[:13]
+            name = _ar(str(s.get("strategy") or "MANUAL").upper()[:13])
             swr = float(s.get("win_rate") or 0.0)
             sr = float(s.get("net_r") or 0.0)
             stotal = int(s.get("total") or 0)

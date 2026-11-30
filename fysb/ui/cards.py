@@ -146,6 +146,16 @@ def render_analysis_card(an: dict, market_row=None) -> str:
     if an.get("live_quote") and str(an.get("symbol") or "").upper().startswith("XAU"):
         price_block.append(
             "⚖️ <b>الأساس:</b> سبوت عالمي موثَّق (إجماع مراجع حقيقية) — قد يختلف عن سعر CFD منصتك بفارق متغير.")
+    # v8.17.23 — «السعر المزدوج الصادق»: the closest public approximation of
+    # platform CFD pricing, fetched live (keyed ✓), INFORMATIONAL only —
+    # never the basis, never the gate. Omitted silently when unavailable.
+    _cfd = an.get("cfd_approx")
+    if _cfd and str(an.get("symbol") or "").upper().startswith("XAU"):
+        try:
+            price_block.append(
+                f"📱 <b>تقريب منصات التداول (CFD):</b> <code>{fmt_sym_price(an['symbol'], float(_cfd), market_row)}</code> — للعلم فقط، غير موثَّق ولا يدخل التحليل")
+        except (TypeError, ValueError):
+            pass
     if an.get("market_open") is False:
         price_block.append("🔴 <b>السوق مغلق حالياً</b> — التحليل على آخر أسعار إغلاق فعلية (لا تخمين).")
     # v8.17.12 — honest gate stamp: a degraded gate tier is VISIBLE on the

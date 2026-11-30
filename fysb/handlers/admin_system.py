@@ -459,21 +459,27 @@ async def admin_bybitkey_clear(q, uid, context, bot):
 
 
 async def admin_bybitkey_test(q, uid, context, bot):
-    await render(q, "🧪 جارٍ فحص المفتاح بنداء خاص موقّع...", None)
+    await render(q, "🧪 جارٍ فحص المفتاح بنداء خاص موقّع (الحقيقي ثم التجريبي والاختباري إن لزم)...", None)
     ok, detail = await afn.run(_bybit_verify_sync)
     await afn.run(audit_log.log, uid, f"bybit_key:test:{'ok' if ok else 'fail'}")
     if ok:
         await admin_bybitkey(q, uid, context, bot,
-                             notice="المفتاح صالح ومفعّل 100% على جميع رموز Bybit — النداء الخاص الموقّع نجح ✅")
+                             notice="المفتاح صالح ومفعّل 100% على جميع رموز Bybit — النداء الخاص الموقَّع نجح ✅")
     else:
-        await admin_bybitkey(q, uid, context, bot,
-                             notice=f"فشل الفحص: {detail} — تأكد من الصيغة KEY:SECRET وصلاحية القراءة ومن IP المسموح في Bybit.")
+        await admin_bybitkey(q, uid, context, bot, notice=f"⛔ {detail}")
 
 
 def _bybit_verify_sync() -> tuple[bool, str]:
+    """v8.17.18 — self-contained diagnosis: Bybit retMsg + the precise Arabic
+    hint (environment / activation / permissions) in ONE panel line."""
     from fysb.engines.market_data import verify_bybit_api
     res = verify_bybit_api()
-    return bool(res.get("ok")), str(res.get("ret_msg") or "غير معروف")[:120]
+    msg = str(res.get("ret_msg") or "غير معروف")[:120]
+    hint = str(res.get("hint") or "")
+    if hint:
+        return bool(res.get("ok")), f"فشل الفحص: {msg} — {hint}"
+    return bool(res.get("ok")), (
+        f"فشل الفحص: {msg} — تأكد من الصيغة KEY:SECRET وصلاحية القراءة ومن IP المسموح في Bybit.")
 
 
 def masked_admin() -> str:

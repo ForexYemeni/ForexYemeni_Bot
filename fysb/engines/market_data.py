@@ -318,40 +318,101 @@ def _bybit_headers() -> dict:
     return {"X-BAPI-API-KEY": key} if key else {}
 
 
-def verify_bybit_api(api_key: str = "", api_secret: str = "") -> dict:
-    """Signed PRIVATE read-only verification of a Bybit API key/secret pair.
+_BYBIT_ENV_HOSTS: tuple[tuple[str, str], ...] = (
+    (config.BYBIT_BASE_URL, "الحقيقي"),
+    ("https://api-demo.bybit.com", "التجريبي Demo"),
+    ("https://api-testnet.bybit.com", "الاختباري Testnet"),
+)
 
-    GET /v5/user/query-api with the standard v5 signature
-    (HMAC-SHA256 of `timestamp\\napi_key\\nrecv_window\\n` in the query string
-    per Bybit v5 private-spec — here the header-sign form: sign over
-    `timestamp + api_key + recv_window` + query). Returns {ok, ret_msg} and
-    NEVER logs or stores the secret."""
+_BYBIT_RET_HINTS = {
+    10002: "وقت الطلب منحرف عن Bybit (10002) — أعد الفحص بعد دقيقة",
+    10003: "Bybit لا يعرف هذا المفتاح على أي بيئة (10003)",
+    10004: "التوقيع غير مطابق (10004)",
+    10005: "المفتاح لا يملك صلاحية هذا النداء (10005) — أنشئ مفتاحاً بصلاحية قراءة",
+    10006: "تجاوز حد الطلبات (10006) — أعد الفحص بعد دقيقة",
+    10010: "المفتاح معلّق أو مقيَّد (10010) — راجع قائمة API Management",
+}
+
+
+def _bybit_signed_query_api(host: str, key: str, secret: str) -> dict:
+    """ONE signed GET /v5/user/query-api against `host` (v8.17.18 env probe)."""
     import hashlib
     import hmac as _hmac
-    key = api_key or config.bybit_api_key()
-    secret = api_secret or config.bybit_api_secret()
-    if not key or not secret:
-        return {"ok": False, "ret_msg": "المفتاح أو السر غير مضبوط"}
     ts = str(int(time.time() * 1000))
     recv = "5000"
     query = f"api_key={key}&timestamp={ts}&recv_window={recv}"
     sign = _hmac.new(secret.encode(), f"{ts}{key}{recv}{query}".encode(),
                      hashlib.sha256).hexdigest()
-    url = (config.BYBIT_BASE_URL + "/v5/user/query-api?" + query
-           + f"&sign={sign}")
-    try:
-        raw = _http_json(url, timeout=10, headers={
-            "X-BAPI-API-KEY": key, "X-BAPI-TIMESTAMP": ts,
-            "X-BAPI-RECV-WINDOW": recv, "X-BAPI-SIGN": sign,
-            "Content-Type": "application/json"})
+    url = (host + "/v5/user/query-api?" + query + f"&sign={sign}")
+    return _http_json(url, timeout=10, headers={
+        "X-BAPI-API-KEY": key, "X-BAPI-TIMESTAMP": ts,
+        "X-BAPI-RECV-WINDOW": recv, "X-BAPI-SIGN": sign,
+        "Content-Type": "application/json"})
+
+
+def verify_bybit_api(api_key: str = "", api_secret: str = "") -> dict:
+    """Signed PRIVATE read-only verification of a Bybit API key/secret pair.
+
+    v8.17.18 — ENVIRONMENT-DETECTING diagnosis: the signed call goes to the
+    MAINNET host first; only when Bybit answers «key unknown» (retCode 10003)
+    the SAME signed probe is retried against the Demo and Testnet hosts, so
+    the panel can tell the owner EXACTLY which environment their key belongs
+    to (demo/testnet keys are invisible to mainnet — the classic «invalid»
+    trap), or that the email-activation link was never clicked. Returns
+    {ok, ret_msg, env, code, hint} and NEVER logs or stores the secret."""
+    key = api_key or config.bybit_api_key()
+    secret = api_secret or config.bybit_api_secret()
+    if not key or not secret:
+        return {"ok": False, "ret_msg": "المفتاح أو السر غير مضبوط",
+                "env": "", "code": -1, "hint": ""}
+    attempts: list[dict] = []
+    found_env = ""
+    last_code = -1
+    last_msg = "غير معروف"
+    for host, env_label in _BYBIT_ENV_HOSTS:
         try:
-            ret_code = int(raw.get("retCode", -1)) if isinstance(raw, dict) else -1
+            raw = _bybit_signed_query_api(host, key, secret)
+        except Exception as e:
+            attempts.append({"env": env_label, "code": -1, "msg": str(e)[:120]})
+            if env_label == "الحقيقي":
+                last_msg = str(e)[:120]
+            continue
+        try:
+            code = int(raw.get("retCode", -1))
         except (TypeError, ValueError):
-            ret_code = -1
-        ok = ret_code == 0
-        return {"ok": ok, "ret_msg": str(raw.get("retMsg", ""))[:120] if isinstance(raw, dict) else "payload"}
-    except Exception as e:
-        return {"ok": False, "ret_msg": str(e)[:120]}
+            code = -1
+        msg = str(raw.get("retMsg", ""))[:120] if isinstance(raw, dict) else "payload"
+        attempts.append({"env": env_label, "code": code, "msg": msg})
+        if env_label == "الحقيقي":
+            last_code, last_msg = code, msg
+        if code == 0:
+            found_env = env_label
+            break
+        if code != 10003:
+            # the key IS known here but something else is wrong — report it
+            # precisely instead of environment-hopping (e.g. 10004/10005).
+            break
+    ok = found_env == "الحقيقي"
+    hint = ""
+    if not ok:
+        demo_ok = any(a["env"] == "التجريبي Demo" and a["code"] == 0 for a in attempts)
+        testnet_ok = any(a["env"] == "الاختباري Testnet" and a["code"] == 0 for a in attempts)
+        if demo_ok:
+            hint = ("هذا المفتاح يعمل فقط على بيئة التداول التجريبي (Demo) — أنشئ مفتاحاً "
+                    "جديداً من الحساب الحقيقي: bybit.com ← صورة الحساب ← API Management "
+                    "(وليس مركز التداول التجريبي)، وسينجح الفحص فوراً")
+        elif testnet_ok:
+            hint = ("هذا المفتاح يعمل فقط على بيئة الاختبار (Testnet) — أنشئ مفتاحاً "
+                    "جديداً من الحساب الحقيقي bybit.com ← API Management")
+        elif last_code == 10003:
+            hint = ("Bybit لا يعرف هذا المفتاح على أي بيئة — السبب المعتاد: رابط تفعيل "
+                    "بريد Bybit لم يُضغط بعد الإنشاء (المفتاح غير منشَّط حتى تضغطه — "
+                    "افحص البريد المزعج)، أو المفتاح محذوف من قائمة API. مفتاحك غير "
+                    "مقيَّد بعنوان IP فالـIP ليس السبب")
+        else:
+            hint = _BYBIT_RET_HINTS.get(last_code, f"ردّ غير متوقع من Bybit ({last_code}): {last_msg}")
+    return {"ok": ok, "ret_msg": last_msg, "env": found_env,
+            "code": last_code, "hint": hint}
 
 
 def parse_interval(code: str) -> str:

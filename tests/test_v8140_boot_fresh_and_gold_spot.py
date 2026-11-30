@@ -92,9 +92,9 @@ def test_xauusd_maps_to_real_spot_yahoo():
 
 
 def test_gold_chain_spot_first():
-    # v8.17.25 OWNER DECREE: TwelveData FIRST (its feed matches the owner's
-    # platform pricing); the v8.14.1 spot/rescue legs become the failover net.
-    assert md._CANDLE_CHAINS["gold"] == ["twelvedata", "fx-ref", "venue-gold", "bybit-gold"]
+    # v8.17.26 OWNER DECREE: BiQuote (MT5 basis) FIRST, TD second; the
+    # v8.14.1 spot/rescue legs become the failover net.
+    assert md._CANDLE_CHAINS["gold"] == ["biquote", "twelvedata", "fx-ref", "venue-gold", "bybit-gold"]
 
 
 def _spot_gold_candles(n=60, base=3665.0):

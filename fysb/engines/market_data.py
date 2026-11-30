@@ -35,7 +35,7 @@ import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from fysb import config, instruments
+from fysb import config, db, instruments
 from fysb.config import log
 from fysb.engines import crypto_ws, provider_health
 
@@ -176,6 +176,65 @@ TWELVEDATA_MAP = {
 FOREX_ONLY = set(YAHOO_FX_MAP.keys())
 
 
+# --- provider: BIQUOTE (v8.17.26 — the owner's primary decree) ---------------
+# Free, keyless MT5-broker feed: real-time tick + OHLC for forex/metals/index
+# CFDs, 15,000 req/min per IP. Basis = MT5 CFD pricing (the owner's platform
+# class). Kept OUT of crypto entirely (crypto stays exchange-first).
+BASE_URL_BQ = "https://biquote.io/api"
+BQ_INTERVALS = {"M5": "5m", "M15": "15m", "H1": "1h", "H4": "4h", "D1": "1d"}
+BQ_SYMBOLS = {"XAUUSD", "XAGUSD", "XPTUSD", "XPDUSD",
+              "EURUSD", "GBPUSD", "USDJPY", "US30", "NAS100"}
+
+
+def fetch_biquote_quote(internal: str) -> dict:
+    """Live MT5-basis tick: mid price + REAL bid/ask (never fabricated) with
+    the venue observation timestamp. Raises on any malformation."""
+    raw = _http_json(f"{BASE_URL_BQ}/{urllib.parse.quote(internal)}", timeout=10)
+    if not isinstance(raw, dict):
+        raise RuntimeError("biquote: payload")
+    px = raw.get("mid")
+    bid, ask = raw.get("bid"), raw.get("ask")
+    if (px is None) and (bid is not None) and (ask is not None):
+        px = (float(bid) + float(ask)) / 2.0
+    px = float(px) if px is not None else 0.0
+    if not math.isfinite(px) or px <= 0:
+        raise RuntimeError("biquote: non-positive price")
+    ts = str(raw.get("time") or raw.get("timestamp") or "")
+    return {"price": px, "bid": (float(bid) if bid is not None else None),
+            "ask": (float(ask) if ask is not None else None),
+            "observed_at": ts, "source": "biquote"}
+
+
+def _fetch_biquote_price(internal: str) -> float:
+    return float(fetch_biquote_quote(internal)["price"])
+
+
+def _fetch_biquote_candles(internal: str, interval: str, outputsize: int) -> list[dict]:
+    """MT5-basis OHLC (mid-built, UTC-aligned, rolling window). The rolling
+    candle is EXCLUDED — only completed bars may feed analysis."""
+    iv = BQ_INTERVALS.get((interval or "").upper())
+    if not iv:
+        raise RuntimeError(f"biquote: unsupported interval {interval}")
+    q = urllib.parse.urlencode({"interval": iv, "limit": max(40, int(outputsize) + 2)})
+    raw = _http_json(f"{BASE_URL_BQ}/{urllib.parse.quote(internal)}/ohlc?{q}", timeout=15)
+    rows = raw.get("candles") if isinstance(raw, dict) else raw
+    if not isinstance(rows, list) or not rows:
+        raise RuntimeError("biquote: empty ohlc")
+    out = []
+    for r in rows[:-1]:                      # drop the rolling bar
+        try:
+            o, h, l, c = float(r["open"]), float(r["high"]), float(r["low"]), float(r["close"])
+            dt = str(r.get("time") or r.get("timestamp") or "")
+        except (TypeError, ValueError, KeyError):
+            continue
+        if not all(math.isfinite(v) and v > 0 for v in (o, h, l, c)):
+            continue
+        out.append({"datetime": dt, "open": o, "high": h, "low": l, "close": c})
+    if len(out) < MIN_CANDLES:
+        raise RuntimeError(f"biquote: insufficient candles {len(out)}")
+    return out
+
+
 def _yahoo_symbol_for(internal: str) -> str | None:
     return (YAHOO_FX_MAP.get(internal) or YAHOO_METAL_MAP.get(internal)
             or YAHOO_EQUITY_MAP.get(internal) or YAHOO_CRYPTO_MAP.get(internal))
@@ -208,8 +267,9 @@ _CANDLE_CHAINS = {
     # spot gold, so spot candles need zero offset fiction and are execution-
     # grade by construction. The offset-futures venue becomes the FALLBACK
     # (its payloads stay PROXY/«للعرض فقط» — signal-grade never), keyed last.
-    "gold":   ["twelvedata", "fx-ref", "venue-gold", "bybit-gold"],
-    "metal":  ["twelvedata", "fx-ref"],
+    # v8.17.26: BiQuote OHLC first (MT5 basis), TwelveData second.
+    "gold":   ["biquote", "twelvedata", "fx-ref", "venue-gold", "bybit-gold"],
+    "metal":  ["biquote", "twelvedata", "fx-ref"],
     "fx":     ["fx-ref", "twelvedata"],
     "equity": ["fx-ref", "twelvedata"],
     "crypto": ["binance", "bybit", "yahoo-crypto", "twelvedata"],
@@ -218,9 +278,11 @@ _QUOTE_CHAINS = {
     # v8.17.25 — OWNER DECREE: TwelveData is the PRIMARY gold/metals basis
     # (its XAU/USD feed matches the owner's platform pricing); the public
     # reference and venue legs become FAILOVER only.
-    "gold":   ["twelvedata", "spot-ref", "venue-gold", "bybit-gold"],
-    "metal":  ["twelvedata", "spot-ref"],
-    "fx":     ["fx-ref", "twelvedata"],
+    # v8.17.26 OWNER DECREE: BiQuote (MT5 basis = the owner's platform class)
+    # FIRST; TwelveData second; the old legs remain the failover net.
+    "gold":   ["biquote", "twelvedata", "spot-ref", "venue-gold", "bybit-gold"],
+    "metal":  ["biquote", "twelvedata", "spot-ref"],
+    "fx":     ["biquote", "fx-ref", "twelvedata"],
     "equity": ["fx-ref", "twelvedata"],
     "crypto": ["binance", "bybit", "twelvedata"],
 }
@@ -228,7 +290,9 @@ _PREFERRED_ALIASES = {
     "GOLD": "spot-ref", "GOLD_API": "spot-ref", "GOLDAPI": "spot-ref",
     "YAHOO": "fx-ref", "YAHOO_FINANCE": "fx-ref", "FX": "fx-ref",
     "PAXG": "venue-gold", "VENUE": "venue-gold", "BINANCE_PAXG": "venue-gold",
-    "TD": "twelvedata",
+    "TD": "twelvedata", "TWELVEDATA": "twelvedata",
+    "BIQUOTE": "biquote", "BQ": "biquote", "MT5": "biquote",
+    "GOLDAPI": "spot-ref",
 }
 
 
@@ -245,6 +309,18 @@ def _class_of(internal: str) -> str | None:
     if internal in YAHOO_EQUITY_MAP:
         return "equity"
     return None
+
+
+def _preferred_provider() -> str:
+    """v8.17.26 — the PANEL-controlled primary provider: the `price_provider`
+    setting (BIQUOTE|TWELVEDATA|SPOT-REF|FX-REF|BINANCE|empty=auto) outranks
+    the env default. Aliases resolve inside _ordered_chain; unknown values
+    degrade to auto exactly like before."""
+    try:
+        v = str(db.get_setting("price_provider", "") or "").strip().upper()
+    except Exception:
+        v = ""
+    return v or config.PRICE_PROVIDER
 
 
 def _ordered_chain(chain: list[str], preferred: str, has_key: bool,
@@ -1083,7 +1159,7 @@ def fetch_candles(symbol: str, interval: str, api_key: str = "", outputsize: int
     from fysb.engines import price_gate as _pgate
     cls = _class_of(internal)
     base_chain = _CANDLE_CHAINS.get(cls, ["twelvedata"] if cls is None else [])
-    chain = _ordered_chain(base_chain, config.PRICE_PROVIDER, config.has_market_api(),
+    chain = _ordered_chain(base_chain, _preferred_provider(), config.has_market_api(),
                            keyed_first=(cls != "crypto"))
     venue = _provider_key(internal) if internal != "XAUUSD" else None
     # v8.11.0 (P2): a SUCCESSFUL but STALE provider response no longer stops the
@@ -1269,6 +1345,13 @@ def fetch_candles(symbol: str, interval: str, api_key: str = "", outputsize: int
                     if not ysym:
                         continue
                     values = _fetch_yahoo_candles(ysym, interval, outputsize)
+                elif provider == "biquote":
+                    if internal not in BQ_SYMBOLS:
+                        continue
+                    vals = _fetch_biquote_candles(internal, interval, outputsize)
+                    provider_health.record_success(provider, (time.monotonic() - t0) * 1000.0)
+                    return _assemble(internal, interval, vals, "MT5-CFD", use_cache,
+                                     cache_key, raw_symbol, provider_name="biquote")
                 elif provider == "twelvedata":
                     values = _fetch_td_candles(_td_symbol(internal, symbol), interval,
                                                config.market_api_key(), outputsize)
@@ -1403,7 +1486,7 @@ def fetch_price(symbol: str, api_key: str = "", use_cache: bool = True) -> dict:
             return out
 
     base_chain = _QUOTE_CHAINS.get(cls, ["twelvedata"] if cls is None else [])
-    chain = _ordered_chain(base_chain, config.PRICE_PROVIDER, config.has_market_api(),
+    chain = _ordered_chain(base_chain, _preferred_provider(), config.has_market_api(),
                            keyed_first=(cls != "crypto"))
     venue = _provider_key(internal) if internal != "XAUUSD" else None
 
@@ -1448,6 +1531,19 @@ def fetch_price(symbol: str, api_key: str = "", use_cache: bool = True) -> dict:
             continue
         t0 = time.monotonic()
         try:
+            if provider == "biquote":
+                if internal not in BQ_SYMBOLS:
+                    continue
+                bq = fetch_biquote_quote(internal)
+                if not _gate_quote(float(bq["price"])):
+                    _mark_failure(provider, internal, "quote", "gate-refused")
+                    continue
+                provider_health.record_success(provider, (time.monotonic() - t0) * 1000.0)
+                return _store_quote(internal, provider,
+                                    {"symbol": symbol, "price": bq["price"],
+                                     "bid": bq.get("bid"), "ask": bq.get("ask"),
+                                     "fetched_at": config.now(), "observed_at": bq.get("observed_at", ""),
+                                     "source": "LIVE", "basis": "MT5-CFD"}, use_cache)
             if provider == "spot-ref":
                 if internal not in GOLD_API_MAP:
                     continue

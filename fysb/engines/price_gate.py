@@ -56,6 +56,8 @@ _cache: dict = {}
 _LAST: dict = {"state": "", "at": 0.0}
 # v8.17.13 — quota-aware keyed-reference cache (see _ref_td).
 _TD_REF_CACHE: dict = {"px": None, "t": 0.0}
+_BQ_REF_TTL = 60.0          # v8.17.26 — biquote reference cache (quota-safe)
+_BQ_REF_CACHE: dict = {"px": None, "t": 0.0}
 _TD_REF_TTL = 60.0          # v8.17.21: 60s (was 300) — a 5-minute keyed cache
                             # poisoned the anchor in fast markets; 1 call/min
                             # stays quota-safe while the reference stays live
@@ -118,6 +120,27 @@ def _ref_yahoo_quote(internal: str) -> float | None:
             return px
     except Exception as e:
         _record_ref("fx-ref-quote", False, err=e)
+    return None
+
+
+def _ref_biquote(internal: str) -> float | None:
+    """v8.17.26 — the OWNER'S PRIMARY reference: the MT5-basis tick (the
+    platform class the owner actually trades/prices on). Free, keyless,
+    15k req/min; a 60s cache mirrors the keyed quota discipline."""
+    now = time.time()
+    px_c = _BQ_REF_CACHE["px"]
+    if px_c and now - _BQ_REF_CACHE["t"] < _BQ_REF_TTL:
+        _record_ref("biquote", True, px_c)
+        return px_c
+    try:
+        from fysb.engines.market_data import _fetch_biquote_price
+        px = float(_fetch_biquote_price(internal))
+        if math.isfinite(px) and px > 0:
+            _BQ_REF_CACHE["px"], _BQ_REF_CACHE["t"] = px, now
+            _record_ref("biquote", True, px)
+            return px
+    except Exception as e:
+        _record_ref("biquote", False, err=e)
     return None
 
 
@@ -207,7 +230,8 @@ def _fetch_sources(internal: str) -> list[tuple[str, float]]:
     if internal != "XAUUSD":
         return []
     out = []
-    for name, fn, needs_sym in (("gold-ref", _ref_goldapi, True),
+    for name, fn, needs_sym in (("biquote", _ref_biquote, True),
+                                ("gold-ref", _ref_goldapi, True),
                                 ("fx-ref-quote", _ref_yahoo_quote, True),
                                 ("keyed", _ref_td, True),
                                 ("bybit-linear", _ref_bybit_linear, False),
@@ -329,18 +353,23 @@ def anchor(internal: str = "XAUUSD", force: bool = False) -> dict:
     # other real reference agrees within the corridor, else SINGLE honest).
     # Venue tokens still never price (decree #9 intact); the trimmed-median
     # ladder remains only when TD is dead.
-    keyed_px = next((float(p) for n, p in srcs if n == "keyed"), None)
-    if keyed_px and math.isfinite(keyed_px) and keyed_px > 0:
-        others = [p for n, p in srcs if n != "keyed"]
-        agree = [p for p in others if abs(p - keyed_px) <= _tol(keyed_px)]
+    # v8.17.26 — the OWNER'S BASIS ladder: biquote (MT5 platform class)
+    # first, then keyed TD; the median ladder remains the failover net.
+    for crown_name, crown_label in (("biquote", "منصات التداول MT5"),
+                                    ("keyed", "المفتاحية (TD)")):
+        crown_px = next((float(p) for n, p in srcs if n == crown_name), None)
+        if not (crown_px and math.isfinite(crown_px) and crown_px > 0):
+            continue
+        others = [p for n, p in srcs if n != crown_name]
+        agree = [p for p in others if abs(p - crown_px) <= _tol(crown_px)]
         if agree:
-            a.update({"price": keyed_px, "verified": True, "tier": "VERIFIED",
-                      "note": f"الأساس: تغذية المالك المفتاحية (TD) الحية + موافقة {len(agree)} مرجع — السعر موثّق"})
+            a.update({"price": crown_px, "verified": True, "tier": "VERIFIED",
+                      "note": f"الأساس: منصات التداول ({crown_label}) الحية + موافقة {len(agree)} مرجع — السعر موثّق"})
             _persist_anchor(a)
             _cache[internal] = {"t": now, "a": a}
             return a
-        a.update({"price": keyed_px, "verified": False, "tier": "SINGLE",
-                  "note": "الأساس: تغذية المالك المفتاحية (TD) الحية — مراجع أخرى غير موافقة، والأوامر بموافقة السلسلة"})
+        a.update({"price": crown_px, "verified": False, "tier": "SINGLE",
+                  "note": f"الأساس: منصات التداول ({crown_label}) الحية — مراجع أخرى غير موافقة، والأوامر بموافقة السلسلة"})
         _cache[internal] = {"t": now, "a": a}
         return a
 

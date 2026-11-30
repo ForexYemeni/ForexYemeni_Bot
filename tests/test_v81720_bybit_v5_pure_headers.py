@@ -97,4 +97,4 @@ def test_06_crypto_keeps_exchange_feeds_first():
 def test_07_no_key_never_puts_keyed_layer_in_chain():
     chain = market_data._ordered_chain(
         list(market_data._QUOTE_CHAINS["gold"]), "", False, keyed_first=True)
-    assert "twelvedata" not in chain and chain[0] == "spot-ref"
+    assert "twelvedata" not in chain and chain[0] == "biquote"

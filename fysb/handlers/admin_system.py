@@ -339,9 +339,64 @@ async def admin_security(q, uid, context, bot):
         lines.append("  لا أحداث أمنية مسجلة.")
     rows_kb = [[kb.btn("🔧 وضع الصيانة", "a:togglemaintenance"),
                 kb.btn(f"🆕 منع الجدد: {'إيقاف' if bn == '1' else 'تفعيل'}", "a:toggleblocknew")],
+               [kb.btn("🏛 مزود أساس الأسعار (BiQuote/TD)", "a:priceprov", style="success")],
                [kb.btn("🔑 مفتاح بيانات الأسعار الموسّع (TwelveData)", "a:sys_tdkey", style="success")],
                [kb.btn("🔐 مفتاح Bybit API", "a:sys_bbkey", style="success")]]
     await render(q, "\n".join(lines), kb.admin_nav(rows_kb), bot)
+
+
+# --- v8.17.26: PRIMARY PRICE PROVIDER control (BiQuote / TwelveData / auto) ---
+_PRICE_PROVIDERS = [
+    ("BIQUOTE", "🏛 BiQuote (MT5 — أساس منصتك) — مجاني بلا مفتاح"),
+    ("TWELVEDATA", "🔑 TwelveData — بجميع الأسواق (مفتاحك)"),
+    ("", "⚪ تلقائي — BiQuote ثم الشبكة الكاملة"),
+]
+
+
+def _price_provider_state_sync() -> str:
+    v = str(db.get_setting("price_provider", "") or "").strip().upper()
+    return {"BIQUOTE": "🏛 BiQuote (MT5) — الأساس الأساسي",
+            "TWELVEDATA": "🔑 TwelveData — الأساس الثانوي/بجميع الأسواق"}.get(v, "⚪ تلقائي")
+
+
+async def admin_price_provider(q, uid, context, bot, notice: str = ""):
+    state_txt = await afn.run(_price_provider_state_sync)
+    lines = [
+        "🏛 <b><u>مزود أساس الأسعار</u></b>",
+        "<blockquote>"
+        "▎اختر المصدر الذي يصبح <b>أساس الذهب والمعادن والفوركس</b> (أسعار + شموع + المرساة)"
+        " — والبقية شبكة احتياط تلقائية\n"
+        "▎🏛 <b>BiQuote</b>: تغذية MT5 الحية (أساس منصات التداول) — مجاني بلا مفتاح، 15 ألف طلب/دقيقة، Bid/Ask حقيقي\n"
+        "▎🔑 <b>TwelveData</b>: يغطي جميع الأسواق (يتطلب مفتاحك المشفّر)\n"
+        "▎📌 الحالة الحالية: <b>{state}</b>\n"
+        "</blockquote>".format(state=state_txt),
+    ]
+    if notice:
+        lines.insert(0, f"<blockquote>✅ {esc(notice)}</blockquote>")
+    rows = [[kb.btn("🏛 الأساس: BiQuote (MT5)", "a:priceprov_biquote", style="success")],
+            [kb.btn("🔑 الأساس: TwelveData", "a:priceprov_td")],
+            [kb.btn("⚪ تلقائي (BiQuote ثم الشبكة)", "a:priceprov_auto")]]
+    await render(q, "\n".join(lines), kb.admin_nav(rows), bot)
+
+
+async def _price_provider_set(q, uid, context, bot, value: str, label: str):
+    db.set_setting("price_provider", value)
+    config.invalidate_bybit_key_cache()   # harmless; also refreshes env-derived caches
+    await afn.run(audit_log.log, uid, f"price_provider:{value or 'auto'}")
+    await admin_price_provider(q, uid, context, bot,
+                               notice=f"تم اعتماد الأساس: {label}")
+
+
+async def admin_price_provider_biquote(q, uid, context, bot):
+    await _price_provider_set(q, uid, context, bot, "BIQUOTE", "🏛 BiQuote (MT5)")
+
+
+async def admin_price_provider_td(q, uid, context, bot):
+    await _price_provider_set(q, uid, context, bot, "TWELVEDATA", "🔑 TwelveData")
+
+
+async def admin_price_provider_auto(q, uid, context, bot):
+    await _price_provider_set(q, uid, context, bot, "", "⚪ تلقائي")
 
 
 # --- v8.11.0: Admin-panel TwelveData API key (encrypted at rest, never displayed) ---

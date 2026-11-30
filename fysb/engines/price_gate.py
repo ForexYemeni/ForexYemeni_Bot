@@ -36,10 +36,13 @@ majority logic drops the outlier that leaves the corridor.
 from __future__ import annotations
 
 import json
+import logging
 import math
 import time
 
 from fysb import config, db
+
+log = logging.getLogger(__name__)
 
 GATE_TOL_ABS = 6.0            # $ — absolute noise floor (≈1.6 pips on gold)
 GATE_TOL_RATIO = 0.0025       # 0.25% — relative noise floor
@@ -148,10 +151,20 @@ def _ref_td(internal: str) -> float | None:
 
 
 def _ref_bybit_linear() -> float | None:
-    """Bybit V5 linear XAUUSDT last price — public, keyless, independent."""
+    """v8.17.15 — SPOT-TRUE Bybit reference: XAUT/PAXG spot tokens first
+    (each ≈ 1 troy oz allocated gold — real spot behaviour); the linear
+    PERPETUAL only as last resort (its funding premium drifted 12$+ from
+    OANDA spot on the owner's screen — an anchor 12$ off the spot candles
+    would refuse the whole chain). Public, keyless, independent."""
     try:
-        from fysb.engines.market_data import fetch_bybit_linear_price
-        px = float(fetch_bybit_linear_price("XAUUSDT"))
+        from fysb.engines.market_data import (
+            fetch_bybit_linear_price, fetch_bybit_spot_gold_price,
+        )
+        try:
+            px = float(fetch_bybit_spot_gold_price())
+        except Exception as spot_exc:
+            log.debug("bybit spot gold ref unavailable, linear last resort: %s", spot_exc)
+            px = float(fetch_bybit_linear_price("XAUUSDT"))
         if math.isfinite(px) and px > 0:
             _record_ref("bybit-linear", True, px)
             return px

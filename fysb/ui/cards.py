@@ -126,9 +126,10 @@ def render_analysis_card(an: dict, market_row=None) -> str:
         # own fetch moment (never labeled as a candle time) PLUS the candle
         # basis of the analysis right beside it — the owner's card can never
         # again mix two bases silently.
-        src = f" · <i>المصدر: {esc(an['quote_source'])}</i>" if an.get("quote_source") else ""
+        # v8.17.15 — the owner's standing rule: NO provider names EVER on any
+        # card (the v8.17.14 source mention was a regression and is gone).
         price_block.append(
-            f"💰 <b>سعر السوق الحقيقي الآن:</b> <code>{fmt_sym_price(an['symbol'], an['price'], market_row)}</code>{src}")
+            f"💰 <b>سعر السوق الحقيقي الآن:</b> <code>{fmt_sym_price(an['symbol'], an['price'], market_row)}</code>")
         price_block.append(f"🕐 <b>لحظة الاقتباس الحي:</b> {human_dt(an.get('price_time') or '')}")
         if an.get("candle_close"):
             price_block.append(
@@ -142,12 +143,16 @@ def render_analysis_card(an: dict, market_row=None) -> str:
         price_block.append("🔴 <b>السوق مغلق حالياً</b> — التحليل على آخر أسعار إغلاق فعلية (لا تخمين).")
     # v8.17.12 — honest gate stamp: a degraded gate tier is VISIBLE on the
     # card (never hidden, never blinding the analysis either).
+    # v8.17.15 — ONE calm sentence (the owner rejected the note wall).
     _gate_tier = str(an.get("gate_tier") or "").upper()
     if _gate_tier in ("STALE", "DOWN", "GRACE"):
-        _gate_note = str(an.get("gate_note") or "")
-        _suffix = " — العرض صادق على أساس الشموع بوقتها، والأوامر تنتظر دليلاً حياً." \
-            if _gate_tier in ("STALE", "DOWN") else ""
-        price_block.append(f"⚠️ <b>بوابة السعر: {_gate_tier}</b> — {esc(_gate_note)}{_suffix}")
+        price_block.append(
+            f"⚠️ <b>بوابة السعر: {_gate_tier}</b> — للعرض فقط الآن؛ الأوامر تنتظر دليلاً حياً.")
+    # v8.17.15 — the basis honesty line stands ALONE and speaks plainly (the
+    # owner rejected the awkward «مشتقة/بديلة» prefix inside risk management).
+    if an.get("is_proxy"):
+        price_block.append(
+            "ℹ️ أساس الشموع: تغذية ذهب سبوت مستقلة عن وسيطك — للعرض والدراسة، وقد تختلف قليلاً عن تسعير منصتك.")
 
     bias = [
         f"{d_emoji} <b>الانحياز على إطار {esc(an['timeframe'])}:</b> <b>{dir_txt}</b>",

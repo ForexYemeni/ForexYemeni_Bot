@@ -729,7 +729,10 @@ def run_analysis(user_id: int, symbol: str, timeframe: str, analysis_type: str =
         display_px=headline_px if headline_is_live else 0.0,
     )
 
-    risk_note = ("⚠️ شموع مشتقة/بديلة وليست XAU spot مباشرًا؛ لا تعتمد كدليل تنفيذ. " if payload.get("is_proxy") else "") + "التزم بحجم مخاطرة 1-2% من رأس المال لكل فكرة، وطبّق وقف الخسارة المخطط بلا مساومة — الانضباط التنفيذي هو ما يحول التحليل إلى نتائج."
+    # v8.17.15 — the risk line is PURE discipline again (the owner rejected
+    # the awkward proxy prefix inside it); the basis honesty moved to its own
+    # calm card line (is_proxy drives it).
+    risk_note = "التزم بحجم مخاطرة 1-2% من رأس المال لكل فكرة، وطبّق وقف الخسارة المخطط بلا مساومة — الانضباط التنفيذي هو ما يحول التحليل إلى نتائج."
 
     # v8.1.0: Rich real-data payload for Ultra-Luxury Institutional Analysis Charts
     chart_bars = list(main.get("candles") or candles or [])[-95:]

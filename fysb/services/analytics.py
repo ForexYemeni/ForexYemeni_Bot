@@ -15,9 +15,11 @@ Quota: plans.max_analyses_per_day (0 = disabled). The INSERT is the atomic
 consumption inside a transaction.
 """
 import json
+import time
 
 from fysb import config, db, instruments
 from fysb.engines import market_data
+from fysb.engines import true_price
 from fysb.engines.analysis import (
     atr, atr_pct, breakout_retest, candle_patterns, ema, ema_series,
     fair_value_gaps, kill_zone, liquidity_sweep, order_blocks,
@@ -816,6 +818,12 @@ def run_analysis(user_id: int, symbol: str, timeframe: str, analysis_type: str =
         # a degraded reference state is VISIBLE, never silently hidden.
         "gate_tier": str((_gate_state or {}).get("tier") or ""),
         "gate_note": str((_gate_state or {}).get("note") or ""),
+        # v8.17.24 — TRUE_LIVE_PRICE_ENGINE fields: the explicit status
+        # taxonomy + the anchor's observation age, surfaced on the card.
+        "price_status": true_price.status_of_tier(
+            str((_gate_state or {}).get("tier") or "")) if (_gate_state or {}) else "",
+        "price_age_s": (round(max(0.0, time.time() - float(_gate_state["epoch"])))
+                        if (_gate_state or {}).get("epoch") else None),
         # v8.17.5 — the ONE price basis contract fields: the card shows the
         # candle basis honestly alongside any live quote, never a mixed story.
         "candle_close": float(main["close"]),

@@ -787,6 +787,10 @@ def render_analysis_caption(an: dict, market_row=None) -> str:
     basis_note = ""
     if an.get("live_quote") and sym.startswith("XAU"):
         basis_note = "\n▎⚖️ الأساس: سبوت عالمي موثَّق — قد يختلف عن سعر CFD منصتك بفارق متغير"
+        # v8.17.24 — compact engine status inside the same line (budget-safe)
+        if an.get("price_status"):
+            from fysb.engines import true_price as _tp
+            basis_note += f" · الحالة: {_tp.word_of(str(an.get('price_status')))}"
     # v8.17.23 — the dual-price line: live CFD approximation, informational
     _cfd = an.get("cfd_approx")
     cfd_line = ""

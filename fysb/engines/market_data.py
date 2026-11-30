@@ -881,6 +881,26 @@ def fetch_bybit_linear_price(symbol: str = "XAUUSDT") -> float:
     return fetch_bybit_price_category("linear", symbol)
 
 
+def cfd_approx_price(symbol: str = "XAUUSD") -> float | None:
+    """v8.17.23 — «السعر المزدوج الصادق»: the closest PUBLIC approximation
+    of platform CFD pricing (the venue's own gold CFD has NO public API —
+    its contract basis is unfetchable). Prefer the venue DERIVATIVE last
+    price (CFD platforms price near derivatives), fall back to the venue
+    spot-token mid. INFORMATIONAL DISPLAY ONLY: never the analysis basis,
+    never the price gate, never entry levels. Returns None when nothing
+    answers (the card line is then silently omitted — honest)."""
+    if _norm(symbol) != "XAUUSD":
+        return None
+    for fn in (fetch_bybit_linear_price, fetch_bybit_spot_gold_price):
+        try:
+            px = float(fn())
+            if math.isfinite(px) and px > 0:
+                return px
+        except Exception:
+            continue
+    return None
+
+
 def fetch_bybit_linear_quote(symbol: str = "XAUUSDT") -> dict:
     """v8.17.14 — the keyless 24/7 LIVE gold quote WITH its venue observation
     timestamp (the v5 server `time`, milliseconds). `execution_quote` needs

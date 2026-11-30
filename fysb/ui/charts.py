@@ -787,6 +787,15 @@ def render_analysis_caption(an: dict, market_row=None) -> str:
     basis_note = ""
     if an.get("live_quote") and sym.startswith("XAU"):
         basis_note = "\n▎⚖️ الأساس: سبوت عالمي موثَّق — قد يختلف عن سعر CFD منصتك بفارق متغير"
+    # v8.17.23 — the dual-price line: live CFD approximation, informational
+    _cfd = an.get("cfd_approx")
+    cfd_line = ""
+    if _cfd and sym.startswith("XAU"):
+        try:
+            cfd_line = ("\n▎📱 تقريب منصات التداول (CFD): <code>"
+                        + instruments.fmt_price(sym, float(_cfd), market_row) + "</code> — للعلم فقط")
+        except (TypeError, ValueError):
+            cfd_line = ""
     setup = cd.get("setup") or {}
     setup_line = ""
     if setup and float(setup.get("entry") or 0) > 0 and float(setup.get("stop") or 0) > 0:
@@ -815,6 +824,7 @@ def render_analysis_caption(an: dict, market_row=None) -> str:
             f"▎💵 {'السعر الحي' if an.get('live_quote') else 'إغلاق شمعة التحليل'}: <code>{px_str}</code>{kz_txt}\n"
             f"{basis_line}"
             f"{basis_note}"
+            f"{cfd_line}"
             f"▎🧭 الاتجاه: <b>{dir_badge}</b>\n"
             f"▎⭐ جودة السياق: <b>{quality}/100</b> {qbar}\n"
             f"▎📈 مؤشر RSI(14): <b>{rsi_v:.1f}</b> · المنهجية: <b>{_esc(str(an.get('strategy_name') or 'مؤسسي شامل')[:48])}</b>"

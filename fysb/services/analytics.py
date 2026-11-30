@@ -791,6 +791,19 @@ def run_analysis(user_id: int, symbol: str, timeframe: str, analysis_type: str =
         "setup": setup_overlay,
     }
 
+    # v8.17.23 — «السعر المزدوج الصادق»: a best-effort CFD-platform
+    # approximation (the venue derivative/token last price) rides the GOLD
+    # card as an INFORMATIONAL second line — never the basis, never the
+    # gate, never entry levels. Best-effort: any failure just omits it.
+    try:
+        if str(symbol).upper().startswith("XAU"):
+            from fysb.engines.market_data import cfd_approx_price
+            _cfd = cfd_approx_price("XAUUSD")
+            if _cfd:
+                analysis["cfd_approx"] = float(_cfd)
+    except Exception:
+        pass
+
     tf_label = "متعدد الأطباق (من الأدنى للأعلى)" if multi_tf else main["tf"]
     analysis = {
         "symbol": symbol, "timeframe": tf_label, "tool": "", "tool_name": "منظومة مؤسسية مركبة",

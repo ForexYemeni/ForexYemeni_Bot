@@ -20,6 +20,7 @@ from __future__ import annotations
 import asyncio
 import json
 import sys
+import time
 from unittest.mock import patch
 
 import pytest
@@ -122,6 +123,10 @@ def test_finished_tracking_cooldown_then_new_analysis(analysis_pipe):
         bot = MockBot()
         out1 = asyncio.run(ta_cycle.tick(bot))       # finish → cooldown(0m)
         assert out1["action"] == "cooldown"
+        # v8.17.17: the machine floor (≥5 min between cycle STARTS) outranks
+        # cooldown_min=0 — simulate the floor window having fully passed.
+        db.set_setting("ta_cycle_last_start_epoch", str(time.time() - 301))
+        ta_cycle._LAST_CYCLE_START["t"] = time.monotonic() - 301
         out2 = asyncio.run(ta_cycle.tick(bot))       # cooldown passed → new analysis
         assert out2["action"] == "new_analysis"
         assert calls["n"] == 1
@@ -162,6 +167,11 @@ def test_channels_receive_the_analysis_card(analysis_pipe):
     """⑤ selected channels receive the analysis (explicit sends, counted)."""
     db.set_setting("ta_cycle_enabled", "1")
     db.set_setting("ta_cycle_channels", json.dumps(["-100111", "-100222"]))
+    # v8.17.17 anti-flood: rewind the machine floor + per-chat gap map so this
+    # test owns a fresh window (earlier tests in this file stamped both).
+    db.set_setting("ta_cycle_last_start_epoch", str(time.time() - 301))
+    ta_cycle._LAST_CYCLE_START["t"] = time.monotonic() - 301
+    ta_cycle._LAST_ANALYSIS_SEND.clear()
     with patch("fysb.services.ta_cycle._call_evaluate",
                return_value={"mode": "NEUTRAL"}):
         bot = MockBot()

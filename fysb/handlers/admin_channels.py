@@ -56,8 +56,22 @@ def get_channel(cid: int):
     return dict(r) if r else None
 
 
-def add_channel(chat_id: str, title: str, kind: str) -> int:
+def get_channel_by_chat_id(chat_id: str) -> dict | None:
+    """v8.17.17 — the existence probe for idempotent linking."""
     with db.conn() as c:
+        row = c.execute("SELECT * FROM broadcast_channels WHERE chat_id=? ORDER BY id LIMIT 1",
+                        (str(chat_id),)).fetchone()
+        return dict(row) if row else None
+
+
+def add_channel(chat_id: str, title: str, kind: str) -> int:
+    """Link a chat. v8.17.17 — IDEMPOTENT: a chat_id already linked returns
+    its EXISTING row id instead of inserting a duplicate row that would
+    post the same analysis twice per interval (the flood report)."""
+    with db.conn() as c:
+        row = c.execute("SELECT id FROM broadcast_channels WHERE chat_id=?", (str(chat_id),)).fetchone()
+        if row:
+            return int(row["id"])
         cur = c.execute("""INSERT INTO broadcast_channels(chat_id,title,kind,enabled,auto_analysis,auto_signals,
                            markets,timeframes,strategies,interval_minutes,last_sent,created_at,updated_at)
                            VALUES(?,?,?,1,1,1,?,?,?,60,'',?,?)""",
@@ -83,16 +97,27 @@ def delete_channel(cid: int) -> None:
 
 
 def due_channels() -> list[dict]:
-    """Channels whose interval elapsed (Mecca time) and are outside quiet hours."""
+    """Channels whose interval elapsed (Mecca time) and are outside quiet hours.
+
+    v8.17.17 anti-flood: ONE entry per chat_id (a duplicated link can never
+    double-post), and a corrupt last_sent SKIPS this tick with a logged
+    warning — never an instant refire."""
     if in_quiet_hours():
         return []
     out = []
+    seen_chats: set[str] = set()
     for ch in list_channels():
         if not ch["enabled"] or not (ch["auto_analysis"] or ch["auto_signals"]):
+            continue
+        chat_key = str(ch["chat_id"])
+        if chat_key in seen_chats:
+            log.warning("duplicate channel link for %s (row #%s) skipped in due scan",
+                        chat_key, ch["id"])
             continue
         interval = max(15, int(ch["interval_minutes"] or 60))
         last = ch["last_sent"] or ""
         if not last:
+            seen_chats.add(chat_key)
             out.append(ch)
             continue
         try:
@@ -100,9 +125,11 @@ def due_channels() -> list[dict]:
             last_dt = datetime.fromisoformat(last)
             elapsed = (mecca_now() - last_dt).total_seconds() / 60.0
             if elapsed >= interval:
+                seen_chats.add(chat_key)
                 out.append(ch)
-        except Exception:
-            out.append(ch)
+        except Exception as e:
+            log.warning("corrupt last_sent for channel #%s (%s) — skipping this tick",
+                        ch["id"], e)
     return out
 
 
@@ -175,8 +202,18 @@ async def handle_add_input(update, context, uid: int, text: str) -> None:
         return
     kind = "channel" if getattr(chat, "type", "") in ("channel",) else "group"
     title = getattr(chat, "title", None) or chat_ref
+    pre_existing = await afn.run(get_channel_by_chat_id, str(chat.id))
     cid = await afn.run(add_channel, str(chat.id), title, kind)
-    await afn.run(audit_log.log, uid, f"channel_linked:{cid}:{kind}")
+    created = pre_existing is None
+    await afn.run(audit_log.log, uid, f"channel_linked:{cid}:{kind}:{'new' if created else 'existing'}")
+    if not created:
+        await update.effective_message.reply_text(
+            f"ℹ️ <b>{esc(title)} مرتبطة مسبقاً</b> — فُتحت إعداداتها القائمة (بدل تكرار الربط "
+            "الذي كان يسبب ازدواج التحليلات).",
+            parse_mode="HTML",
+            reply_markup=kb.admin_nav([[kb.btn(f"⚙️ إعداد #{cid}", f"a:chanview:{cid}")],
+                                       [kb.btn("📺 كل القنوات", "a:channels")]]))
+        return
     await update.effective_message.reply_text(
         f"✅ <b>تم ربط {esc(title)}</b> بنجاح وتحقق فعلي من صلاحية النشر.\n"
         "⚙️ افتح إعداداتها لاختيار الأسواق والأطر والجدولة:",
@@ -557,6 +594,13 @@ async def post_analysis(cid: int, bot, ch: dict | None = None) -> dict:
     if rights:
         return {"ok": False, "error": "⛔ فشل النشر — " + rights}
 
+    # v8.17.17 — CLAIM-THEN-SEND: the schedule slot is stamped BEFORE any
+    # generation/send. The old stamp-at-the-end meant a send that succeeded
+    # but a stamp write that failed (DB contention) re-fired the SAME
+    # analysis every 120s tick — the flood vector. A slot is consumed even
+    # when everything fails: the honest next attempt waits the full interval.
+    await afn.run(update_channel, cid, last_sent=mecca_now().isoformat())
+
     chat_ref = _chat_ref(ch)
     posted: list[str] = []
     failed: list[str] = []
@@ -605,7 +649,7 @@ async def post_analysis(cid: int, bot, ch: dict | None = None) -> dict:
             failed.append(f"{sym}: {send.get('error', 'فشل الإرسال')}")
     if not posted:
         return {"ok": False, "error": (failed[0] if failed else "تعذر توليد أي تحليل قابل للنشر الآن")}
-    await afn.run(update_channel, cid, last_sent=mecca_now().isoformat())
+    # (the slot was CLAIMED before sending — v8.17.17 anti-flood)
     out = {"ok": True, "posted": posted}
     if failed:
         out["partial"] = failed

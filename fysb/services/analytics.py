@@ -88,12 +88,24 @@ PRICE_BASIS_TOL_RATIO = 0.0025     # 0.25% — fresh-spot vs recent-close noise
 PRICE_BASIS_FLOOR_USD = 6.0        # …absolute floor component
 
 
-def _basis_gated_headline(symbol: str, basis_close: float) -> tuple[float, bool, str]:
-    """The ONE price basis contract: the live quote headlines the card ONLY
-    when it agrees with the analyzed series' last confirmed close inside
-    max($6, 0.25%) — otherwise the quote is a different basis (futures
-    premium, stale offset) and the card shows the honest candle close the
-    analysis actually used, with its real candle time."""
+HEADLINE_AGE_SLACK_PER_H = 0.0012   # +0.12%/h — TIME divergence is not basis
+HEADLINE_AGE_SLACK_MAX = 0.012      # …capped at 1.2% (mirrors price_gate)
+
+
+def _basis_gated_headline(symbol: str, basis_close: float,
+                          close_age_s: float = 0.0) -> tuple[float, bool, str]:
+    """The ONE price basis contract (v8.17.5, age-fair since v8.17.10).
+
+    v8.17.10 — the owner's live incident: an H1 close ~50 minutes old
+    (3,658.60) vs the gate-verified live quote 3,668.31 — a 0.265% move that
+    is PURE TIME, yet the old flat 0.25% tolerance rejected the live quote
+    and the chart caption then labeled the OLD CLOSE «السعر الحي». The
+    tolerance now earns a bounded age slack (same shape as the price gate's
+    candle check): max($6, (0.25% + 0.12%/h × close age) × close, cap 1.2%).
+    A quote beyond even that is a genuinely different basis (futures
+    premium, stale offset) and is refused — the close headlines, honestly
+    labeled as a close (never «live»).
+    """
     basis_close = float(basis_close or 0.0)
     live_px, source = 0.0, ""
     try:
@@ -104,14 +116,17 @@ def _basis_gated_headline(symbol: str, basis_close: float) -> tuple[float, bool,
     except Exception:
         live_px, source = 0.0, ""
     if live_px > 0 and basis_close > 0:
-        tol = max(PRICE_BASIS_FLOOR_USD, basis_close * PRICE_BASIS_TOL_RATIO)
+        age_h = max(0.0, float(close_age_s or 0.0)) / 3600.0
+        slack = min(HEADLINE_AGE_SLACK_MAX, HEADLINE_AGE_SLACK_PER_H * age_h)
+        tol = max(PRICE_BASIS_FLOOR_USD, (PRICE_BASIS_TOL_RATIO + slack) * basis_close)
         if abs(live_px - basis_close) <= tol:
             return live_px, True, source
         import logging
         logging.getLogger(__name__).warning(
             "PRICE BASIS MISMATCH | %s | quote=%.2f (%s) vs analyzed-close=%.2f "
-            "beyond %.2f — the candle close headlines the card honestly",
-            symbol, live_px, source, basis_close, tol)
+            "beyond %.2f (close age %.0f min) — the candle close headlines the "
+            "card, honestly labeled as a close",
+            symbol, live_px, source, basis_close, tol, age_h * 60.0)
     return basis_close, False, ""
 
 
@@ -688,8 +703,15 @@ def run_analysis(user_id: int, symbol: str, timeframe: str, analysis_type: str =
     # v8.17.5 — «عقد أساس السعر الواحد»: the headline is decided HERE (before
     # the confirmation spec is built) and GATED against the analyzed series'
     # last confirmed close — a different-basis quote never headlines anything.
+    try:
+        from datetime import datetime as _dtc, timezone as _tzc
+        _last_dt = _dtc.strptime(str(candles[-1]["datetime"]), "%Y-%m-%d %H:%M:%S")\
+            .replace(tzinfo=_tzc.utc)
+        _close_age_s = max(0.0, (_dtc.now(_tzc.utc) - _last_dt).total_seconds())
+    except Exception:
+        _close_age_s = 0.0
     headline_px, headline_is_live, quote_source = _basis_gated_headline(
-        symbol, float(main["close"]))
+        symbol, float(main["close"]), close_age_s=_close_age_s)
     confirmation = _build_real_confirmation_spec(
         symbol=symbol,
         row=row,

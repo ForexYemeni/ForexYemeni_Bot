@@ -851,10 +851,23 @@ def _probe_market_data_sync() -> str:
         _layers.append(("المرجع العام الحقيقي (احتياط)", f"{float(ref['price']):,.2f}"))
     except Exception as e:
         _layers.append(("المرجع العام الحقيقي", f"⚠️ تعذر — {esc(str(e))[:70]}"))
+    try:
+        bpx = market_data.fetch_bybit_spot_gold_price()
+        _layers.append(("طبقة رموز المنصة", f"{float(bpx):,.2f}"))
+    except Exception as e:
+        _layers.append(("طبقة رموز المنصة", f"⚠️ تعذر — {esc(str(e))[:70]}"))
     if _layers:
         out.append("▎⚖️ <b>الطبقات الآن:</b> " + " · ".join(f"{n}: <b>{v}</b>" for n, v in _layers))
         if config.has_market_api():
-            out.append("▎📌 العنوان يأخذ <b>الطبقة المفتاحية المؤسسية أولاً</b> — والطبقات الأخرى احتياط عند فشلها")
+            out.append("▎📌 العنوان يأخذ <b>المرساة الموثقة (إجمالي الطبقات)</b> — والسلسلة احتياط عند غياب التوثيق")
+    try:
+        from fysb.engines import price_gate as _pgate_probe
+        _ga = _pgate_probe.anchor("XAUUSD")
+        if _ga.get("price"):
+            out.append(f"▎⚓ <b>المرساة المؤسسية:</b> <b>{float(_ga['price']):,.2f}</b> "
+                       f"[{esc(str(_ga.get('tier', '')))}] — {esc(str(_ga.get('note', ''))[:120])}")
+    except Exception:
+        pass
     try:
         p = market_data.fetch_candles("XAUUSD", "1h", use_cache=False)
         age_min = int(p["age_seconds"]) // 60

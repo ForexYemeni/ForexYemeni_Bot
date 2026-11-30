@@ -166,12 +166,15 @@ def test_03_verify_bybit_api_signature_and_honest_fail(tmp_path, monkeypatch):
 # 4 — REAL-SPOT PRIORITY: bybit never outvotes the real spot witness
 # ---------------------------------------------------------------------------
 def test_04_anchor_real_spot_priority_over_bybit_tokens():
+    # v8.17.21 — the TRUE-MARKET MEDIAN contract: venue tokens never outvote
+    # a real reference; the anchor is the outlier-trimmed median of the real
+    # references (the crown of any single layer — keyed or venue — is gone).
     cases = [
         # (sources, expected_price, expected_tier)
         ([("keyed", 3648.0), ("bybit-linear", 3660.5)], 3648.0, "SINGLE"),
         ([("keyed", 3648.0), ("paxg-token", 3652.0)], 3648.0, "VERIFIED"),
         ([("gold-ref", 3648.0), ("keyed", 3648.5), ("bybit-linear", 3662.0)],
-         3648.5, "VERIFIED"),
+         3648.25, "VERIFIED"),
     ]
     for srcs, exp_px, exp_tier in cases:
         pg._cache.clear()

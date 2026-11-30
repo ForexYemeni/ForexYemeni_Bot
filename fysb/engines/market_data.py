@@ -1400,6 +1400,26 @@ def fetch_price(symbol: str, api_key: str = "", use_cache: bool = True) -> dict:
             log.warning("price-gate refused %s quote %.2f: %s", internal, px, gexc)
             return False
 
+    # v8.17.21 — THE HEADLINE IS THE PROVEN PRICE: when the institutional
+    # gate holds a VERIFIED anchor (cross-layer consensus after trimming the
+    # outlier), the gold headline IS that anchor — a deviant chain layer can
+    # no longer headline (report #13: keyed 3,633.99 vs the market 3,645).
+    if gate_on:
+        try:
+            _ga = _pgate.anchor(internal)
+            if _ga.get("verified") and _ga.get("price"):
+                _last_provider[internal] = "gate-anchor"
+                return {
+                    "symbol": symbol,
+                    "price": float(_ga["price"]),
+                    "fetched_at": config.now(),
+                    "source": "GATE-VERIFIED",
+                    "provider": "gate-anchor",
+                    "anchor_tier": _ga.get("tier"),
+                }
+        except Exception:
+            pass
+
     for provider in chain:
         if in_cooldown(provider, internal, "quote"):
             continue

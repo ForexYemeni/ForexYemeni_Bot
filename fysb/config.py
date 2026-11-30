@@ -156,7 +156,7 @@ MARKET_SYMBOL_DELAY_SECONDS = float(os.getenv("MARKET_SYMBOL_DELAY_SECONDS", "6"
 BRAND = "FOREXYEMENI"
 BRAND_SHORT = "FYB"
 BUILD_NAME = ""                # optional eyebrow next to the brand — ELITE naming removed
-VERSION = "8.17.15"
+VERSION = "8.17.16"
 BOT_SIGNATURE = "@ForexYemeni1_BOT"   # the bot identity carried on alerts
 PAGE_SIZE = 8
 
@@ -380,6 +380,67 @@ def invalidate_market_key_cache() -> None:
     """Called by the admin panel right after set/clear of the encrypted key."""
     _TD_KEY_CACHE["v"] = ""
     _TD_KEY_CACHE["t"] = 0.0
+
+
+# --- v8.17.16: Bybit API key/secret (env first, else the encrypted panel field) ---
+_BYBIT_KEY_RAW = os.getenv("BYBIT_API_KEY", "").strip()
+_BYBIT_SECRET_RAW = os.getenv("BYBIT_API_SECRET", "").strip()
+_BYBIT_KEY_CACHE: dict = {"v": "", "t": 0.0}
+_BYBIT_SECRET_CACHE: dict = {"v": "", "t": 0.0}
+_BYBIT_TTL_SECONDS = 10.0
+
+
+def _panel_bybit_pair() -> tuple[str, str]:
+    now = datetime.now(timezone.utc).timestamp()
+    if now - _BYBIT_KEY_CACHE["t"] > _BYBIT_TTL_SECONDS:
+        key = secret = ""
+        try:
+            from fysb import db as _db
+            blob = _db.get_setting("bybit_api_key_enc", "")
+            if blob:
+                from fysb.services import secrets as _sec
+                data = _sec.decrypt_json(blob)
+                key = str((data or {}).get("key") or "").strip()
+                secret = str((data or {}).get("secret") or "").strip()
+        except Exception:
+            key = secret = ""
+        _BYBIT_KEY_CACHE["v"] = key
+        _BYBIT_KEY_CACHE["t"] = now
+        _BYBIT_SECRET_CACHE["v"] = secret
+    return _BYBIT_KEY_CACHE["v"], _BYBIT_SECRET_CACHE["v"]
+
+
+def has_bybit_api() -> bool:
+    """Presence check only — the key/secret are never exposed."""
+    return bool(bybit_api_key() and bybit_api_secret())
+
+
+def bybit_api_key() -> str:
+    """v8.17.16: .env key first, else the ENCRYPTED admin-panel key."""
+    if _BYBIT_KEY_RAW:
+        return _BYBIT_KEY_RAW
+    return _panel_bybit_pair()[0]
+
+
+def bybit_api_secret() -> str:
+    """.env secret first, else the ENCRYPTED admin-panel secret."""
+    if _BYBIT_SECRET_RAW:
+        return _BYBIT_SECRET_RAW
+    return _panel_bybit_pair()[1]
+
+
+def bybit_api_source() -> str:
+    """'env' | 'panel' | '' — admin diagnostics only (never the value)."""
+    if _BYBIT_KEY_RAW and _BYBIT_SECRET_RAW:
+        return "env"
+    k, s = _panel_bybit_pair()
+    return "panel" if (k and s) else ""
+
+
+def invalidate_bybit_key_cache() -> None:
+    """Called by the admin panel right after set/clear of the encrypted pair."""
+    _BYBIT_KEY_CACHE["v"] = ""
+    _BYBIT_KEY_CACHE["t"] = 0.0
 
 
 def validate_boot() -> list[str]:

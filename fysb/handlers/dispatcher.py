@@ -968,6 +968,14 @@ async def _route_admin(q, context, uid: int, action: str):
         await admin_system.admin_tdkey_set(q, uid, context, bot)
     elif act == "sys_tdclear":
         await admin_system.admin_tdkey_clear(q, uid, context, bot)
+    elif act == "sys_bbkey":
+        await admin_system.admin_bybitkey(q, uid, context, bot)
+    elif act == "sys_bbset":
+        await admin_system.admin_bybitkey_set(q, uid, context, bot)
+    elif act == "sys_bbclear":
+        await admin_system.admin_bybitkey_clear(q, uid, context, bot)
+    elif act == "sys_bbtest":
+        await admin_system.admin_bybitkey_test(q, uid, context, bot)
     elif act == "togglemaintenance":
         await admin_system.admin_toggle_maintenance(q, uid, context, bot)
     elif act == "toggleblocknew":

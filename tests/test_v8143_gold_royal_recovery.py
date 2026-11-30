@@ -1,4 +1,4 @@
-"""v8.14.3 tests — «الاسترجاع الملكي للذهب» (the royal gold recovery).
+"""v8.14.3 tests — «الاسترجاع المؤسسي للذهب» (the royal gold recovery).
 
 The owner approved the full plan after v8.14.2's honest clamps turned out to
 choke the production pipeline: the real spot↔futures gap (~$53) exceeded the

@@ -149,7 +149,7 @@ async def _render_signals_center(q, bot, cat: str = "all", page: int = 0, scope:
         else:
             extra.append("▎لا توجد إشارات في هذا النطاق.")
 
-    body = _sa.luxury_day_header("مركز إدارة الإشارات الملكي", scope_label, summary, page, total_pages, extra)
+    body = _sa.luxury_day_header("مركز إدارة الإشارات", scope_label, summary, page, total_pages, extra)
     if ledger_lines:
         body += "\n\n📋 <b><u>تفاصيل الصفحة الحالية (المنشئ · الحالة · الأداء):</u></b>\n<blockquote>" + "\n".join(ledger_lines) + "</blockquote>"
     await render(q, body, kb.admin_nav(rows_kb), bot)
@@ -240,7 +240,7 @@ def _pl_exec_card(b: dict, title: str = "الملخص التنفيذي العا�
 
 
 def royal_locks_board() -> str:
-    """v8.14.11 — «القفلات الملكية»: the owner's private vision of the royal
+    """v8.14.11 — «القفلات الموثقة»: the owner's private vision of the royal
     lock law — every armed trade, its floor, its live distance in REAL
     dollars, and the honest ledger of closed locks. Zero counters, zero
     fabricated percentages — everything read from the recorded truth."""
@@ -262,7 +262,7 @@ def royal_locks_board() -> str:
         recent = c.execute("""SELECT id, symbol, direction, pips_result, closed_at FROM signals
                              WHERE status='LOCKED_50' ORDER BY closed_at DESC LIMIT 10""").fetchall()
     lines = [
-        "🏅 <b><u>القفلات الملكية — لوحة رؤية القانون</u></b>",
+        "🏅 <b><u>القفلات الموثقة — لوحة رؤية القانون</u></b>",
         "✨ العتبة الموثقة: <b>+5.00 $</b> بـ 0.01 لوت لكل الأدوات (بالدولار الحقيقي لكل سوق)",
         "<blockquote>"
         f"▎🔒 صفقات مؤمّنة الآن: <b>{len(armed)}</b>\n"
@@ -321,7 +321,7 @@ async def admin_signal_pl(q, uid, context, bot, period: str = "all"):
         f"✨ <b>{esc(p_label)}</b>",
     ]
     rows_kb = [_pl_period_row(period, "a:sigpl")]
-    rows_kb.append([kb.btn("🏅 القفلات الملكية", "a:royallocks", style="primary")])
+    rows_kb.append([kb.btn("🏅 القفلات الموثقة", "a:royallocks", style="primary")])
 
     if grand["total"] == 0:
         lines.append(
@@ -395,7 +395,7 @@ async def admin_signal_pl_sector(q, uid, context, bot, sector: str, period: str 
         f"✨ <b>{esc(p_label)}</b>",
     ]
     rows_kb = [_pl_period_row(period, f"a:sigplcat:{sec_key}")]
-    rows_kb.append([kb.btn("🏅 القفلات الملكية", "a:royallocks", style="primary")])
+    rows_kb.append([kb.btn("🏅 القفلات الموثقة", "a:royallocks", style="primary")])
 
     if grand["total"] == 0 or not sec_list:
         lines.append("<blockquote>▎لا توجد إشارات مغلقة في هذا السوق خلال الفترة المختارة.</blockquote>")
@@ -444,7 +444,7 @@ async def admin_signal_pl_symbol(q, uid, context, bot, symbol: str, period: str 
         f"✨ سوق {sec_title} · <b>{esc(p_label)}</b>",
     ]
     rows_kb = [_pl_period_row(period, f"a:sigplsym:{sym}")]
-    rows_kb.append([kb.btn("🏅 القفلات الملكية", "a:royallocks", style="primary")])
+    rows_kb.append([kb.btn("🏅 القفلات الموثقة", "a:royallocks", style="primary")])
 
     if not s or s["total"] == 0:
         lines.append("<blockquote>▎لا توجد صفقات مغلقة لهذه الأداة خلال الفترة المختارة.</blockquote>")
@@ -1318,7 +1318,7 @@ async def admin_charts_menu(q, uid, context, bot, notice: str = ""):
         if active_cchs else f"<b>0</b> (اضغط لإضافة قناة تستقبل الشارت فقط حسب السوق)"
     )
     body = (
-        "📊 <b><u>مركز الشارتات الملكية والجدولة التلقائية</u></b>\n"
+        "📊 <b><u>مركز الشارتات والجدولة التلقائية</u></b>\n"
         "<blockquote>"
         f"▎⚡ توليد الشارتات المحلية (مجاني 100%): <b>{'🟢 مفعّل' if enabled else '⚪ متوقف'}</b>\n"
         f"▎⏱ جدولة تحديث شارتات الصفقات المفتوحة: {sched_txt}\n"
@@ -1920,7 +1920,7 @@ async def admin_strategies(q, uid, context, bot, page: int = 0):
     body = (f"🧩 <b><u>حوكمة الاستراتيجيات — مرتبة من الأقوى</u></b>\n"
             f"<blockquote>▎📄 الصفحة <b>{page + 1}</b> من <b>{pages}</b> — الترتيب عالمي متصل\n"
             f"▎🗂 إجمالي المنهجيات: <b>{total}</b> · موثقة ومختبرة: <b>{verified_n}</b> · جاهزة للإشارات: <b>{active_n}</b>\n"
-            "▎اضغط أي استراتيجية لفتح بطاقتها الملكية: القواعد الميكانيكية الحقيقية + الأداء المقاس + التفعيل/التحقق</blockquote>")
+            "▎اضغط أي استراتيجية لفتح بطاقتها الكاملة: القواعد الميكانيكية الحقيقية + الأداء المقاس + التفعيل/التحقق</blockquote>")
     rows_kb = []
     grid = []
     for r in chunk:
@@ -2049,7 +2049,7 @@ _RISK_GROUPS: list[tuple[str, list[tuple[str, str, str, float]]]] = [
         ("min_rr", "أدنى عائد/مخاطرة", "💰 عائد/مخاطرة", 0.1),
         ("atr_pct_max", "أقصى تقلب ATR%", "🌊 تقلب ATR%", 0.5),
     ]),
-    ("🏛 الحجر الملكي", [
+    ("🏛 الحجر الصحي", [
         ("quarantine_wr_floor", "حجر: أدنى نجاح استراتيجية %", "🎓 حجر نجاح%", 5.0),
         ("quarantine_pf_floor", "حجر: أدنى معامل ربح", "📈 حجر PF", 0.05),
         ("quarantine_n", "حجر: أدنى عدد صفقات", "🔢 حجر عينة", 1),
@@ -2072,12 +2072,12 @@ def risk_board_text() -> str:
     brand_e = esc(str(config.BRAND or "FOREXYEMENI"))
     ver_e = esc(str(config.VERSION or ""))
     lines = [
-        f"🛡 <b><u>{brand_e} | محرك إدارة المخاطر الملكي</u></b>",
+        f"🛡 <b><u>{brand_e} | محرك إدارة المخاطر المؤسسي</u></b>",
         f"🕒 <code>{config.mecca_time_12h()}</code> · <code>v{ver_e}</code>",
         "<blockquote>"
         f"▎⛔ Kill Switch: <b>{'مفعل — يمنع أي إشارة جديدة' if ks else 'غير مفعل'}</b>\n"
         f"▎🌊 فلتر التقلب: <b>{'مفعل' if vf == '1' else 'متوقف'}</b>\n"
-        f"▎🔒 الخروج الملكي الكامل (TP1→تعادل): <b>{'مفعل — الوقف يُعلن عند نقطة الدخول فور تحقق الهدف الأول' if be_def else 'موقف الإعلان (حماية عودة التعادل باقية دائماً)'}</b>\n"
+        f"▎🔒 الخروج الكامل (TP1→تعادل): <b>{'مفعل — الوقف يُعلن عند نقطة الدخول فور تحقق الهدف الأول' if be_def else 'موقف الإعلان (حماية عودة التعادل باقية دائماً)'}</b>\n"
         f"▎⚖️ بوابة التأمين: <b>{'مفعلة — لا توليد AUTO جديد على سوق فيه صفقة مفتوحة غير مؤمّنة' if ins_g else 'متوقفة (سقف السوق فقط يحكم)'}</b>\n"
         f"▎🌙 إغلاق يوم التداول: <b>{'مفعل ' + eod_t + ' UTC' if eod_on else 'متوقف'}</b>"
         f" · آخر إغلاق: <b>{last}</b>"
@@ -2088,7 +2088,7 @@ def risk_board_text() -> str:
         "▎✨ <b>سقف السوق</b> يمنع تكدّس الإشارات على سوق واحد دون خنق باقي الأسواق.\n"
         "▎👑 <b>⚡ إشارة الآن للإدارة</b> مستثناة من سقف الإشارات الآلية ولا تستهلك حصتها.\n"
         "▎🌙 <b>اللوحة تتجدد يومياً</b> مع إغلاق السوق: العدّادات تصفر ويبدأ يوم جديد بنظام جديد.</blockquote>",
-        "<b>الحدود الملكية (تطبق على السيرفر قبل أي إشارة):</b>",
+        "<b>الحدود الصارمة (تطبق على السيرفر قبل أي إشارة):</b>",
     ]
     for gtitle, items in _RISK_GROUPS:
         lines.append("")
@@ -2123,7 +2123,7 @@ async def admin_risk(q, uid, context, bot):
                 kb.btn("➕", f"a:riskadj:{key}:{step}", style="success"),
             ])
     rows_kb.append([kb.btn(f"🌙 إغلاق يوم التداول الآن ({eod_t} UTC)", "a:eodclosenow", style="success")])
-    rows_kb.append([kb.btn("🔒 الخروج الملكي TP1→تعادل ✓" if be_on else "🔓 الخروج الملكي TP1→تعادل", "a:tp1be", style="primary"),
+    rows_kb.append([kb.btn("🔒 الخروج الكامل TP1→تعادل ✓" if be_on else "🔓 الخروج الكامل TP1→تعادل", "a:tp1be", style="primary"),
                     kb.btn("⚖️ بوابة التأمين ✓" if ins_on else "🚫 بوابة التأمين", "a:insgate", style="primary")])
     rows_kb.append([kb.btn("🌊 فلتر التقلب ✓" if vf == "1" else "🌊 فلتر التقلب ✕", "a:volfilter", style="primary")])
     rows_kb.append([kb.btn("⛔ تفعيل Kill Switch (للطوارئ)" if not ks else "✅ إيقاف Kill Switch — مفعل الآن", "a:killswitch", style="danger")])
@@ -2278,7 +2278,7 @@ async def admin_markets(q, uid, context, bot, notice: str = ""):
               [c for c in sections if c not in CATEGORY_ORDER]
 
     lines = [
-        "🌐 <b><u>مركز إدارة الأسواق العالمي الملكي — FOREXYEMENI</u></b>",
+        "🌐 <b><u>مركز إدارة الأسواق العالمي — FOREXYEMENI</u></b>",
         "<blockquote>"
         f"▎🗂 إجمالي الأدوات الحقيقية: <b>{total}</b> أداة عالمية\n"
         f"▎🟢 مفعّلة حالياً: <b>{enabled}</b> · 🔒 مغلقة افتراضياً: <b>{closed}</b>\n"

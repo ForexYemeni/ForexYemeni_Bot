@@ -24,6 +24,10 @@ _DOTENV.write_text(
     "LOG_LEVEL=INFO\n",
     encoding="utf-8")
 os.environ["DOTENV_PATH"] = str(_DOTENV)
+# v8.17.8 — the institutional price gate needs LIVE references; the test
+# suite pins its own seams, so the gate runs disabled except in its own
+# dedicated tests (which opt in explicitly).
+os.environ["FYSB_PRICE_GATE"] = "0"
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 

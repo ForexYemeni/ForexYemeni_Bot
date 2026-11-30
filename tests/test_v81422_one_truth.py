@@ -160,7 +160,7 @@ def test_center_summary_is_ledger_truth_with_usd_net():
 def test_center_header_renders_honest_usd_and_decree_line_never_mixed_pips():
     summary = {"total": 3, "open": 0, "wins": 2, "losses": 1, "rescued": 1,
                "net_pips": 40.0, "net_usd": 4.0}
-    head = signal_archive.luxury_day_header("مركز إدارة الإشارات الملكي", "اليوم", summary, 1, 1)
+    head = signal_archive.luxury_day_header("مركز إدارة الإشارات", "اليوم", summary, 1, 1)
     assert "الصافي الموثوق (دفتر الحقيقة)" in head and "+4.00$" in head
     assert "0.01 لوت لكل صفقة" in head
     assert "قانون الخمسين نقطة" in head

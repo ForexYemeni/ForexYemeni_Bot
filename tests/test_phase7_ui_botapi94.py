@@ -119,7 +119,7 @@ def test_copy_text_buttons_on_usdt_local_payment_and_referrals(ui_env):
     assert any("t.me/" in v and "start=ref" in v for v in copy_vals3)
 
     # 4. Admin referral view carries native CopyTextButton for campaign link
-    camp = ref_service.ensure_campaign("ROYAL", "الحملة الملكية")
+    camp = ref_service.ensure_campaign("ROYAL", "الحملة الرئيسية")
     q4, ctx4 = _fire(f"a:refview:{camp['id']}", ADMIN)
     mk4 = page_markup_for(q4, ctx4)
     copy_vals4 = [b.copy_text.text for row in mk4.inline_keyboard for b in row if b.copy_text]

@@ -4,7 +4,7 @@ One house style for the REAL backtest card and the WATCHED-PAPER card:
 double gold frame, dark royal panel, metric tiles, per-strategy rows,
 Arabic shaped locally (Pillow + arabic_reshaper) — never an external service.
 
-v8.17.4 — «التصميم الملكي الجديد» (the owner's decree: «أسوأ تصميم للباك
+v8.17.4 — «التصميم المؤسسي الجديد» (the owner's decree: «أسوأ تصميم للباك
 تست» is dead forever):
   * NO emoji inside the canvas — the system font has no such glyphs and they
     rendered as tofu boxes (□) on the owner's card;
@@ -99,7 +99,7 @@ def _shell(title_ar: str, subtitle: str, tiles_rows: int, n_rows: int,
     draw.line([(12, 12), (240, 12)], fill=BORDER_GOLD, width=3)
     draw.line([(W - 240, 12), (W - 13, 12)], fill=BORDER_GOLD, width=3)
     draw.line([(12, 86), (W - 13, 86)], fill=BORDER_GOLD, width=2)
-    draw.text((28, 26), "FOREXYEMENI  ROYAL  REPORTS", fill=BORDER_GOLD,
+    draw.text((28, 26), "FOREXYENI  REPORTS", fill=BORDER_GOLD,
               font=_load_font(20, "bold"))
     draw.text((28, 100), _ar(title_ar), fill=GOLD_SOFT, font=_load_font(38, "bold"))
     sub_f = _load_font(16, "reg")
@@ -167,7 +167,7 @@ def _footer(draw, y: int, assumptions: str) -> None:
         draw.text((W - 28 - draw.textlength(_ar(ln), font=f_s), ly), _ar(ln),
                   fill=TEXT_MUTED, font=f_s)
         ly += 24
-    draw.text((28, ly + 8), f"FOREXYEMENI · ROYAL REPORTS · {config.BOT_SIGNATURE}",
+    draw.text((28, ly + 8), f"FOREXYEMENI · INSTITUTIONAL REPORTS · {config.BOT_SIGNATURE}",
               fill=BORDER_GOLD, font=f_f)
 
 
@@ -231,9 +231,9 @@ def render_backtest_card(params: dict, suite: dict) -> bytes | None:
                          f"{b.get('avg_r', 0):g}R",
                          _GREEN if float(b.get("avg_r") or 0) >= 0 else _SOFT_RED))
     assumptions = ("نموذج صادق: شموع حقيقية مغلقة بلا أي نظرة مستقبلية · غموض الشمعة يُحسم لصالح الوقف (أسوأ حالة) · "
-                   "سلّم الخروج الملكي: ثلث عند كل هدف والتوقف للتعادل بعد TP1 · لا رسوم ولا سبريد مُختلق · "
+                   "سلّم الخروج المؤسسي: ثلث عند كل هدف والتوقف للتعادل بعد TP1 · لا رسوم ولا سبريد مُختلق · "
                    "نتائج تاريخية ليست ضماناً للمستقبل — الدرجة استيفاء شروط وليست احتمال فوز ولا ضمان ربح.")
-    return _render("الباك-تست الملكي الحقيقي", params_line, tiles, rows, assumptions)
+    return _render("الباك-تست الحقيقي", params_line, tiles, rows, assumptions)
 
 
 def render_paper_card(params: dict, stats: dict) -> bytes | None:
@@ -262,4 +262,4 @@ def render_paper_card(params: dict, stats: dict) -> bytes | None:
     assumptions = ("ورقي مراقب صادق: يتابع الإشارات الآلية الحقيقية للمحرك بحياة كاملة (TP1→تعادل · "
                    "LOCKED_50) من قاعدة الإشارات نفسها — لا محاكاة ولا اختلاق · R محسوب من الدخول/الوقف/الأهداف "
                    "لكل إشارة · نتائج سابقة ليست ضماناً — الدرجة استيفاء شروط وليست احتمال فوز ولا ضمان ربح.")
-    return _render("الورقي المراقب الملكي", params_line, tiles, rows, assumptions)
+    return _render("الورقي المراقب", params_line, tiles, rows, assumptions)

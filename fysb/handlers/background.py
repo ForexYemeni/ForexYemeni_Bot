@@ -793,7 +793,7 @@ async def _sched_job(bot, family: str, per: str, target: str) -> None:
             finally:
                 await afn.run(_bt.release_slot)
             png = await afn.run(_rc.render_backtest_card, suite["params"], suite)
-            caption = (f"🧪 <b>الباك-تست الملكي التلقائي ({per})</b> — "
+            caption = (f"🧪 <b>الباك-تست التلقائي ({per})</b> — "
                        f"{sym} · {tf}")[:1024]
         else:
             days = _PERIOD_WINDOW.get(per, 1)
@@ -994,6 +994,18 @@ async def watchers_loop(app):
         except Exception:
             log.exception("ta_cycle loop failed")
         try:
+            # v8.17.8 — the price-gate continuity monitor: state transitions
+            # reach the admin with the real numbers, always.
+            from fysb.engines import price_gate as _pgate
+            gnote = _pgate.watch()
+            if gnote.get("admin_notice"):
+                await app.bot.send_message(chat_id=config.ADMIN_ID,
+                                           text=gnote["admin_notice"], parse_mode="HTML")
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            log.exception("price_gate watch failed")
+        try:
             await _engine_disabled_daily_notice(app)
         except asyncio.CancelledError:
             raise
@@ -1060,7 +1072,7 @@ async def scheduled_charts_loop(app):
                             if b["pips"] >= 20.0 and not b["is_proof"]:
                                 b = await asyncio.to_thread(build_signal_chart_bundle, sig, True)
                             cap = (
-                                f"📊 <b><u>تحديث شارت ملكي دوري (كل {sched_min}د) — {esc(sig['symbol'])} {sig['direction']}</u></b>\n"
+                                f"📊 <b><u>تحديث شارت دوري (كل {sched_min}د) — {esc(sig['symbol'])} {sig['direction']}</u></b>\n"
                                 f"▎⏱ {esc(sig['timeframe'])} · 🧠 {esc(sig['strategy'])}\n"
                                 f"{b['pips_line']}\n"
                                 f"▎🛡 متابعة حية تلقائية من محرك ForexYemeni Royal."
@@ -1176,7 +1188,7 @@ async def webapp_tunnel_loop(app):
                                 try:
                                     await app.bot.send_message(
                                         config.ADMIN_ID,
-                                        "🌐 <b><u>التطبيق المصغّر الملكي جاهز ومفحوص 100% (HTTP 200)!</u></b>\n"
+                                        "🌐 <b><u>التطبيق المصغّر جاهز ومفحوص 100% (HTTP 200)!</u></b>\n"
                                         "<blockquote>"
                                         f"▎🟢 الرابط المباشر (HTTPS): <code>{display_url}</code>\n"
                                         f"▎🛰 المزوّد النشط: <b>{prov}</b> (تم التحقق الحي قبل الإرسال)\n"
@@ -1319,7 +1331,7 @@ async def post_init(app):
     _TASKS.append(asyncio.create_task(auto_digest_loop(app), name="fysb-auto-digest"))
     post_init._tasks_ref = _TASKS
     log.info("background loops started (%d)", len(_TASKS))
-    # v8.14.13 — «الصمّام الملكي»: the boot card + the absence report ride a
+    # v8.14.13 — «الصمّام الوقائي»: the boot card + the absence report ride a
     # DETACHED timed task — polling starts INSTANTLY and boot can never hang
     # on any network send (the v8.14.11 block awaited inside post_init).
     _TASKS.append(asyncio.create_task(_boot_valve_task(app), name="fysb-boot-valve"))
@@ -1335,7 +1347,7 @@ async def _boot_valve_task(app):
             await asyncio.wait_for(_safe_send(
                 app.bot, config.ADMIN_ID,
                 f"👑 <b>البنية حية — v{config.VERSION}</b>\n"
-                "<blockquote>▎🛡 الصمّام الملكي مسلّح: كل ضغطة صامتة أو عالقة "
+                "<blockquote>▎🛡 الصمّام الوقائي مسلّح: كل ضغطة صامتة أو عالقة "
                 "تُسجَّل وتُبلَّغ تلقائياً\n"
                 "▎🩺 العين: أرسل <code>/btnfail</code> · الإصلاح الفوري: "
                 "<code>/fix</code> · الفحص: <code>/ping</code></blockquote>"), 20)
@@ -1388,7 +1400,7 @@ async def _valve_tick(app, starve_ticks: int = 0) -> int:
             try:
                 await asyncio.wait_for(_safe_send(
                     app.bot, config.ADMIN_ID,
-                    "♻️ <b>الصمّام الملكي شفى تجوّع عمال الواجهة تلقائياً</b> — "
+                    "♻️ <b>الصمّام الوقائي شفى تجوّع عمال الواجهة تلقائياً</b> — "
                     f"الطابور كان {depth['queued']} عمليات معلقة. الأزرار تعود للعمل الآن؛ "
                     "السبب الحقيقي في العين: <code>/btnfail</code>"), 20)
             except Exception:
@@ -1404,7 +1416,7 @@ async def _valve_tick(app, starve_ticks: int = 0) -> int:
                 await afn.run(db.set_setting, "last_valve_alarm",
                               config.mecca_now().strftime("%Y-%m-%d %H:%M"))
                 body = (
-                    "🚨 <b><u>إنذار الصمّام الملكي — ضغطات ميتة الآن</u></b>\n"
+                    "🚨 <b><u>إنذار الصمّام الوقائي — ضغطات ميتة الآن</u></b>\n"
                     "<blockquote>" + "\n".join(
                         f"▎{_eye.KIND_LABEL.get(e['kind'], e['kind'])} — "
                         f"<code>{e['data'][:36]}</code> ({e['duration_ms'] or '?'}ms)"

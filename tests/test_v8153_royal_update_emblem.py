@@ -1,4 +1,4 @@
-"""v8.15.3 — «الشعار الملكي للتحديث» tests — the owner's decree:
+"""v8.15.3 — «الشعار المؤسسي للتحديث» tests — the owner's decree:
 
 When a newer GitHub release exists, the ADMIN home shows, immediately and
 luxuriously: «لديك إصدار جديد — اضغط للتحديث» as an ultra-luxury emblem PNG
@@ -39,7 +39,7 @@ def test_emblem_renders_luxury_banner_png():
     from PIL import Image
     import io as _io
     png = update_emblem.render_update_emblem("8.15.3", "v8.16.0",
-                                             "«الإصدار الملكي الجديد»")
+                                             "«الإصدار المؤسسي الجديد»")
     assert png and png[:8] == b"\x89PNG\r\n\x1a\n"
     img = Image.open(_io.BytesIO(png))
     assert img.size == (1000, 520)

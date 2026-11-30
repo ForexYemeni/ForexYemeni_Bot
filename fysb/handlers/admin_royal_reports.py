@@ -100,7 +100,7 @@ async def admin_backtest(q, uid, context, bot) -> None:
     n_markets = sum(n for _c, _ar, n in cats)
     last = " — لم يُشغَّل بعد في هذه الجلسة"
     text = (
-        "🧪 <b><u>الباك-تست الملكي الحقيقي</u></b>\n"
+        "🧪 <b><u>الباك-تست الحقيقي</u></b>\n"
         f"🕒 <code>{config.mecca_time_12h()}</code> · <code>v{config.VERSION}</code>\n"
         "<blockquote>"
         "▎ replay حقيقي: شموع تاريخية حقيقية، مغلقة فقط، بلا أي نظرة مستقبلية\n"
@@ -149,7 +149,7 @@ async def admin_bt_markets(q, uid, context, bot, cat: str | None = None,
     total = sum(n for _c, _a, n in cats)
     counts = {c: n for c, _a, n in cats}
     text = (
-        "📂 <b><u>أسواق الباك-تست الملكي — الكتالوج الكامل</u></b>\n"
+        "📂 <b><u>أسواق الباك-تست — الكتالوج الكامل</u></b>\n"
         f"🕒 <code>{config.mecca_time_12h()}</code> · <code>v{config.VERSION}</code>\n"
         "<blockquote>"
         f"▎ كل الأسواق المزروعة متاحة للحساب: <b>{total} سوقاً في 6 فئات</b>\n"
@@ -218,7 +218,7 @@ def _suite_text(suite: dict) -> str:
     p = suite["params"]
     code_ar = "كل الاستراتيجيات" if p["code"] == "ALL" else p["code"]
     lines = [
-        "🧪 <b><u>الباك-تست الملكي الحقيقي</u></b> — انتهى",
+        "🧪 <b><u>الباك-تست الحقيقي</u></b> — انتهى",
         f"🕒 <code>{config.mecca_time_12h()}</code> · <code>v{config.VERSION}</code>",
         "<blockquote>"
         f"▎📂 {esc(p['symbol'])} · {esc(p['tf'])} · {esc(code_ar)} · آخر {p['days']} يوم · {p['bars']} شمعة حقيقية\n"
@@ -243,7 +243,7 @@ async def admin_bt_run(q, uid, context, bot, sym, tf, code, days) -> None:
         await render(q,
                      "⏳ <b><u>يوجد حساب باك-تست جارٍ الآن</u></b>\n"
                      f"🕒 <code>{config.mecca_time_12h()}</code> · <code>v{config.VERSION}</code>\n"
-                     "<blockquote>▎عامل واحد ملكي في وقت واحد — حماية لسرعة البوت\n"
+                     "<blockquote>▎عامل واحد في وقت واحد — حماية لسرعة البوت\n"
                      "▎📬 انتظر رسالة نتيجة الحساب الحالي ثم أعد الضغط</blockquote>",
                      kb.admin_nav([[kb.btn("📄 الورقي المراقب", "a:paper", style="primary"),
                                     kb.btn("↩️ تغيير الإعدادات", "a:rbt", style="success")]]), bot)
@@ -260,7 +260,7 @@ async def admin_bt_run(q, uid, context, bot, sym, tf, code, days) -> None:
 def _waiting_text(sym, tf, code, days) -> str:
     code_ar = "كل الاستراتيجيات" if code == "ALL" else esc(code)
     return (
-        "⏳ <b><u>الباك-تست الملكي الحقيقي — جارٍ التنفيذ</u></b>\n"
+        "⏳ <b><u>الباك-تست الحقيقي — جارٍ التنفيذ</u></b>\n"
         f"🕒 <code>{config.mecca_time_12h()}</code> · <code>v{config.VERSION}</code>\n"
         "<blockquote>"
         f"▎📂 {esc(sym)} · {esc(tf)} · {esc(code_ar)} · آخر {days} يوم\n"
@@ -298,7 +298,7 @@ async def _bt_job(bot, user_data, sym, tf, code, days, deliver_to: str = "me") -
         await afn.run(db.set_setting, "bt_last_days", str(days))
         if user_data is not None:
             user_data["bt_last"] = {"params": suite["params"], "png": png, "text": text}
-        cap = (f"🧪 الباك-تست الملكي الحقيقي — {esc(sym)} · {esc(tf)}")[:1024]
+        cap = (f"🧪 الباك-تست الحقيقي — {esc(sym)} · {esc(tf)}")[:1024]
         if deliver_to == "me":
             if png:
                 from fysb.handlers import admin_reports_ui
@@ -320,7 +320,7 @@ async def _bt_job(bot, user_data, sym, tf, code, days, deliver_to: str = "me") -
         try:
             await bot.send_message(
                 config.ADMIN_ID,
-                "🧪 <b>الباك-تست الملكي</b>\n"
+                "🧪 <b>الباك-تست الحقيقي</b>\n"
                 f"⛔ فشل صادق بلا أي اختلاق: <code>{esc(str(e)[:300])}</code>\n"
                 "<i>جرّب سوقاً/فريماً آخراً أو أعد المحاولة — المحرك لا يختلق بيانات أبداً.</i>",
                 parse_mode="HTML", disable_web_page_preview=True)
@@ -363,7 +363,7 @@ async def admin_bt_share(q, uid, context, bot, what: str, sym, tf, code, days) -
     last = getattr(context, "user_data", {}).get("bt_last")
     if last and last.get("png") and last["params"].get("symbol") == sym:
         png, text = last["png"], last["text"]
-        cap = f"🧪 الباك-تست الملكي — {sym} · {tf}"[:1024]
+        cap = f"🧪 الباك-تست الحقيقي — {sym} · {tf}"[:1024]
         sent, failed = await _deliver_png(bot, png, cap, what)
         await afn.run(audit_log.log, uid, f"rbtshare:{what}:{sym}:{tf}:{code}:{days}:{sent}/{failed}")
         await render(q, text + f"\n\n📤 <b>تم الإرسال ({what}):</b> وصل <b>{sent}</b> · فشل <b>{failed}</b>",
@@ -389,7 +389,7 @@ async def admin_bt_sched(q, uid, context, bot) -> None:
     tf = await afn.run(db.get_setting, "bt_last_tf", "H1")
     code = await afn.run(db.get_setting, "bt_last_code", "ALL")
     text = (
-        "⏰ <b><u>جدولة الباك-تست الملكي</u></b>\n"
+        "⏰ <b><u>جدولة الباك-تست</u></b>\n"
         f"🕒 <code>{config.mecca_time_12h()}</code> · <code>v{config.VERSION}</code>\n"
         "<blockquote>"
         f"▎الحالة: <b>{'🟢 تعمل تلقائياً' if en else '⚪ متوقفة'}</b> · الدورية: <b>{PERIOD_AR.get(per, per)}</b>\n"
@@ -429,7 +429,7 @@ async def admin_paper(q, uid, context, bot, notice: str = "") -> None:
     from fysb.services import paper
     st = await afn.run(paper.paper_state)
     text = (
-        "📄 <b><u>الورقي المراقب الملكي</u></b>\n"
+        "📄 <b><u>الورقي المراقب</u></b>\n"
         f"🕒 <code>{config.mecca_time_12h()}</code> · <code>v{config.VERSION}</code>\n"
         "<blockquote>"
         f"▎الحالة: <b>{'🟢 نشط — يبقى ' + str(st['days_left']) + ' يوم' if st['active'] else '⚪ متوقف'}</b>\n"
@@ -452,7 +452,7 @@ async def admin_paper(q, uid, context, bot, notice: str = "") -> None:
         [kb.btn("📊 تقرير الآن (أسبوع)", "a:paperrep:7", style="success"),
          kb.btn("📊 تقرير الآن (يوم)", "a:paperrep:1", style="primary")],
         [kb.btn("⏰ جدولة التقارير", "a:psched", style="primary")],
-        [kb.btn("🧪 الباك-تست الملكي", "a:rbt", style="primary")],
+        [kb.btn("🧪 الباك-تست الحقيقي", "a:rbt", style="primary")],
     ]
     await render(q, text, kb.admin_nav(rows_kb), bot)
 
@@ -491,7 +491,7 @@ async def admin_paper_report(q, uid, context, bot, days: int,
     text = paper.paper_report_text(stats, st)
     if png:
         from fysb.handlers import admin_reports_ui
-        cap = ("📄 الورقي المراقب الملكي — " + esc(st["symbol"]) + " · "
+        cap = ("📄 الورقي المراقب — " + esc(st["symbol"]) + " · "
                + esc(st["tf"]) + " · آخر " + str(days) + " يوم")[:1024]
         await admin_reports_ui.await_bot_photo(bot, config.ADMIN_ID, png, caption=cap)
     context.user_data["paper_last"] = {"png": png, "days": days}
@@ -516,7 +516,7 @@ async def admin_paper_share(q, uid, context, bot, what: str, days: int,
     if not png:
         await admin_paper_report(q, uid, context, bot, days, deliver_to=what)
         return
-    cap = f"📄 الورقي المراقب الملكي — آخر {days} يوم"[:1024]
+    cap = f"📄 الورقي المراقب — آخر {days} يوم"[:1024]
     if what == "me":
         from fysb.handlers import admin_reports_ui
         await admin_reports_ui.await_bot_photo(bot, config.ADMIN_ID, png, caption=cap)

@@ -135,7 +135,7 @@ def strategy_quarantine_status(
     net_r = round(gross_win_r - gross_loss_r, 2)
     quarantined = (wr < wr_floor or pf < pf_floor)
     reason = (
-        f"الحجر الصحي الملكي (Auto-Quarantine): استراتيجية {code} موقوفة مؤقتاً "
+        f"الحجر الصحي الآلي (Auto-Quarantine): استراتيجية {code} موقوفة مؤقتاً "
         f"(نجاح {wr:.0f}% · PF {pf:.2f} · صافي {net_r:+.1f}R من {n} صفقات — "
         f"العتبات: نجاح <{wr_floor:.0f}% أو PF <{pf_floor:.2f} على {n_min}+)"
         if quarantined else ""

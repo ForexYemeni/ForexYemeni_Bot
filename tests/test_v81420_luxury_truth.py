@@ -1,4 +1,4 @@
-"""v8.14.20 — «الفخامة الملكية الكاملة للتقرير الموحد» tests — the owner's decree:
+"""v8.14.20 — «الفخامة المؤسسية الكاملة للتقرير الموحد» tests — the owner's decree:
 
 ① EVERY market/strategy/timeframe is truly complete: pickers merge the FULL
    bot catalogs with every value that actually traded — zero LIMIT, zero
@@ -236,7 +236,7 @@ def test_broadcast_preview_reports_owner_delivery_failure_honestly():
     _fire("a:repf:run", ctx)
     q, _ = _fire("a:repfb:preview", ctx)
     page = page_for(q, ctx)
-    assert "معاينة البث الملكية" in page and "ستُبث للقنوات حرفياً" in page
+    assert "معاينة البث التنفيذية" in page and "ستُبث للقنوات حرفياً" in page
     assert "تعذر تسليم المعاينة" in page and "blocked by user" in page
     assert ctx.user_data.get("repf_broadcast_text")  # staged state survives
 
@@ -256,7 +256,7 @@ def test_confirm_broadcast_delivers_channels_and_the_owner_copy():
     assert "تم بث التقرير الصادق للقنوات" in page
     assert bot.photos and bot.photos[-1]["chat_id"] == ADMIN  # the owner's copy
     owner_msgs = [m for m in bot.sent if m["chat_id"] == ADMIN]
-    assert any("نسخة الملك" in m["text"] for m in owner_msgs)
+    assert any("نسخة الإدارة" in m["text"] for m in owner_msgs)
     ch_msgs = [m for m in bot.sent if m["chat_id"] == -1001234]
     assert ch_msgs and "التقرير التفاعلي الصادق" in ch_msgs[-1]["text"]
     assert ctx.user_data.get("repf_broadcast_text") is None  # state consumed

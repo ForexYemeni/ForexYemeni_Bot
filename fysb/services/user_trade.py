@@ -148,7 +148,7 @@ def opposite_alert_text(sig: dict, conflicts: list[dict]) -> str:
             f" — <i>{src}</i>")
     body = "\n".join(lines)
     return (
-        f"⚖️ <b><u>تنبيه الصفقة المعاكسة الملكي</u></b> — {esc(sym)} "
+        f"⚖️ <b><u>تنبيه الصفقة المعاكسة</u></b> — {esc(sym)} "
         f"{dir_badge(sig['direction'])} ⏱ {tf_name(sig['timeframe'])}\n"
         "<blockquote>"
         f"▎🆕 إشارة جديدة في الاتجاه <b>المعاكس تماماً</b> لصفقة/صفقات مفتوحة لديك:\n"

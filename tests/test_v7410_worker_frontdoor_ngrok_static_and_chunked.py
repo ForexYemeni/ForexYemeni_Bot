@@ -41,7 +41,7 @@ def env(tmp_path, monkeypatch):
 def test_v7410_chunked_body_cors_and_trailing_slash(env):
     # Trailing slash /admin/ works identically to /admin
     st, ct, body = wa_server.dispatch_request("GET", "/admin/", {})
-    assert st == 200 and "text/html" in ct and "لوحة الإدارة الملكية" in body.decode("utf-8")
+    assert st == 200 and "text/html" in ct and "لوحة الإدارة الشاملة" in body.decode("utf-8")
 
     # Chunked body decoder decodes multi-chunk HTTP/1.1 bodies from Cloudflare Workers
     async def _run_chunked():

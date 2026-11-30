@@ -1,4 +1,4 @@
-"""v8.17.3 — «العزل الملكي» tests — the owner's emergency decree:
+"""v8.17.3 — «العزل المؤسسي» tests — the owner's emergency decree:
 
 the heavy backtest replay inside the BOT process starved the event loop —
 the whole bot became very slow, user presses timed out, and users saw the
@@ -67,7 +67,7 @@ def test_run_in_process_timeout_kills_worker_honestly_and_resets():
         backtest.run_in_process(_slow, 5, timeout=1)
     took = time.time() - t0
     assert 0.9 <= took < 6, "the timeout must kill the worker, not wait it out"
-    assert "المهلة الملكية" in str(ei.value)
+    assert "المهلة الآمنة" in str(ei.value)
     # the pool was reset — a fresh small run still works
     assert backtest.run_in_process(_sq, 4, timeout=60) == 16
 
@@ -180,7 +180,7 @@ def test_valve_timeout_card_is_admin_only(monkeypatch):
 
     # the ADMIN sees the royal card
     q_admin, ctx_admin = asyncio.run(fire(ADMIN))
-    assert "تجاوزت المهلة الملكية" in page_for(q_admin, ctx_admin)
+    assert "تجاوزت المهلة الآمنة" in page_for(q_admin, ctx_admin)
     # the USER never does — silent spinner clear only
     q_user, ctx_user = asyncio.run(fire(USER))
     assert "تجاوزت المهلة" not in page_for(q_user, ctx_user)

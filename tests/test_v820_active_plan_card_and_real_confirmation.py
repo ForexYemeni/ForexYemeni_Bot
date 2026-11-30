@@ -85,7 +85,7 @@ def test_active_plan_highlighted_in_green_and_hides_payment_methods(env):
 
     # 3) Opening ROYAL (an upgrade!) DOES show payment methods & upgrade banner!
     u_txt, u_mk = _fire_user(uid, "u:planview:ROYAL")
-    assert "ترقية ملكية" in u_txt
+    assert "ترقية مؤسسية" in u_txt
     assert "المحافظ الموثقة" in u_txt
     u_datas = [b.callback_data or "" for row in u_mk.inline_keyboard for b in row]
     assert "u:usdtpay:ROYAL:TRC20" in u_datas

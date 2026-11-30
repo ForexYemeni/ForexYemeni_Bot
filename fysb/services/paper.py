@@ -149,7 +149,7 @@ def paper_stats(days: int = 7, symbol: str = "ALL", tf: str = "ALL") -> dict:
 
 def paper_report_text(stats: dict, state: dict) -> str:
     """The luxury HTML summary that rides under the card."""
-    head = ("📄 <b><u>الورقي المراقب الملكي</u></b> — "
+    head = ("📄 <b><u>الورقي المراقب</u></b> — "
             + ("🟢 نشط" if state.get("active") else "⚪ مراقبة فقط"))
     if state.get("active") and state.get("days_left"):
         head += f" · يبقى <b>{state['days_left']}</b> يوم"

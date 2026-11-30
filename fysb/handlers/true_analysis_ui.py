@@ -8,6 +8,8 @@ Handles BOTH:
 """
 from __future__ import annotations
 
+import json
+
 from fysb import afn, config, db, instruments
 from fysb.handlers.common import render
 from fysb.services import audit as audit_log
@@ -55,7 +57,7 @@ async def render_user_true_analysis(q, uid: int, context, bot, notice: str = "")
         if st["mode"] == "ADMIN":
             badge = "👑 صلاحية الإدارة العليا — مفتوح بلا حدود"
         elif st["mode"] == "LIFETIME":
-            badge = "👑 اشتراك ملكي دائم — مفتوح بلا حدود"
+            badge = "👑 اشتراك دائم — مفتوح بلا حدود"
         elif st["mode"] == "TRIAL":
             badge = f"🎁 فترة تجريبية نشطة · متبقي <b>{st['days_left']} يوم</b>"
         else:
@@ -263,6 +265,11 @@ async def handle_user_true_analysis(q, uid: int, action: str, context, bot) -> b
     # ------------------------------------------------------------------
     if action == "ta_anl" or action.startswith("ta_cat:"):
         st = await afn.run(ta_svc.has_access, uid)
+        if not st["active"] and uid == config.ADMIN_ID:
+            # v8.17.8 — the owner's own desk: internal lifetime grant, audited
+            await afn.run(ta_svc.grant_access, uid, 0, actor=0)
+            await afn.run(audit_log.log, uid, "ta_owner_grant:auto")
+            st = await afn.run(ta_svc.has_access, uid)
         if not st["active"]:
             await render_user_true_analysis(
                 q, uid, context, bot,
@@ -524,38 +531,42 @@ async def _render_ta_market_hub(q, uid: int, bot, *, category: str = "", page: i
 # ADMIN SIDE — Editable Settings Studio + Per-User 1-Tap Grant/Revoke
 # ===========================================================================
 async def render_admin_studio(q, uid: int, context, bot, notice: str = "") -> None:
+    """The True-Analysis desk — institutional, one screen, everything proven."""
     cfg = await afn.run(ta_svc.settings_snapshot)
     st_lbl = "🟢 مفعّل عالمياً" if cfg["enabled_global"] else "🔴 متوقف مؤقتاً"
     trial_lbl = f"<b>{cfg['trial_days']} أيام</b> 🎁" if cfg["trial_days"] > 0 else "<b>معطّلة (0)</b> 🔒"
     lines = [
-        "👑 <b><u>إدارة اشتراك تحليل ForexYemeni الحقيقي</u></b>",
+        "📊 <b><u>مكتب تحليل ForexYemeni الحقيقي</u></b>",
+        f"🕒 <code>{config.mecca_time_12h()}</code> · <code>v{config.VERSION}</code>",
         "<blockquote>"
-        f"▎⚡ <b>الحالة العامة:</b> {st_lbl}\n"
-        f"▎💰 <b>سعر الاشتراك:</b> <b>{cfg['price_usd']:g} USD</b>\n"
-        f"▎📅 <b>مدة الاشتراك:</b> <b>{cfg['duration_days']} يوماً</b>\n"
-        f"▎🎁 <b>المدة التجريبية للمستخدمين:</b> {trial_lbl}\n"
+        + _gate_badge_line()
+        + f"▎⚡ <b>الحالة العامة:</b> {st_lbl}\n"
+        f"▎💰 <b>سعر الاشتراك:</b> <b>{cfg['price_usd']:g} USD</b> · "
+        f"📅 <b>المدة:</b> <b>{cfg['duration_days']} يوماً</b> · "
+        f"🎁 <b>التجريبية:</b> {trial_lbl}\n"
         f"▎👥 <b>المشتركون النشطون:</b> <b>{cfg['subscribers_count']}</b> · "
         f"👁‍🗨 <b>رادارات تراقب الآن:</b> <b>{cfg['watching_count']}</b> · "
         f"💎 <b>إشارات تحليل نشطة:</b> <b>{cfg['active_signals_count']}</b>"
         "</blockquote>",
-        "<i>✨ كل الإعدادات قابلة للتعديل الفوري بالأسفل، كما يمكنك فتح الميزة أو إيقافها لأي مستخدم من ملفه الشخصي داخل «👥 المستخدمين».</i>",
+        "<i>التحليل والرادارات تُبنى على السعر الموثّق من بوابة السعر المؤسسية فقط — "
+        "أي انحراف عن المرجع يوقف الإصدار بصدق تلقائياً.</i>",
     ]
     if notice:
-        lines.append(f"\n<i>✨ {esc(notice)}</i>")
+        lines.append(f"\n✅ <b>{esc(notice)}</b>")
 
     rows_kb = [
-        [kb.btn("👑 تشغيل تحليل ForexYemeni الحقيقي الآن", "u:ta_anl", style="success")],
-        [kb.btn(f"💰 تعديل السعر ({cfg['price_usd']:g}$)", "a:taset:price", style="primary"),
-         kb.btn(f"📅 تعديل المدة ({cfg['duration_days']} يوم)", "a:taset:days", style="primary")],
-        [kb.btn(f"🎁 تعديل المدة التجريبية ({cfg['trial_days']} يوم)", "a:taset:trial", style="success")],
+        [kb.btn("▶️ تحليل الآن (السوق ← الإطار ← المنهجية)", "u:ta_anl", style="success")],
+        [kb.btn("🔄 الدورة الذاتية (تحليل ← إشارة ← تتبع ← جديد)", "a:tacycle", style="primary")],
+        [kb.btn(f"💰 تعديل السعر ({cfg['price_usd']:g}$)", "a:taset:price", style=""),
+         kb.btn(f"📅 تعديل المدة ({cfg['duration_days']} يوم)", "a:taset:days", style="")],
+        [kb.btn(f"🎁 تعديل المدة التجريبية ({cfg['trial_days']} يوم)", "a:taset:trial", style="")],
         [kb.btn(
             "🔴 إيقاف الميزة مؤقتاً" if cfg["enabled_global"] else "🟢 تفعيل الميزة عالمياً",
             "a:tatoggle_global",
             style="danger" if cfg["enabled_global"] else "success",
         )],
-        [kb.btn("👥 عرض المشتركين والرادارات النشطة", "a:talist", style="primary")],
-        [kb.btn("🔄 الدورة الملكية الذاتية (تحليل ← إشارة ← تتبع ← جديد)", "a:tacycle", style="success")],
-        [kb.btn("👥 فتح الميزة لمستخدم (قائمة المستخدمين)", "a:users")],
+        [kb.btn("👥 المشتركون والرادارات النشطة", "a:talist", style=""),
+         kb.btn("👤 فتح الميزة لمستخدم", "a:users")],
     ]
     await render(q, "\n".join(lines), kb.admin_nav(rows_kb), bot)
 
@@ -564,7 +575,7 @@ async def render_admin_user_ta_menu(q, uid: int, context, bot, target: int, noti
     st = await afn.run(ta_svc.has_access, target)
     trial_days = max(1, st["trial_days"] or 3)
     status_txt = (
-        ("👑 مفعّل دائم (مفتوح)" if st["mode"] == "LIFETIME"
+        ("✅ مفعّل دائم (مفتوح)" if st["mode"] == "LIFETIME"
          else f"🟢 مفعّل · متبقي <b>{st['days_left']} يوم</b> ({human_dt(st['until'])})")
         if st["active"] else "⚪ غير مفعّل لهذا المستخدم"
     )
@@ -583,7 +594,7 @@ async def render_admin_user_ta_menu(q, uid: int, context, bot, target: int, noti
         [kb.btn(f"🎁 تفعيل تجريبي ({trial_days} أيام)", f"a:utagrant:{target}:trial", style="success")],
         [kb.btn("✅ تفعيل 30 يوماً", f"a:utagrant:{target}:30", style="success"),
          kb.btn("✅ تفعيل 90 يوماً", f"a:utagrant:{target}:90", style="success")],
-        [kb.btn("👑 تفعيل دائم مفتوح", f"a:utagrant:{target}:0", style="primary")],
+        [kb.btn("✅ تفعيل دائم مفتوح", f"a:utagrant:{target}:0", style="primary")],
     ]
     if st["active"]:
         rows_kb.append([kb.btn("⛔ إيقاف الميزة لهذا المستخدم", f"a:utarevoke:{target}", style="danger")])
@@ -591,18 +602,50 @@ async def render_admin_user_ta_menu(q, uid: int, context, bot, target: int, noti
     await render(q, "\n".join(lines), kb.admin_nav(rows_kb), bot)
 
 
-# --- v8.17.7 «الدورة الملكية الذاتية» — the owner's self-driving cycle page ---
+# --- v8.17.8 «الدورة الذاتية» — ForexYemeni's self-driving analysis cycle ---
 _CYCLE_MODES = (("fixed", "📌 سوق ثابت"), ("rotation", "🔄 تدوير تلقائي"), ("auto_best", "🧠 الأفضل تلقائياً"))
 _CYCLE_COOLS = (("0", "⚡ فوري"), ("5", "5د"), ("15", "15د"), ("30", "30د"), ("60", "ساعة"),
                 ("120", "ساعتان"), ("240", "4س"), ("720", "12س"), ("1440", "يوم"))
 _CYCLE_CAPS = ("6", "12", "24", "48")
 _CYCLE_TFS = ("M15", "H1", "H4")
+_POOL_CATS = (("metal", "🥇 المعادن"), ("forex", "💱 الفوركس"), ("crypto", "🪙 العملات الرقمية"),
+              ("index", "📊 المؤشرات"), ("commodity", "🛢 السلع"), ("stock", "🏦 الأسهم"))
+_POOL_PER_PAGE = 8
+
+
+def _gate_lines() -> list[str]:
+    """The institutional price-gate status block — the market, proven."""
+    from fysb.engines import price_gate as _pgate
+    g = _pgate.snapshot("XAUUSD")
+    icon = {"OK": "🟢", "DEGRADED": "🟠", "DOWN": "🔴"}.get(g["state"], "⚪")
+    px = f"{float(g['price']):g}" if g.get("price") else "—"
+    label = {"OK": "موثّق 100%", "DEGRADED": "مرجع واحد — الأوامر متوقفة بصدق",
+             "DOWN": "لا مرجع موثوق — كل الأوامر متوقفة"}.get(g["state"], g["state"])
+    return (f"▎{icon} <b>بوابة السعر:</b> <code>{px}</code> · <b>{label}</b>\n"
+            f"▎🔗 المراجع المستقلة: <b>{' + '.join(g['sources']) or '—'}</b>\n")
+
+
+def _gate_badge_line() -> str:
+    from fysb.engines import price_gate as _pgate
+    g = _pgate.snapshot("XAUUSD")
+    icon = {"OK": "🟢", "DEGRADED": "🟠", "DOWN": "🔴"}.get(g["state"], "⚪")
+    px = f"{float(g['price']):g}" if g.get("price") else "—"
+    return f"▎{icon} <b>بوابة السعر:</b> <code>{px}</code> · المراجع: <b>{len(g['sources'])}</b>\n"
+
+
+def _symbol_category(sym: str) -> str:
+    """The real catalog category of a symbol (sync helper — no inline db in
+    async handlers, per the callback-architecture audit)."""
+    with db.conn() as c:
+        r = c.execute("SELECT category FROM market_catalog WHERE UPPER(symbol)=?",
+                      (sym,)).fetchone()
+    return (str(r["category"]) if r else "metal").lower()
 
 
 def _cycle_symbol_chips() -> list[dict]:
-    """A compact royal pool: top symbols of every real category."""
+    """A compact pool: top symbols of every real category."""
     out, per, seen = [], 4, set()
-    for cat in ("metal", "forex", "crypto", "stock", "index", "commodity"):
+    for cat, _lbl in _POOL_CATS:
         try:
             with db.conn() as c:
                 rows = c.execute(
@@ -618,6 +661,16 @@ def _cycle_symbol_chips() -> list[dict]:
     return out
 
 
+def _pool_symbols(cat: str) -> list[str]:
+    try:
+        with db.conn() as c:
+            rows = c.execute("SELECT symbol FROM market_catalog WHERE category=? "
+                             "ORDER BY symbol", (cat,)).fetchall()
+        return [str(r["symbol"]).upper() for r in rows]
+    except Exception:
+        return []
+
+
 async def render_admin_cycle(q, uid: int, context, bot, notice: str = "") -> None:
     snap = await afn.run(ta_cycle.snapshot)
     st, state = snap["settings"], snap["state"]
@@ -628,15 +681,20 @@ async def render_admin_cycle(q, uid: int, context, bot, notice: str = "") -> Non
     mon = snap.get("monitor")
     until = snap.get("cooldown_until") or ""
     until_txt = human_dt(until) if until else "—"
+    strat = (st.get("ta_cycle_strategy") or "ALL").upper()
+    from fysb.theme import strategy_name
+    strat_lbl = "المنظومة الشاملة (الأقوى تلقائياً)" if strat == "ALL" else strategy_name(strat)
     lines = [
-        "🔄 <b><u>الدورة الملكية الذاتية — تحليل ForexYemeni الحقيقي</u></b>",
+        "🔄 <b><u>الدورة الذاتية — تحليل ForexYemeni الحقيقي</u></b>",
         f"🕒 <code>{config.mecca_time_12h()}</code> · <code>v{config.VERSION}</code>",
         "<blockquote>"
-        f"▎الحالة الآن: <b>{badge}</b> · {on_off}\n"
+        + _gate_lines()
+        + f"▎الحالة الآن: <b>{badge}</b> · {on_off}\n"
         f"▎الدورة الحالية: <b>{esc(snap['symbol'] or '—')}</b> · الإطار <b>{esc(st['ta_cycle_tf'])}</b>"
         + (f" · رادار <code>#{mon['id']}</code> ({esc(mon['status'])})" if mon else "") + "\n"
         f"▎النمط: <b>{dict((k, v) for k, v in _CYCLE_MODES).get(st['ta_cycle_mode'], st['ta_cycle_mode'])}</b> · "
-        f"الأسواق ({len(st['symbols'])}): <b>{esc('، '.join(st['symbols'][:8]) or '—')}</b>\n"
+        f"المنهجية: <b>{esc(strat_lbl)}</b>\n"
+        f"▎الأسواق ({len(st['symbols'])}): <b>{esc('، '.join(st['symbols'][:8]) or '—')}</b>\n"
         f"▎الفاصل بعد اكتمال التتبع: <b>{dict(_CYCLE_COOLS).get(st['ta_cycle_cooldown_min'], st['ta_cycle_cooldown_min'] + 'د')}</b>"
         + (f" · الفاصل ينتهي: <b>{esc(until_txt)}</b>" if state == "COOLDOWN" and until != "—" else "") + "\n"
         f"▎قاعدة الاكتمال: <b>{'دورة جديدة دائماً' if st['ta_cycle_complete'] == 'always' else 'فقط بعد إشارة فعلية'}</b> · "
@@ -648,20 +706,15 @@ async def render_admin_cycle(q, uid: int, context, bot, notice: str = "") -> Non
     ]
     if notice:
         lines.insert(2, f"✅ <b>{esc(notice)}</b>")
-    sel = "🔵 "
     rows_kb = [[kb.btn("▶️ تشغيل الدورة" if not enabled else "⏹ إيقاف الدورة",
                        "a:tacon" if not enabled else "a:tacoff", style="success" if not enabled else "danger"),
                 kb.btn("↩️ الاستوديو", "a:true_analysis", style="primary")]]
     rows_kb.append([kb.btn(("🔵 " if st["ta_cycle_mode"] == m else "") + lbl, f"a:tacmode:{m}",
                            style="primary" if st["ta_cycle_mode"] == m else "")
                     for m, lbl in _CYCLE_MODES])
-    chips = _cycle_symbol_chips()
-    chosen = set(st["symbols"])
-    for i in range(0, len(chips), 4):
-        rows_kb.append([kb.btn(("✅ " if c["symbol"] in chosen else "") + c["symbol"],
-                               f"a:tacsym:{c['symbol']}",
-                               style="success" if c["symbol"] in chosen else "")
-                        for c in chips[i:i + 4]])
+    rows_kb.append([kb.btn(f"🏪 الأسواق ({len(st['symbols'])} مختارة)", "a:tacpool:metal:1", style="success"),
+                    kb.btn((f"🧠 المنهجية: {strat}" if strat != "ALL" else "🧠 المنهجية: الشاملة"),
+                           "a:tacstrat", style="primary")])
     rows_kb.append([kb.btn(("🔵 " if st["ta_cycle_tf"] == t else "") + t, f"a:tactf:{t}",
                            style="primary" if st["ta_cycle_tf"] == t else "") for t in _CYCLE_TFS])
     rows_kb.append([kb.btn(("🔵 " if st["ta_cycle_cooldown_min"] == v else "") + lbl, f"a:taccool:{v}",
@@ -691,8 +744,81 @@ async def render_admin_cycle(q, uid: int, context, bot, notice: str = "") -> Non
     await render(q, "\n".join(lines), kb.admin_nav(rows_kb), bot)
 
 
+async def render_admin_cycle_pool(q, uid: int, context, bot, cat: str, page: int,
+                                  notice: str = "") -> None:
+    """The institutional market pool — every real market, paged, toggled."""
+    snap = await afn.run(ta_cycle.snapshot)
+    chosen = list(snap["settings"]["symbols"])
+    cats_row = [kb.btn(("🔵 " if c == cat else "") + lbl, f"a:tacpool:{c}:1",
+                       style="primary" if c == cat else "")
+                for c, lbl in _POOL_CATS[:3]]
+    cats_row2 = [kb.btn(("🔵 " if c == cat else "") + lbl, f"a:tacpool:{c}:1",
+                        style="primary" if c == cat else "")
+                 for c, lbl in _POOL_CATS[3:]]
+    syms = _pool_symbols(cat)
+    pages = max(1, (len(syms) + _POOL_PER_PAGE - 1) // _POOL_PER_PAGE)
+    page = max(1, min(page, pages))
+    chunk = syms[(page - 1) * _POOL_PER_PAGE: page * _POOL_PER_PAGE]
+    lines = [
+        "🏪 <b><u>أسواق الدورة الذاتية — الكتالوج الحقيقي</u></b>",
+        "<blockquote>"
+        f"▎الفئة: <b>{dict(_POOL_CATS).get(cat, cat)}</b> · الصفحة <b>{page}/{pages}</b> · "
+        f"المختار في كل الفئات: <b>{len(chosen)}</b>\n"
+        f"▎اضغط على أي سوق للتفعيل أو الإزالة — الدورة تدور على المختار فقط\n"
+        f"▎{esc('، '.join(chosen[:10]) or 'لا شيء — اختر أسواقك')}"
+        "</blockquote>",
+    ]
+    if notice:
+        lines.insert(2, f"✅ <b>{esc(notice)}</b>")
+    rows_kb = [cats_row, cats_row2]
+    for i in range(0, len(chunk), 4):
+        rows_kb.append([kb.btn(("✅ " if s in chosen else "") + s, f"a:tacsym:{s}",
+                               style="success" if s in chosen else "")
+                        for s in chunk[i:i + 4]])
+    nav = []
+    if page > 1:
+        nav.append(kb.btn("◀️ السابق", f"a:tacpool:{cat}:{page - 1}"))
+    if page < pages:
+        nav.append(kb.btn("التالي ▶️", f"a:tacpool:{cat}:{page + 1}"))
+    if nav:
+        rows_kb.append(nav)
+    rows_kb.append([kb.btn("🧹 إزالة كل المختار", "a:tacpoolreset", style="danger"),
+                    kb.btn("↩️ الدورة", "a:tacycle", style="primary")])
+    await render(q, "\n".join(lines), kb.admin_nav(rows_kb), bot)
+
+
+async def render_admin_cycle_strategies(q, uid: int, context, bot) -> None:
+    """The methodology selector — ALL (the full desk) or one real engine."""
+    snap = await afn.run(ta_cycle.snapshot)
+    cur = (snap["settings"].get("ta_cycle_strategy") or "ALL").upper()
+    from fysb.services import strategy_stats as _ss
+    from fysb.theme import strategy_name
+    enabled_s = _enabled_strategy_codes_sync()
+    universe = sorted(enabled_s)
+    try:
+        universe = await afn.run(_ss.ordered_codes, universe)
+    except Exception:
+        pass
+    lines = [
+        "🧠 <b><u>منهجية الدورة الذاتية</u></b>",
+        "<blockquote>"
+        "▎<b>الشاملة</b> = المنظومة المؤسسية كاملة تختار الأقوى تلقائياً كل دورة\n"
+        "▎أو ثبّت منهجية واحدة محددة تُنفَّذ في كل دورة\n"
+        f"▎المختارة حالياً: <b>{'الشاملة' if cur == 'ALL' else esc(strategy_name(cur))}</b>"
+        "</blockquote>",
+    ]
+    rows_kb = [[kb.btn("✅ الشاملة (تختار الأقوى تلقائياً)" if cur == "ALL" else "الشاملة (تختار الأقوى تلقائياً)",
+                       "a:tacstrategy:ALL", style="success" if cur == "ALL" else "primary")]]
+    for i in range(0, len(universe), 2):
+        rows_kb.append([kb.btn(("✅ " if s == cur else "") + strategy_name(s), f"a:tacstrategy:{s}",
+                               style="success" if s == cur else "")
+                        for s in universe[i:i + 2]])
+    rows_kb.append([kb.btn("↩️ الدورة", "a:tacycle", style="primary")])
+    await render(q, "\n".join(lines), kb.admin_nav(rows_kb), bot)
+
+
 async def handle_admin_true_analysis(q, uid: int, act: str, arg: str, arg2: str, context, bot) -> bool:
-    # --- v8.17.7 «الدورة الملكية الذاتية» — the owner's self-driving cycle ---
+    # --- v8.17.8 «الدورة الذاتية» — the owner's self-driving cycle ---
     if act == "tacycle":
         await render_admin_cycle(q, uid, context, bot)
         return True
@@ -700,8 +826,29 @@ async def handle_admin_true_analysis(q, uid: int, act: str, arg: str, arg2: str,
         val = "1" if act == "tacon" else "0"
         await afn.run(ta_cycle.update, uid, ta_cycle_enabled=val)
         await render_admin_cycle(q, uid, context, bot,
-                                 notice="🟢 بدأت الدورة الملكية الذاتية — تحليل ← إشارة ← تتبع ← ثم تحليل جديد"
-                                 if val == "1" else "⏹ أُوقفت الدورة الملكية الذاتية")
+                                 notice="🟢 بدأت الدورة الذاتية — تحليل ← إشارة ← تتبع ← ثم تحليل جديد"
+                                 if val == "1" else "⏹ أُوقفت الدورة الذاتية")
+        return True
+    if act == "tacpool":
+        cat = (arg or "metal").strip().lower()
+        try:
+            pg = max(1, int(arg2 or 1))
+        except ValueError:
+            pg = 1
+        await render_admin_cycle_pool(q, uid, context, bot, cat, pg)
+        return True
+    if act == "tacpoolreset":
+        await afn.run(ta_cycle.update, uid, ta_cycle_symbols="XAUUSD")
+        await render_admin_cycle_pool(q, uid, context, bot, "metal", 1,
+                                      notice="أُزيل كل المختار — السوق الافتراضي XAUUSD فقط")
+        return True
+    if act == "tacstrat":
+        await render_admin_cycle_strategies(q, uid, context, bot)
+        return True
+    if act == "tacstrategy":
+        await afn.run(ta_cycle.update, uid, ta_cycle_strategy=(arg or "ALL"))
+        await render_admin_cycle(q, uid, context, bot,
+                                 notice="تم تحديث منهجية الدورة — تُنفَّذ في كل دورة جديدة")
         return True
     if act == "tacmode":
         await afn.run(ta_cycle.update, uid, ta_cycle_mode=(arg or "auto_best"))
@@ -716,7 +863,9 @@ async def handle_admin_true_analysis(q, uid: int, act: str, arg: str, arg2: str,
         else:
             syms.append(sym)
         await afn.run(ta_cycle.update, uid, ta_cycle_symbols=",".join(syms))
-        await render_admin_cycle(q, uid, context, bot)
+        cat = await afn.run(_symbol_category, sym)
+        await render_admin_cycle_pool(q, uid, context, bot, cat, 1,
+                                      notice=f"{'أُضيف' if sym in syms else 'أُزيل'} {sym} — المختار الآن {len(syms)}")
         return True
     if act == "taccool":
         await afn.run(ta_cycle.update, uid, ta_cycle_cooldown_min=str(int(arg or 15)))
@@ -826,7 +975,7 @@ async def handle_admin_true_analysis(q, uid: int, act: str, arg: str, arg2: str,
                 target,
                 f"👑 <b><u>تهانينا! تم تفعيل «تحليل ForexYemeni الحقيقي» لحسابك</u></b>\n"
                 f"<blockquote>"
-                f"▎💎 <b>النوع:</b> {'فترة تجريبية ملكية 🎁' if is_trial else 'اشتراك مؤسسي خاص 👑'}\n"
+                f"▎💎 <b>النوع:</b> {'فترة تجريبية 🎁' if is_trial else 'اشتراك مؤسسي خاص 👑'}\n"
                 f"▎📅 <b>الصلاحية:</b> <b>{dur_txt}</b>\n"
                 f"▎👁‍🗨 عند طلب أي تحليل الآن، سيراقب رادار ForexYemeni الشارت تلقائياً ويُرسل لك إشاراتك الحقيقية الخاصة مع الشارت فور التأكيد أو التنفيذ الفوري!"
                 f"</blockquote>",
@@ -836,7 +985,7 @@ async def handle_admin_true_analysis(q, uid: int, act: str, arg: str, arg2: str,
             pass
         await render_admin_user_ta_menu(
             q, uid, context, bot, target,
-            notice=f"تم تفعيل الميزة للمستخدم {target} ({dur_txt}) وإرسال إشعار ملكي له ✅",
+            notice=f"تم تفعيل الميزة للمستخدم {target} ({dur_txt}) وإرسال الإشعار له ✅",
         )
         return True
 

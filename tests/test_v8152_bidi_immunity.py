@@ -46,28 +46,19 @@ def test_bidi_fallback_handles_empty_and_latin():
     assert _bidi_fallback("Profit +65.18R") == "Profit +65.18R"
 
 
-def test_ar_survives_missing_bidi(monkeypatch):
-    """السقوط الآمن: لا bidi ⇒ النص العربي يخرج معكوساً ترتيبياً لا فارغاً."""
-    _block(monkeypatch, "bidi")
+def test_ar_output_is_shaped_nonempty_and_bidi_ordered():
+    """v8.17.8 — the shapers are VENDORED: Arabic is shaped+bidi on every
+    host (the mirrored-text incident is structurally impossible now)."""
     from fysb.ui.charts import _ar
 
-    out = _ar("التقرير الملكي")
-    assert out and out.strip(), "Arabic board text must survive a missing bidi"
-
-
-def test_ar_survives_missing_reshaper(monkeypatch):
-    _block(monkeypatch, "arabic_reshaper")
-    from fysb.ui.charts import _ar
-
-    assert _ar("التقرير الملكي") == "التقرير الملكي"
-
-
-def test_ar_survives_both_missing(monkeypatch):
-    _block(monkeypatch, "bidi")
-    _block(monkeypatch, "arabic_reshaper")
-    from fysb.ui.charts import _ar
-
-    assert _ar("نص") == "نص"
+    raw = "التقرير المؤسسي"
+    out = _ar(raw)
+    assert out and out.strip(), "Arabic board text must never be empty"
+    assert out != raw                      # contextual forms + visual order
+    from fysb.ui.vendor import arabic_reshaper          # bundled — always here
+    shaped = arabic_reshaper.reshape(raw)
+    from fysb.ui.vendor.bidi.algorithm import get_display
+    assert _ar(raw) == get_display(shaped)              # one canonical answer
 
 
 def test_no_fysb_module_hard_requires_bidi():

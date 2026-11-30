@@ -605,13 +605,13 @@ async def rep_filter_broadcast(q, uid: int, context: ContextTypes.DEFAULT_TYPE, 
         await afn.run(audit_log.log, uid,
                       f"interactive_report_broadcast:{f.get('market') or 'ALL'}:{f.get('strategy') or 'ALL'}:"
                       f"{f.get('timeframe') or 'ALL'}:{f.get('days') or 'FULL'}:{sent}")
-        owner_note = "📥 نسخة الملك — هذه النسخة نفسها بُثت للقنوات حرفياً"
+        owner_note = "📥 نسخة الإدارة — هذه النسخة نفسها بُثت للقنوات حرفياً"
         owner_errors = []
         try:
             await await_bot_send(bot, config.ADMIN_ID, f"{owner_note}\n──────────────\n{text}")
             if png:
                 await await_bot_photo(bot, config.ADMIN_ID, png,
-                                      caption="📥 نسخة الملك — الصورة التنفيذية بُثت للقنوات")
+                                      caption="📥 نسخة الإدارة — الصورة التنفيذية بُثت للقنوات")
         except Exception as e:
             owner_errors.append(str(e)[:120])
         err_txt = ""
@@ -626,7 +626,7 @@ async def rep_filter_broadcast(q, uid: int, context: ContextTypes.DEFAULT_TYPE, 
             f"▎التصفية: سوق {_lab(f.get('market'))} · استراتيجية {_lab(f.get('strategy'))} · "
             f"إطار {_lab(f.get('timeframe'))} · فترة {_period_lab(f.get('days'))}{own_txt}</blockquote>\n"
             + (err_txt + "\n" if err_txt else "")
-            + "<i>وصلتك نسخة الملك من كل ما بُث — البث الحقيقي لا يُخفى عنك.</i>",
+            + "<i>وصلتك نسخة الإدارة من كل ما بُث — البث الحقيقي لا يُخفى عنك.</i>",
             kb.admin_nav([[kb.btn("🧭 التقرير التفاعلي", "a:repfilter", style="primary")]]), bot)
         return
 
@@ -645,7 +645,7 @@ async def rep_filter_broadcast(q, uid: int, context: ContextTypes.DEFAULT_TYPE, 
     try:
         if png and int(d.get("total") or 0) > 0:
             await await_bot_photo(bot, config.ADMIN_ID, png,
-                                  caption="📤 معاينة البث الملكية — الصورة التنفيذية الحقيقية")
+                                  caption="📤 معاينة البث التنفيذية — الصورة التنفيذية الحقيقية")
     except Exception as e:
         errors.append(f"الصورة: {str(e)[:120]}")
     try:
@@ -658,7 +658,7 @@ async def rep_filter_broadcast(q, uid: int, context: ContextTypes.DEFAULT_TYPE, 
                    "<blockquote>▎" + errors[0] + "</blockquote>\n")
     await render(
         q,
-        "📤 <b><u>معاينة البث الملكية</u></b>\n"
+        "📤 <b><u>معاينة البث التنفيذية</u></b>\n"
         "<blockquote>▎التقرير الصادق الحقيقي كاملاً أُرسل لك الآن في رسالة منفصلة — "
         "هذه النسخة نفسها هي التي ستُبث للقنوات حرفياً (نصاً وصورة)\n"
         "▎التصفية: سوق <b>{}</b> · استراتيجية <b>{}</b> · إطار <b>{}</b> · فترة <b>{}</b></blockquote>\n".format(

@@ -650,7 +650,7 @@ def _base_live_card_text(sig: dict, px: float, row=None) -> str:
         elif st == "TP3_HIT":
             banked = float(sig.get("pips_result") or 0.0)
             text += (
-                f"\n\n<blockquote>👑 <b>صفقة ملكية مكتملة بجميع الأهداف ({banked:+.1f} pips)</b> — "
+                f"\n\n<blockquote>👑 <b>صفقة مكتملة بجميع الأهداف ({banked:+.1f} pips)</b> — "
                 f"تم إغلاق المتابعة بنجاح كامل.</blockquote>"
             )
         return text
@@ -1303,7 +1303,7 @@ def _apply_transition(sig: dict, new_status: str, payload: dict,
                   f" · 💵 <b>{instruments.usd_move(sig['symbol'], pips_result, 0.01, px=tp_px):+,.2f} $</b> لكل 0.01 لوت\n")
         if status == "TP1_HIT" and honesty.tp1_be_default():
             detail += (
-                f"▎🔒 <b>الخروج الملكي الكامل:</b> الوقف مثبت الآن عند نقطة الدخول "
+                f"▎🔒 <b>الخروج الكامل:</b> الوقف مثبت الآن عند نقطة الدخول "
                 f"<code>{instruments.fmt_price(sig['symbol'], float(sig['entry']))}</code> — "
                 "من هذه اللحظة لا يمكن أن تُسجَّل الصفقة خاسرة: عودة السعر إلى الدخول تُغلق "
                 "متابعة الجزء المتبقي على التعادل، والأهداف الأعلى TP2/TP3 باقية كما هي.\n"

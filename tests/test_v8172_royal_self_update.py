@@ -90,7 +90,7 @@ async def _scenario(data: str, install_result=None, install_exc=None,
 def test_updlatest_instant_ack_then_restart_always():
     q, ctx, calls = asyncio.run(_scenario("a:updlatest", install_result=_updated()))
     # 1) the PRESS answered instantly with the royal waiting page (never blocked)
-    assert "التحديث الملكي قيد التنفيذ" in page_for(q, ctx)
+    assert "تحديث النظام قيد التنفيذ" in page_for(q, ctx)
     assert "بدون أي تدخل" in page_for(q, ctx)
     # 2) the detached job delivered the success message to the owner chat
     sent = [str(m.get("text", "")) for m in ctx.bot.sent

@@ -27,7 +27,7 @@ async def admin_refs(q, uid, context, bot):
     st = await afn.run(ref.overall_stats)
     camps = await afn.run(ref.list_campaigns)
     body = [
-        "🤝 <b><u>نظام الإحالات والتحويل الملكي</u></b>",
+        "🤝 <b><u>نظام الإحالات والتحويل المؤسسي</u></b>",
         "▎كل حملة = رابط دعوة فاخر يتبع من فتح البوت ومن اشترك فعلاً بالباقات.",
         "",
         "<blockquote>"
@@ -45,7 +45,7 @@ async def admin_refs(q, uid, context, bot):
                     f" · مشتركون <b>{c['converted']}</b>/{c['target_converted']} ({c['rate']:.1f}%)")
         rows.append([kb.btn(f"⚙️ تفاصيل: {esc(c['title'])}", f"a:refview:{c['id']}")])
     if not camps:
-        body.append("▎لا توجد حملات بعد — أنشئ أول حملة دعوة ملكية.")
+        body.append("▎لا توجد حملات بعد — أنشئ أول حملة دعوة.")
     rows.append([kb.btn("🟡 حملة دعوة جديدة", "a:refnew"),
                  kb.btn("🔵 تحديث", "a:refs")])
     from fysb.theme import header
@@ -75,7 +75,7 @@ async def admin_ref_view(q, uid, context, bot, cid: int):
         f"▎🔑 رمز الحملة: <code>{esc(camp['code'])}</code>"
         "</blockquote>",
         "",
-        "📊 <b>التقدم نحو الأهداف الملكية:</b>",
+        "📊 <b>التقدم نحو الأهداف المؤسسية:</b>",
         "<blockquote>"
         f"▎👥 الدعوات: <b>{st['invited']}</b> من <b>{st['target_invited']}</b> {bar(st['invited'], st['target_invited'])}\n"
         f"▎💎 المشتركون الفعليون: <b>{st['converted']}</b> من <b>{st['target_converted']}</b> {bar(st['converted'], st['target_converted'])}\n"
@@ -84,7 +84,7 @@ async def admin_ref_view(q, uid, context, bot, cid: int):
         "",
     ]
     if st["converted_met"]:
-        body.append("✨ <b>تم تحقيق هدف المشتركين الملكي! 🥇</b>")
+        body.append("✨ <b>تم تحقيق هدف المشتركين المؤسسي! 🥇</b>")
     rows = [
         [kb.copy_btn("📋 نسخ رابط الحملة بضغطة واحدة", link, style="primary")],
         [kb.btn("👥 قائمة المدعوين", f"a:reflist:{cid}", style="primary"), kb.btn("🔄 تحديث", f"a:refview:{cid}")],
@@ -118,7 +118,7 @@ async def admin_ref_targets(q, uid, context, bot, cid: int, kind: str):
     choices = TARGET_INVITED_CHOICES if kind == "invited" else TARGET_CONVERTED_CHOICES
     rows = [[kb.btn(f"🎯 {n}", f"a:reftgtset:{cid}:{kind}:{n}") for n in choices]]
     await render(q, f"🎯 <b>اختر هدف {label} للحملة</b>\n"
-                f"<blockquote>▎المعيار الملكي الافتراضي: دعوة <b>50</b> شخصاً ← <b>5</b> مشتركين فعلاً على الأقل.</blockquote>",
+                f"<blockquote>▎المعيار الافتراضي: دعوة <b>50</b> شخصاً ← <b>5</b> مشتركين فعلاً على الأقل.</blockquote>",
                 kb.admin_nav(rows + [[kb.btn("↩️ الحملة", f"a:refview:{cid}")]]), bot)
 
 

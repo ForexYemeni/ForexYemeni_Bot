@@ -1,4 +1,4 @@
-"""v8.14.9 tests — «مفتاحا الصدق الملكيان» (the owner-controlled honesty laws).
+"""v8.14.9 tests — «مفتاحا الصدق المؤسسيان» (the owner-controlled honesty laws).
 
 ⚖️ بوابة حد الصدق (القِدم) and 🧊 قانون عدم إعادة الرسم — both default ON
 (the institutional contract is unchanged); the OWNER may disarm either from

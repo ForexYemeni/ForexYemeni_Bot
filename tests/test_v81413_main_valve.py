@@ -1,4 +1,4 @@
-"""v8.14.13 — «الصمّام الملكي» tests — the guaranteed root fix for the
+"""v8.14.13 — «الصمّام الوقائي» tests — the guaranteed root fix for the
 owner's production report: ALL buttons dead across ALL panels (admin/user/
 partner) while they used to be 100% fast.
 
@@ -70,7 +70,7 @@ def test_hung_route_produces_visible_card_and_evidence(monkeypatch):
     monkeypatch.setattr(dispatcher, "BUTTON_HARD_TIMEOUT_SECONDS", 0.2)
     q, _ = _fire("u:signals")
     body = page_of(q)
-    assert "تجاوزت المهلة الملكية" in body, "a hung route must deliver a VISIBLE card"
+    assert "تجاوزت المهلة الآمنة" in body, "a hung route must deliver a VISIBLE card"
     events = ui_diagnostics.recent(5)
     timeouts = [e for e in events if e["kind"] == "TIMEOUT"]
     assert timeouts and timeouts[0]["data"] == "u:signals"
@@ -122,7 +122,7 @@ def test_fix_command_recycles_pool_and_reports():
     ctx = MockContext()
     asyncio.run(fix_command(upd, ctx))
     body = upd.effective_message.texts[0]
-    assert "الصمّام الملكي" in body
+    assert "الصمّام الوقائي" in body
     assert "قاعدة البيانات" in body and "عمال" in body
     with db.conn() as c:
         assert c.execute("SELECT value FROM settings WHERE key='last_fix_probe'").fetchone()
@@ -139,7 +139,7 @@ def test_btnfail_command_renders_the_eye():
     upd = _FakeUpdate(ADMIN)
     asyncio.run(btnfail_command(upd, MockContext()))
     body = upd.effective_message.texts[0]
-    assert "عين الأزرار الملكية" in body and "u:sigday:today:1" in body
+    assert "فحص الأزرار الشامل" in body and "u:sigday:today:1" in body
 
 
 # ---------------------------------------------------------------------------

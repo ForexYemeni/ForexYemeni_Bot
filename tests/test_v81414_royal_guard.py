@@ -1,4 +1,4 @@
-"""v8.14.14 — «الحرس الملكي» tests — the delivery-leg root fix.
+"""v8.14.14 — «درع الحماية» tests — the delivery-leg root fix.
 
 Production evidence (owner report on live v8.14.13): /btnfail + /fix work
 (COMMAND pipeline fine) while EVERY callback press in EVERY panel is dead —
@@ -137,7 +137,7 @@ def test_armor_replies_with_visible_card_and_answers():
     with patch.object(dispatcher, "_buttons", _boom):
         upd, q, ctx = _fire("zz:boom", update_id=203)
     assert q._answered
-    assert "الحرس الملكي" in page_for(q, ctx)
+    assert "درع الحماية" in page_for(q, ctx)
 
 
 def test_armor_swallows_so_ptb_never_dies():
@@ -204,14 +204,14 @@ def test_probe_route_records_and_delivers():
     probe = next(r for r in ui_diagnostics.recent(10) if r["kind"] == "PROBE")
     assert probe["duration_ms"] is not None
     page = page_for(q, ctx)
-    assert "اختبار الحرس" in page
+    assert "اختبار درع الحماية" in page
     assert "ms" in page
 
 
 def test_probe_command_sends_guard_button():
     upd, msg = _cmd_update()
     asyncio.run(common.probe_command(upd, MockContext()))
-    assert msg.replies and "اختبار الحرس" in msg.replies[-1]["text"]
+    assert msg.replies and "اختبار درع الحماية" in msg.replies[-1]["text"]
     markup = msg.replies[-1]["markup"]
     assert markup.inline_keyboard[0][0].callback_data == "fyprobe"
 

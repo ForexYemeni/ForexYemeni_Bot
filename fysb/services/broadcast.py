@@ -102,7 +102,7 @@ def _is_parse_error(e: Exception) -> bool:
 # the «⚠️ حدث خطأ غير متوقع» that hit a pasted-HTML broadcast is structurally
 # impossible now (the old preview sliced ESCAPED text mid-entity, breaking the
 # parser); (2) every announcement looks identical, branded and luxurious.
-BRAND_FOOTER = "FOREXYEMENI — تحليلات وإشارات تداول ملكية لحظية 👑"
+BRAND_FOOTER = "FOREXYEMENI — تحليلات وإشارات تداول لحظية 👑"
 
 
 def announcement_text(raw: str, limit: int = 3500) -> str:

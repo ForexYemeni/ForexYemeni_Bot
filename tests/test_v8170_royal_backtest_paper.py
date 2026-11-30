@@ -1,4 +1,4 @@
-"""v8.17.0 — «الباك-تست الملكي الحقيقي + الورقي المراقب» tests.
+"""v8.17.0 — «الباك-تست الحقيقي + الورقي المراقب» tests.
 
 The owner's decree: a REAL backtest per strategy/timeframe/tool for any market
 (luxury PNG, shareable to me/channels/all, schedulable daily/weekly/monthly)
@@ -318,7 +318,7 @@ async def _scenario(data: str, suite=None, card_png=None, fail=None):
 def test_backtest_page_royal_and_exact_routes():
     q, ctx = _fire("a:rbt")
     page = page_for(q, ctx)
-    assert "الباك-تست الملكي الحقيقي" in page and "لا اختلاق" in page
+    assert "الباك-تست الحقيقي" in page and "لا اختلاق" in page
     mk = page_markup_for(q, ctx)
     datas = [b.callback_data for row in mk.inline_keyboard for b in row]
     for act in ("a:rbtrun", "a:rbtsched", "a:paper"):
@@ -394,7 +394,7 @@ def test_paper_ui_toggle_report_and_schedule():
                return_value=b"\x89PNG\r\n\x1a\n" + b"0" * 12000):
         q2, ctx2 = _fire("a:paperrep:7")
     assert any(str(p["chat_id"]) == str(ADMIN) for p in ctx2.bot.photos)
-    assert "الورقي المراقب الملكي" in page_for(q2, ctx2)
+    assert "الورقي المراقب" in page_for(q2, ctx2)
     _fire("a:pstoggle")
     assert db.get_setting("paper_sched_enabled") == "1"
     _fire("a:psp:weekly")

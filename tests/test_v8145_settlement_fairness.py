@@ -1,4 +1,4 @@
-"""v8.14.5 tests — «عدالة الاستراحة الملكية» (the daily settlement lie, fixed).
+"""v8.14.5 tests — «عدالة الاستراحة المؤسسية» (the daily settlement lie, fixed).
 
 The owner's recurring card: «بيانات أقدم من الحد المسموح (78 دقيقة)» DURING
 gold-generation. The arithmetic root: the last M15 gold candle closes 22:00

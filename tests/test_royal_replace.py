@@ -1,4 +1,4 @@
-"""v8.14.27 — «الاستبدال الملكي» tests — the owner's exact acceptance list:
+"""v8.14.27 — «الاستبدال الآلي» tests — the owner's exact acceptance list:
 
 The reverse-safe mechanism: SEND the new page first (100% guaranteed), THEN
 try to delete the old one (decoration — every exception swallowed). OFF by
@@ -76,8 +76,8 @@ def test_on_replaces_and_deletes_even_when_delete_raises():
     db.set_setting("nav_replace_mode", "1")
     q = MockQuery("a:engine", 9001)
     calls = _arm_delete(q, raises=True)
-    asyncio.run(common.render(q, "صفحة الاختبار — الاستبدال الملكي", None, MockBot()))
-    assert q.message.replies and "الاستبدال الملكي" in q.message.replies[-1]["text"]
+    asyncio.run(common.render(q, "صفحة الاختبار — الاستبدال الآلي", None, MockBot()))
+    assert q.message.replies and "الاستبدال الآلي" in q.message.replies[-1]["text"]
     assert calls["n"] == 1
 
 

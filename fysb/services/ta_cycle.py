@@ -35,6 +35,7 @@ _DEFAULTS = {
     "ta_cycle_symbols": "XAUUSD,BTCUSD",   # CSV for fixed/rotation pools
     "ta_cycle_rotation_idx": "0",
     "ta_cycle_tf": "H1",
+    "ta_cycle_strategy": "ALL",            # "" or a methodology code; ALL = full desk
     "ta_cycle_cooldown_min": "15",         # 0 => a new analysis immediately
     "ta_cycle_complete": "always",         # always | signal_only
     "ta_cycle_cap_daily": "12",
@@ -71,10 +72,17 @@ def get_settings() -> dict:
 
 
 def update(actor: int, **kv) -> dict:
-    """Validated royal control writes — every change audited."""
+    """Validated cycle-control writes — every change audited."""
     known = {"ta_cycle_mode", "ta_cycle_symbols", "ta_cycle_tf", "ta_cycle_cooldown_min",
              "ta_cycle_complete", "ta_cycle_cap_daily", "ta_cycle_channels",
-             "ta_cycle_enabled"}
+             "ta_cycle_enabled", "ta_cycle_strategy"}
+    if "ta_cycle_strategy" in kv:
+        v = (kv["ta_cycle_strategy"] or "ALL").strip().upper()
+        if v != "ALL" and v:
+            from fysb.engines.strategies import REGISTRY
+            if v not in REGISTRY:
+                raise RuntimeError(f"منهجية غير معروفة: {v}")
+        kv["ta_cycle_strategy"] = v or "ALL"
     for k, v in kv.items():
         if k not in known:
             raise RuntimeError(f"إعداد دورة غير معروف: {k}")
@@ -175,6 +183,16 @@ async def _start_cycle_analysis(bot) -> None:
     """ONE honest analysis as the OWNER's account; the radar machinery
     (instant signal or staged monitor) then runs untouched by this cycle."""
     try:
+        # the price gate before ANY new analysis — _pick_symbol is NOT called
+        # here (it mutates rotation state); the gate is market-class scoped.
+        from fysb.engines import price_gate as _pgate
+        _pgate.assert_tradable("XAUUSD")
+    except Exception as gexc:
+        # the price gate pauses the cycle WITHOUT disabling it — it resumes
+        # automatically once the market reference is proven again
+        _note(f"أُجّلت الدورة بصدق — بوابة السعر: {str(gexc)[:150]}")
+        return
+    try:
         await _start_cycle_analysis_inner(bot)
     except Exception as e:
         # honest self-report — the cycle never dies silently
@@ -184,11 +202,11 @@ async def _start_cycle_analysis(bot) -> None:
         _note(f"توقفت بصدق: فشل بدء الدورة — {type(e).__name__}: {str(e)[:140]}")
 
 
-async def _call_run_analysis(admin, sym, tf):
+async def _call_run_analysis(admin, sym, tf, strategy="ALL"):
     """Indirection hook — the royal seam tests patch deterministically."""
     from fysb.services import analytics as anl
     import asyncio as _aio
-    return await _aio.to_thread(anl.run_analysis, admin, sym, tf, "", "", "ALL",
+    return await _aio.to_thread(anl.run_analysis, admin, sym, tf, "", "", strategy,
                                 enforce_plan=False)
 
 
@@ -209,8 +227,10 @@ async def _start_cycle_analysis_inner(bot) -> None:
     if not acc["active"]:
         ta.grant_access(admin, 0, actor=0)          # the owner's own feature
     sym = _pick_symbol()
-    tf = get_settings()["ta_cycle_tf"] or "H1"
-    res = await _call_run_analysis(admin, sym, tf)
+    st = get_settings()
+    tf = st["ta_cycle_tf"] or "H1"
+    strategy = (st.get("ta_cycle_strategy") or "ALL").strip().upper() or "ALL"
+    res = await _call_run_analysis(admin, sym, tf, strategy)
     if not res.get("ok"):
         _set("ta_cycle_enabled", "0")
         _set("ta_cycle_state", STATE_IDLE)
@@ -299,7 +319,7 @@ async def tick(bot) -> dict:
             try:
                 await bot.send_message(
                     chat_id=config.ADMIN_ID,
-                    text=f"👑 <b>الدورة الملكية الذاتية وصلت سقفها اليومي ({cap})</b> — توقفت تلقائياً لحماية الموارد. تعمل مجدداً غداً أو عند رفع السقف من الاستوديو.",
+                    text=f"👑 <b>الدورة الذاتية وصلت سقفها اليومي ({cap})</b> — توقفت تلقائياً لحماية الموارد. تعمل مجدداً غداً أو عند رفع السقف من الاستوديو.",
                     parse_mode="HTML")
             except Exception:
                 pass
@@ -323,7 +343,7 @@ async def tick(bot) -> dict:
               "EXPIRED": "انتهت صلاحية المراقبة بلا تفعيل مؤسسي مؤهل",
               "GONE": "اختفى الرادار من السجل"}.get(status, status)
         await _send_to_channels(
-            bot, f"👑 <b>الدورة الملكية — اكتمل التتبع</b>\n▎📊 {sym} — {ar}\n"
+            bot, f"👑 <b>الدورة الذاتية — اكتمل التتبع</b>\n▎📊 {sym} — {ar}\n"
                  f"<i>الدرجة استيفاء شروط وليست احتمال فوز ولا ضمان ربح.</i>")
         _set("ta_cycle_monitor_id", "0")
         if get_settings()["ta_cycle_complete"] == "signal_only" and \
@@ -333,7 +353,7 @@ async def tick(bot) -> dict:
             try:
                 await bot.send_message(
                     chat_id=config.ADMIN_ID,
-                    text=f"👑 <b>الدورة الملكية توقفت بصدق</b>\n▎دورة {sym} انتهت بلا إشارة فعلية والقاعدة «فقط بعد إشارة فعلية» مفعّلة — شغّلها من الاستوديو متى شئت.",
+                    text=f"👑 <b>الدورة الذاتية توقفت بصدق</b>\n▎دورة {sym} انتهت بلا إشارة فعلية والقاعدة «فقط بعد إشارة فعلية» مفعّلة — شغّلها من الاستوديو متى شئت.",
                     parse_mode="HTML")
             except Exception:
                 pass

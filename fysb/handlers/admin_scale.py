@@ -50,7 +50,7 @@ def _card(st: dict) -> str:
     strat = st.get("strategy") or ALL_LABEL
     depth = dict(DEPTH_PRESETS).get(st.get("outputsize"), st.get("outputsize"))
     return (
-        "⚖️ <b><u>الميزان الملكي — القياس قبل الثقة</u></b>\n"
+        "⚖️ <b><u>الميزان المؤسسي — القياس قبل الثقة</u></b>\n"
         "<blockquote>"
         f"▎📊 السوق: <b>{st.get('symbol')}</b> · ⏱ الإطار: <b>{st.get('timeframe')}</b>\n"
         f"▎🗂 الاستراتيجية: <b>{strat}</b> · 📚 العمق: <b>{depth}</b>\n"
@@ -254,7 +254,7 @@ async def scale_run(q, uid: int, context: ContextTypes.DEFAULT_TYPE, bot, deep: 
                     await afn.run(audit_log.log, uid,
                                   f"royal_scale_chart_render_failed:{str(e)[:120]}")
                 if png:
-                    cap_owner = (f"⚖️ <b>لوحة الميزان الملكي — {sym} · {tf}</b>\n"
+                    cap_owner = (f"⚖️ <b>لوحة الميزان المؤسسي — {sym} · {tf}</b>\n"
                                  "▎القياس اكتمل — التقرير الكامل في الرسالة التالية")
                     try:
                         from fysb.handlers.admin_reports_ui import await_bot_photo

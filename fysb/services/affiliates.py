@@ -9,7 +9,7 @@ Features:
   * Feature A — Balance-to-Plan Instant Unlock (`redeem_balance_for_plan`):
       - Users can spend their available commission balance ($0 cash out for Admin!)
         to instantly unlock any paid Plan (PRO / VIP), «👑 تحليل ForexYemeni الحقيقي»,
-        or «🎓 الأكاديمية الملكية» with atomic balance deduction & double-spend guard.
+        or «🎓 الأكاديمية» with atomic balance deduction & double-spend guard.
   * Feature B — Paid-Referral Auto-Unlock Milestones (`evaluate_milestone_unlock`):
       - Strictly based on UNIQUE PAID REFERRALS ONLY (immune to fake free-account abuse!).
       - Default: every 3 unique paid referrals automatically unlocks PRO for 30 days
@@ -28,7 +28,7 @@ TIERS = (
     (0, "BRONZE", "🥉 برونزي", 15.0),
     (5, "SILVER", "🥈 فضي", 20.0),
     (15, "GOLD", "🥇 ذهبي", 25.0),
-    (30, "ROYAL", "👑 سفير ملكي", 35.0),
+    (30, "ROYAL", "👑 سفير ForexYemeni", 35.0),
 )
 
 _TIER_SETTING_KEYS = {
@@ -67,7 +67,7 @@ def target_label(code: str) -> str:
     if c == "TRUE_ANALYSIS":
         return "👑 تحليل ForexYemeni الحقيقي"
     if c == "ACADEMY":
-        return "🎓 الأكاديمية الملكية"
+        return "🎓 الأكاديمية"
     with db.conn() as c2:
         r = c2.execute("SELECT title FROM plans WHERE UPPER(code)=?", (c,)).fetchone()
     if r and r["title"]:
@@ -536,7 +536,7 @@ def list_unlockable_products() -> list[dict]:
             out.append({
                 "code": "ACADEMY",
                 "type": "ACADEMY",
-                "title": "🎓 الأكاديمية الملكية الاحترافية",
+                "title": "🎓 الأكاديمية الاحترافية",
                 "price_usd": round(ap, 2),
                 "duration_days": ad,
             })
@@ -870,7 +870,7 @@ def render_admin_config_card() -> str:
             f"▎💰 النسبة الموحّدة الحالية: <b>{cfg['flat_pct']:g}%</b>\n"
             if cfg["mode"] == "FLAT" else
             f"▎🥉 برونزي (0–4): <b>{r['BRONZE']:g}%</b> · 🥈 فضي (5–14): <b>{r['SILVER']:g}%</b>\n"
-            f"▎🥇 ذهبي (15–29): <b>{r['GOLD']:g}%</b> · 👑 ملكي (30+): <b>{r['ROYAL']:g}%</b>\n"
+            f"▎🥇 ذهبي (15–29): <b>{r['GOLD']:g}%</b> · 👑 ماسي (30+): <b>{r['ROYAL']:g}%</b>\n"
         )
         + f"▎💳 الحد الأدنى للسحب النقدي: <b>{cfg['min_payout_usd']:g} $</b>"
         "</blockquote>\n"

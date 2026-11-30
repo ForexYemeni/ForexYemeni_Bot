@@ -334,7 +334,7 @@ SAMPLE_ATOM = """<?xml version="1.0" encoding="UTF-8"?>
     <id>tag:github.com,2008:Repository/999111/v6.8.4</id>
     <updated>2026-11-23T12:00:00Z</updated>
     <link rel="alternate" type="text/html" href="https://github.com/ForexYemeni/ForexYemeni_Bot/releases/tag/v6.8.4"/>
-    <title>v6.8.4 — النسخة الملكية المستقرة</title>
+    <title>v6.8.4 — النسخة الإدارةية المستقرة</title>
   </entry>
   <entry>
     <id>tag:github.com,2008:Repository/999111/v6.8.2</id>

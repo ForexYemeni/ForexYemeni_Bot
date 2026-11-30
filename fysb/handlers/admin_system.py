@@ -27,7 +27,7 @@ async def admin_reports(q, uid, context, bot):
     rows_kb = [
         [kb.btn("📊 التقرير الشامل التفاعلي (سوق/استراتيجية/إطار)", "a:repfilter", style="success")],
         [kb.btn("📋 التقرير التفاعلي — كل الأبعاد: الكل", "a:repf:run", style="primary")],
-        [kb.btn("⚖️ الميزان الملكي — القياس قبل الثقة", "a:scale", style="success")],
+        [kb.btn("⚖️ الميزان المؤسسي — القياس قبل الثقة", "a:scale", style="success")],
         [kb.btn("👥 المستخدمون", "a:repusers"), kb.btn("📡 الإشارات", "a:repsignals")],
         [kb.btn("💳 المدفوعات", "a:reppayments"), kb.btn("💎 الاشتراكات", "a:repsubs")],
         [kb.btn("🧠 دورات المحرك", "a:repengine")],
@@ -36,7 +36,7 @@ async def admin_reports(q, uid, context, bot):
             "<blockquote>▎📊 تقرير واحد فاخر شامل حقيقي 100%: اختر السوق والاستراتيجية "
             "والإطار الزمني — أو الكل — وستولّد الحقيقة كاملة بدولار حقيقي لكل أداة "
             "وقانون الخمسين نقطة المطبق تلقائياً.\n"
-            "▎⚖️ الميزان الملكي: باك-تست صادق على تاريخك الحقيقي — الأرضية وشبكة الجودة "
+            "▎⚖️ الميزان المؤسسي: باك-تست صادق على تاريخك الحقيقي — الأرضية وشبكة الجودة "
             "ومحاكاة الحجر — قبل أي قرار حي.</blockquote>\n"
             "كل الأرقام مستخرجة فعلياً من قاعدة البيانات لحظة التوليد:")
     await render(q, body, kb.admin_nav(rows_kb), bot)
@@ -171,7 +171,7 @@ async def admin_bc_audience(q, uid, context, bot, audience: str):
     context.user_data["broadcast_audience"] = audience
     context.user_data["broadcast_plan"] = ""
     context.user_data["awaiting_broadcast_text"] = True
-    await render(q, "✍️ <b>أرسل نص الإعلان الآن</b> — نص عادي فاخر (بدون وسوم HTML — سيُغلف تلقائياً بالإطار الملكي).\n"
+    await render(q, "✍️ <b>أرسل نص الإعلان الآن</b> — نص عادي فاخر (بدون وسوم HTML — سيُغلف تلقائياً بالإطار المؤسسي).\n"
                     "سيُعرض للمعاينة بشكله النهائي مع عدد المستلمين قبل الإرسال.",
                  kb.admin_nav(), bot)
 
@@ -186,7 +186,7 @@ async def admin_bc_pick(q, uid, context, bot, code: str):
     context.user_data["broadcast_audience"] = "plan"
     context.user_data["broadcast_plan"] = code
     context.user_data["awaiting_broadcast_text"] = True
-    await render(q, f"✍️ أرسل نص الإعلان لباقة <b>{esc(code)}</b> — نص عادي (يُغلف بالإطار الملكي تلقائياً):", kb.admin_nav(), bot)
+    await render(q, f"✍️ أرسل نص الإعلان لباقة <b>{esc(code)}</b> — نص عادي (يُغلف بالإطار المؤسسي تلقائياً):", kb.admin_nav(), bot)
 
 
 async def admin_bc_go(q, uid, context, bot, bid: int):
@@ -542,15 +542,15 @@ async def admin_settings(q, uid, context, bot):
                            style="danger" if st_gate else "success"),
                     kb.btn("🧊 عدم إعادة الرسم: " + ("إيقاف" if no_re else "تفعيل"), "a:togglerepaint",
                            style="danger" if no_re else "success")])
-    # v8.14.27 — «الاستبدال الملكي»: التحكم للإدارة، والأثر لجميع الحسابات —
+    # v8.14.27 — «الاستبدال الآلي»: التحكم للإدارة، والأثر لجميع الحسابات —
     # الشات النظيف (الجديدة أولاً ثم حذف القديمة) يخدم كل مستخدم عند التفعيل.
     rep_on = (await afn.run(db.get_setting, "nav_replace_mode", "0")) == "1"
-    lines.append("🔄 الاستبدال الملكي (شات نظيف لكل الحسابات): " + (
+    lines.append("🔄 الاستبدال الآلي (شات نظيف لكل الحسابات): " + (
         "<b>مفعّل</b> — الصفحة الجديدة تُرسل أولاً (مضمونة 100%) ثم تُحذف القديمة؛ "
         "بطاقات الإشارات والتقارير والميزان المحمية لا تُحذف أبداً"
         if rep_on else
         "<b>موقف</b> — السلوك الافتراضي: كل ضغطة تفتح صفحة جديدة حية تحت الضغطة"))
-    rows_kb.append([kb.btn("🔄 التنقل الملكي (الاستبدال): " + ("مفعّل" if rep_on else "موقف"),
+    rows_kb.append([kb.btn("🔄 التنقل الآلي (الاستبدال): " + ("مفعّل" if rep_on else "موقف"),
                            "a:togglereplace",
                            style="success" if rep_on else "primary")])
     lock50 = (await afn.run(db.get_setting, "lock_50_enabled", "1")) == "1"
@@ -571,7 +571,7 @@ async def admin_settings(q, uid, context, bot):
     rows_kb.append([kb.btn("🏅 التأمين: " + ("إيقاف" if lock50 else "تفعيل"), "a:togglelock50",
                            style="danger" if lock50 else "success"),
                     kb.btn(f"✏️ عتبة التأمين: {lock_pips_v}", "a:lockset", style="primary")])
-    rows_kb.append([kb.btn("🩺 عين الأزرار الملكية", "a:btnfail", style="primary")])
+    rows_kb.append([kb.btn("🩺 فحص الأزرار الشامل", "a:btnfail", style="primary")])
     rows_kb.append([kb.btn("🔧 تبديل الصيانة", "a:togglemaintenance", style="danger"),
                     kb.btn("🆓 تعديل الحد المجاني", "a:freeset")])
     rows_kb.append([kb.btn("🧪 تعديل رصيد التجريبي", "a:demobalset"),
@@ -583,14 +583,14 @@ async def admin_settings(q, uid, context, bot):
 
 
 async def admin_button_eye(q, uid, context, bot):
-    """v8.14.12 — «عين الأزرار الملكية»: every silent, failed, or
+    """v8.14.12 — «فحص الأزرار الشامل»: every silent, failed, or
     visually-unchanged button press from PRODUCTION, readable from the
     owner's phone. Raw facts only — the cause travels to the owner verbatim."""
     from fysb.services import ui_diagnostics as _eye
     events = await afn.run(_eye.recent, 12)
     cnt = await afn.run(_eye.counts)
     lines = [
-        "🩺 <b><u>عين الأزرار الملكية</u></b>",
+        "🩺 <b><u>فحص الأزرار الشامل</u></b>",
         "✨ كل ضغطة صامتة أو فاشلة من الإنتاج موثقة هنا بالسبب الحقيقي",
         "<blockquote>"
         f"▎💥 أعطال مسجلة: <b>{cnt.get('FAIL', 0)}</b>\n"
@@ -635,7 +635,7 @@ async def admin_button_eye_clear(q, uid, context, bot):
 
 
 async def admin_toggle_replace(q, uid, context, bot):
-    """v8.14.27 — 🔄 الاستبدال الملكي: flip nav_replace_mode (default OFF),
+    """v8.14.27 — 🔄 الاستبدال الآلي: flip nav_replace_mode (default OFF),
     audit-log it, and re-render the FULL settings page as a fresh live page
     showing the new state. The answer fires instantly inside render
     (page_delivered) — the button can never die."""
@@ -990,7 +990,7 @@ async def admin_update_latest(q, uid, context, bot):
                 + "♻️ جارٍ إعادة تشغيل البوت الآن — أرسل /ping بعد لحظات.")
 
     await render(q,
-                 f"⏳ <b><u>التحديث الملكي قيد التنفيذ</u></b>\n"
+                 f"⏳ <b><u>تحديث النظام قيد التنفيذ</u></b>\n"
                  f"🕒 <code>{config.mecca_time_12h()}</code> · <code>v{esc(config.VERSION)}</code>\n"
                  "<blockquote>"
                  "▎🔎 فحص أحدث إصدار ← تنزيل الحزمة ← تحقق SHA-256 ← نسخة أمان ← تثبيت\n"
@@ -1082,7 +1082,7 @@ async def admin_update_rollback_go(q, uid, context, bot):
                 "♻️ جارٍ إعادة تشغيل البوت الآن — أرسل /ping بعد لحظات.")
 
     await render(q,
-                 "⏳ <b><u>التراجع الملكي قيد التنفيذ</u></b>\n"
+                 "⏳ <b><u>التراجع قيد التنفيذ</u></b>\n"
                  "▎استعادة النسخة المحفوظة محلياً ← إعادة تشغيل تلقائية\n"
                  "▎📬 ستصل رسالة النتيجة هنا في كل الحالات",
                  kb.admin_nav([[kb.btn("🔄 إدارة التحديثات", "a:updates", style="primary")]]), bot)
@@ -1166,7 +1166,7 @@ async def admin_webapp_info(q, uid, context, bot, notice: str = ""):
         prov = st.get("provider") or "HTTPS"
         using_gh = config.WEBAPP_GH_PAGES_ENABLED and config.needs_frontdoor_host(config.WEBAPP_URL)
         if using_gh:
-            src_txt = f"🌐 واجهة GitHub Pages الملكية (مجاني مدى الحياة · بلا تحذير · الخلفية: {esc(prov)})"
+            src_txt = f"🌐 واجهة GitHub Pages (مجاني مدى الحياة · بلا تحذير · الخلفية: {esc(prov)})"
         elif config.WEBAPP_TUNNEL_SOURCE == "worker_proxy":
             src_txt = f"☁️ واجهة HTTPS مخصصة / Proxy (بلا تحذير ✅ · الخلفية: {esc(prov)})"
         elif config.WEBAPP_TUNNEL_SOURCE == "auto_tunnel":
@@ -1184,7 +1184,7 @@ async def admin_webapp_info(q, uid, context, bot, notice: str = ""):
             else ""
         )
         body = (
-            f"🌐 <b><u>التطبيق المصغر الملكي ولوحة الإدارة الويب (v{config.VERSION})</u></b>\n"
+            f"🌐 <b><u>التطبيق المصغر ولوحة الإدارة الويب (v{config.VERSION})</u></b>\n"
             "<blockquote>"
             f"▎🟢 الحالة: <b>مفعّل عبر HTTPS</b>\n"
             f"▎🛰 المصدر: <b>{src_txt}</b>\n"
@@ -1320,7 +1320,7 @@ async def admin_webapp_worker_guide(q, uid, context, bot):
     )
     code = _tun.build_cloudflare_worker_code(origin)
     body = (
-        "☁️ <b><u>كود Cloudflare Worker الملكي (إزالة رسالة تحذير Ngrok/Pinggy نهائياً 100%)</u></b>\n"
+        "☁️ <b><u>كود Cloudflare Worker (إزالة رسالة تحذير Ngrok/Pinggy نهائياً 100%)</u></b>\n"
         "<blockquote>"
         "▎1) افتح Worker الخاص بك في Cloudflare (مثلاً <code>forexyemeni.mshay2024m.workers.dev</code>) واضغط <b>Edit Code</b>.\n"
         "▎2) <b>اضغط على المربع البرمجي بالأسفل لنسخ الكود بالكامل بضغطة واحدة</b>، ثم احذف <code>Hello World!</code> والصقه واضغط <b>Deploy</b>:\n"

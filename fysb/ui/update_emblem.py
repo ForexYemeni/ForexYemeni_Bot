@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import io
 import threading
+from pathlib import Path
 
 from fysb import config
 
@@ -33,12 +34,20 @@ TEXT_LIGHT = (238, 242, 248, 255)
 TEXT_MUTED = (146, 160, 184, 255)
 GREEN = (22, 199, 132, 255)
 
+_ASSETS = Path(__file__).resolve().parent / "assets" / "fonts"
+# v8.17.8 — the bundled Arabic-capable font FIRST (Tajawal, OFL): system
+# candidates (DejaVu/Roboto/Liberation) have NO Arabic glyphs, so every
+# Arabic word in the PNG boards rendered as tofu boxes wherever the host
+# lacked an Arabic font. Bundled = identical, correct rendering everywhere.
 _FONT_CANDIDATES_BOLD = (
+    str(_ASSETS / "Tajawal-Bold.ttf"),
+    str(_ASSETS / "Tajawal-Regular.ttf"),
     "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
     "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
     "/system/fonts/Roboto-Bold.ttf",
 )
 _FONT_CANDIDATES_REG = (
+    str(_ASSETS / "Tajawal-Regular.ttf"),
     "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
     "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
     "/system/fonts/Roboto-Regular.ttf",
@@ -50,7 +59,6 @@ _CACHE_TTL = 240.0          # seconds — opening the panel never spams GitHub
 
 
 def _load_font(size: int, kind: str = "bold"):
-    from pathlib import Path
     cands = _FONT_CANDIDATES_BOLD if kind == "bold" else _FONT_CANDIDATES_REG
     for p in cands:
         if Path(p).exists():
@@ -62,14 +70,35 @@ def _load_font(size: int, kind: str = "bold"):
 
 
 def _ar(txt: str) -> str:
-    """Shape Arabic for Pillow (contextual forms + visual bidi) — honest
-    fallback to the plain string when the shaping libs are absent."""
-    try:
-        import arabic_reshaper
-        from bidi.algorithm import get_display
-        return get_display(arabic_reshaper.reshape(str(txt)))
+    """Shape Arabic for Pillow (contextual forms + visual bidi).
+
+    v8.17.8 — the shapers are VENDORED inside the repo
+    (`fysb/ui/vendor/`), so shaping is guaranteed on every host. The
+    owner's incident: hosts without the pip packages fell back to the raw
+    logical-order string and Pillow drew it left-to-right — mirrored,
+    unreadable Arabic inside the backtest / watched-paper cards. The old
+    pip-only path stays as a last resort.
+    """
+    raw = str(txt)
+    try:                                   # bundled first — always present
+        from fysb.ui.vendor import arabic_reshaper as _vreshaper
+        shaped = _vreshaper.reshape(raw)
     except Exception:
-        return str(txt)
+        try:
+            import arabic_reshaper
+            shaped = arabic_reshaper.reshape(raw)
+        except Exception:
+            return raw
+    try:                                   # bundled bidi first
+        from fysb.ui.vendor.bidi.algorithm import get_display as _vd
+        return _vd(shaped)
+    except Exception:
+        pass
+    try:
+        from bidi.algorithm import get_display
+        return get_display(shaped)
+    except Exception:
+        return shaped
 
 
 def latest_remote_release() -> dict | None:

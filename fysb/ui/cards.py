@@ -775,7 +775,7 @@ def render_luxury_upgrade_card(
             f"(<code>{cur_sig}</code> إشارة · <code>{cur_anl}</code> تحليل/يوم)"
         )
     else:
-        head = f"{ICON['crown']} <b><u>ميزة ملكية — ارتقِ بمستوى تداولك الآن</u></b>"
+        head = f"{ICON['crown']} <b><u>ميزة حصرية — ارتقِ بمستوى تداولك الآن</u></b>"
         lead = (
             f"▎🔒 <b>السبب:</b> {esc(why)}\n"
             f"▎💎 باقتك الحالية: <b>{esc(current_plan['title'])}</b>"

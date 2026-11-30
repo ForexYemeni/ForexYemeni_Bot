@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="robots" content="noindex, nofollow">
-<title>👑 لوحة التحكم الملكية — دليل FOREXYEMENI</title>
+<title>👑 لوحة تحكم ForexYemeni — دليل FOREXYEMENI</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Kufi+Arabic:wght@300;400;600;800&display=swap" rel="stylesheet">
@@ -60,7 +60,7 @@ a{color:var(--gold2)}
 <div class="wrap">
   <div class="top">
     <div class="crown">👑</div>
-    <div><h1>لوحة التحكم الملكية</h1><div class="sub">تحكّم كامل بمحتوى الدليل العام — بضغطات، بلا أي كود</div></div>
+    <div><h1>لوحة تحكم ForexYemeni</h1><div class="sub">تحكّم كامل بمحتوى الدليل العام — بضغطات، بلا أي كود</div></div>
     <div class="spacer"></div>
     <a class="btn ghost mini" href="../guide/" target="_blank" rel="noopener">👁 الموقع العام</a>
     <button class="btn danger mini hidden" id="logoutBtn">خروج</button>
@@ -68,13 +68,13 @@ a{color:var(--gold2)}
 
   <!-- LOGIN -->
   <div class="card" id="loginCard">
-    <h2>🔐 الدخول الملكي</h2>
+    <h2>🔐 الدخول</h2>
     <div class="tog"><input type="checkbox" id="passTog"><label style="margin:0">شغّل قفل مرور إضافياً على هذه الجهاز (اختياري)</label></div>
     <div id="passRow" class="hidden">
       <label>مرور اللوحة (يُحفظ في جهازك فقط)</label>
       <input type="password" id="passSet" placeholder="اختر مروراً ملكياً">
     </div>
-    <label>رمز GitHub الملكي (Fine-grained PAT — الإعداد لمرة واحدة، الخطوات بالأسفل)</label>
+    <label>رمز GitHub (Fine-grained PAT — الإعداد لمرة واحدة، الخطوات بالأسفل)</label>
     <input type="password" id="token" placeholder="github_pat_..." autocomplete="off">
     <div class="row" style="margin-top:14px">
       <button class="btn gold" id="loginBtn">👑 دخول لوحة التحكم</button>
@@ -149,7 +149,7 @@ a{color:var(--gold2)}
     </div>
 
     <div class="card">
-      <h2>📜 التذييل الملكي</h2>
+      <h2>📜 التذييل</h2>
       <label>سطر الصدق (لا يُحذف — عقد البوت)</label>
       <textarea id="fHonesty"></textarea>
       <label>سطر التنبيه بالمخاطر</label>
@@ -159,9 +159,9 @@ a{color:var(--gold2)}
     </div>
 
     <div class="card">
-      <h2>📤 النشر الملكي</h2>
+      <h2>📤 النشر</h2>
       <label>رسالة النشر (تُسجَّل في سجل المستودع)</label>
-      <input type="text" id="commitMsg" value="تحديث الدليل الملكي من لوحة التحكم">
+      <input type="text" id="commitMsg" value="تحديث دليل ForexYemeni الرسمي من لوحة التحكم">
       <div class="row" style="margin-top:12px">
         <button class="btn gold" id="publishBtn">👑 انشر الآن</button>
         <button class="btn ghost" id="previewBtn">👁 معاينة التغييرات</button>
@@ -173,7 +173,7 @@ a{color:var(--gold2)}
   </div>
 
   <div class="foot">
-    <b>عقد الأمان الصادق:</b> الرمز الملكي يبقى في متصفح جهازك فقط — يُرسل مباشرة إلى <b>api.github.com</b> عبر HTTPS ولا يُخزَّن في أي مكان آخر؛ وهذه الصفحة بلا رمز <b>عاجزة عن أي شيء</b>.<br>
+    <b>عقد الأمان الصادق:</b> الرمز يبقى في متصفح جهازك فقط — يُرسل مباشرة إلى <b>api.github.com</b> عبر HTTPS ولا يُخزَّن في أي مكان آخر؛ وهذه الصفحة بلا رمز <b>عاجزة عن أي شيء</b>.<br>
     نتائج تاريخية ليست ضماناً للمستقبل — الدرجة استيفاء شروط وليست احتمال فوز ولا ضمان ربح. كل الحقوق للمالك.
   </div>
 </div>
@@ -209,7 +209,7 @@ async function load(){
 }
 $("loginBtn").onclick=async()=>{
   const t=$("token").value.trim();
-  if(!t){show($("loginStatus"),"err","أدخل الرمز الملكي أولاً.");return;}
+  if(!t){show($("loginStatus"),"err","أدخل رمز GitHub أولاً.");return;}
   localStorage.setItem("royalToken",t);
   if($("passTog").checked&&$("passSet").value) localStorage.setItem("royalPass",$("passSet").value);
   try{await load();}catch(e){localStorage.removeItem("royalToken");show($("loginStatus"),"err",e.message);}
@@ -217,7 +217,7 @@ $("loginBtn").onclick=async()=>{
 $("logoutBtn").onclick=()=>{localStorage.removeItem("royalToken");location.reload();};
 $("passTog").onchange=()=>$("passRow").classList.toggle("hidden",$("passTog").checked);
 if(localStorage.getItem("royalPass")&&!sessionStorage.getItem("royalOpen")){
-  const p=prompt("مرور اللوحة الملكي:");if(p!==localStorage.getItem("royalPass")){document.body.innerHTML="";throw new Error("locked");}
+  const p=prompt("مرور لوحة التحكم:");if(p!==localStorage.getItem("royalPass")){document.body.innerHTML="";throw new Error("locked");}
   sessionStorage.setItem("royalOpen","1");
 }
 if(localStorage.getItem("royalToken")){load().catch(e=>{show($("loginStatus"),"err",e.message);});}
@@ -292,15 +292,15 @@ $("previewBtn").onclick=()=>{
 $("reloadBtn").onclick=()=>load().catch(e=>show($("pubStatus"),"err",e.message));
 $("publishBtn").onclick=async()=>{
   const btn=$("publishBtn");btn.disabled=true;
-  show($("pubStatus"),"info","⏳ جارٍ النشر الملكي إلى GitHub…");
-  const payload={message:$("commitMsg").value.trim()||"تحديث الدليل الملكي من لوحة التحكم",
+  show($("pubStatus"),"info","⏳ جارٍ النشر إلى GitHub…");
+  const payload={message:$("commitMsg").value.trim()||"تحديث دليل ForexYemeni الرسمي من لوحة التحكم",
                  content:b64e(JSON.stringify(collect(),null,2)),branch:"main"};
   if(SHA)payload.sha=SHA;
   try{
     let r=await gh("PUT",payload);
     if(r.status===409){const j=await (await gh("GET")).json();SHA=j.sha;payload.sha=SHA;r=await gh("PUT",payload);}
     if(r.ok){const j=await r.json();SHA=j.content&&j.content.sha;
-      show($("pubStatus"),"ok","✅ تم النشر الملكي! يُعاد بناء الموقع الآن تلقائياً — الرابط العام يتحدث خلال دقيقة تقريباً: https://forexyemeni.github.io/ForexYemeni_Bot/guide/");
+      show($("pubStatus"),"ok","✅ تم النشر! يُعاد بناء الموقع الآن تلقائياً — الرابط العام يتحدث خلال دقيقة تقريباً: https://forexyemeni.github.io/ForexYemeni_Bot/guide/");
       localStorage.removeItem("royalPreview");
     }else{const t=await r.text();show($("pubStatus"),"err","فشل النشر ("+r.status+"): "+t.slice(0,200));}
   }catch(e){show($("pubStatus"),"err","تعذر الاتصال بـ GitHub: "+e.message);}

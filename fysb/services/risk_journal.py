@@ -137,7 +137,7 @@ def render_lot_calculator_card(user_id: int, sig: dict, row=None) -> str:
     dd = daily_drawdown_status(user_id)
     sym = calc["symbol"]
     lines = [
-        f"🧮 <b><u>حاسبة اللوت الملكية — {esc(sym)} {dir_badge(calc['direction'])}</u></b>",
+        f"🧮 <b><u>حاسبة اللوت المؤسسية — {esc(sym)} {dir_badge(calc['direction'])}</u></b>",
         "<blockquote>"
         f"▎💰 رصيد ملف المخاطرة: <b>{calc['balance']:,.2f} $</b> · الرافعة: <b>1:{calc['leverage']}</b>\n"
         f"▎⚖️ المخاطرة المطلوبة: <b>{calc['risk_pct']:g}%</b> · مسافة الوقف: <b>-{calc['sl_pips']:.1f} pips</b>\n"

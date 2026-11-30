@@ -1,6 +1,6 @@
-"""v8.14.26 — «الخروج الملكي الكامل + بوابة التأمين + الفرصة لا تُحبس» tests:
+"""v8.14.26 — «الخروج الكامل + بوابة التأمين + الفرصة لا تُحبس» tests:
 
-② الخروج الملكي الكامل (tp1_be_default — حي كافتراضي): the moment TP1 banks,
+② الخروج الكامل (tp1_be_default — حي كافتراضي): the moment TP1 banks,
    the stop is DECLARED live at the entry price (locked_sl=entry) — the
    measured TP1-bank floor becomes visible on every surface. The return-to-
    entry close (never a loss after TP1) always governs regardless of the flag.
@@ -84,7 +84,7 @@ PAYLOAD = {"last_candle_iso": "2026-11-26 10:05:00",
 
 
 # ---------------------------------------------------------------------------
-# ② الخروج الملكي الكامل — the stop is DECLARED at entry when TP1 banks
+# ② الخروج الكامل — the stop is DECLARED at entry when TP1 banks
 # ---------------------------------------------------------------------------
 def test_royal_exit_declares_breakeven_stop_when_tp1_banks():
     sid = _seed_signal(status="RUNNING")
@@ -96,7 +96,7 @@ def test_royal_exit_declares_breakeven_stop_when_tp1_banks():
     # the royal declaration: locked_sl == entry, locked_pips == 0
     assert abs(float(row["locked_sl"]) - 3500.0) < 1e-9
     assert float(row["locked_pips"]) == 0.0
-    assert any("الخروج الملكي الكامل" in str(t) for t in notes)
+    assert any("الخروج الكامل" in str(t) for t in notes)
 
 
 def test_royal_exit_declaration_respects_the_owner_switch():
@@ -108,7 +108,7 @@ def test_royal_exit_declaration_respects_the_owner_switch():
     row = _row(sid)
     assert row["status"] == "TP1_HIT"  # the bank itself is untouched
     assert float(row["locked_sl"] or 0.0) == 0.0   # no live declaration when off
-    assert not any("الخروج الملكي الكامل" in str(t) for t in notes)
+    assert not any("الخروج الكامل" in str(t) for t in notes)
 
 
 def test_royal_exit_never_touches_sl_hits_or_terminal_paths():
@@ -212,7 +212,7 @@ def test_risk_board_carries_the_two_royal_switches():
     assert "tp1_be_default" in src and "insurance_gate" in src
     assert '"a:tp1be"' in src and '"a:insgate"' in src
     text = admin_trading.risk_board_text()
-    assert "الخروج الملكي الكامل" in text and "بوابة التأمين" in text
+    assert "الخروج الكامل" in text and "بوابة التأمين" in text
     dsrc = open("fysb/handlers/dispatcher.py", encoding="utf-8").read()
     assert 'act == "tp1be"' in dsrc and 'act == "insgate"' in dsrc
 

@@ -54,12 +54,12 @@ def safe(s) -> str:
     return html.escape(str(s if s is not None else ""))
 
 
-# v8.14.27 — «الاستبدال الملكي» — قائمة بطاقات المحتوى الدائم التي لا تُحذف
+# v8.14.27 — «الاستبدال الآلي» — قائمة بطاقات المحتوى الدائم التي لا تُحذف
 # أبداً حتى مع تفعيل الوضع (قاعدة الأمان: عند الشك يُضاف البند هنا).
 _REPLACE_KEEP_ACTIONS = frozenset({
     "signalview",       # بطاقة الإشارة وتفاصيلها (a: و u:) — المتتبع الحي يثبّت مراجعها ويعيد رسمها
-    "scale",            # a:scale:* — بطاقات الميزان الملكي (v8.14.23–25): صفحات القياس والمشغول والنتائج
-    "reports",          # مركز التقارير الملكي
+    "scale",            # a:scale:* — بطاقات الميزان المؤسسي (v8.14.23–25): صفحات القياس والمشغول والنتائج
+    "reports",          # مركز التقارير
     "repfb",            # صفحات مركز التقارير الفرعية (التقارير والدِجِست وبطاقات الصور)
     "enginediagprobe",  # بطاقة /probe التشخيصية للمحرك
 })
@@ -136,7 +136,7 @@ async def render(q, text: str, markup=None, bot=None, force_new: bool = False):
         callback_feedback.page_delivered(q)
         log.info("PAGE RENDERED | user=%s | method=new_message | %.0fms",
                  q.from_user.id, (time.monotonic() - t0) * 1000)
-        # v8.14.27 — «الاستبدال الملكي»: عند تفعيل nav_replace_mode (لجميع
+        # v8.14.27 — «الاستبدال الآلي»: عند تفعيل nav_replace_mode (لجميع
         # الحسابات — هذا المسار مركزي لكل المستخدمين) تُحاول حذف الصفحة القديمة
         # بعد نجاح الإرسال بالكامل فقط. بطاقات المحتوى الدائم (القائمة أعلاه +
         # fyprobe) لا تُحذف أبداً، والفشل هنا يبتلع بصمت — التسليم أساس والحذف تزيين.
@@ -417,7 +417,7 @@ async def btnfail_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     cnt = await afn.run(_eye.counts)
     arr = _eye.arrival_stats()
     lines = [
-        "🩺 <b><u>عين الأزرار الملكية (أمر مباشر)</u></b>",
+        "🩺 <b><u>فحص الأزرار الشامل (أمر مباشر)</u></b>",
         "<blockquote>"
         f"▎💥 أعطال: <b>{cnt.get('FAIL', 0)}</b> · "
         f"👁 صامتة: <b>{cnt.get('SILENT', 0)}</b> · "
@@ -441,7 +441,7 @@ async def btnfail_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 async def fix_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """v8.14.13 — «الصمّام الملكي»: instant self-heal from the keyboard —
+    """v8.14.13 — «الصمّام الوقائي»: instant self-heal from the keyboard —
     UI-pool recycle + live DB probe (read & write latency) + the eye state.
     The guaranteed rescue lane when buttons are dead across all panels."""
     if not _is_owner(update):
@@ -469,7 +469,7 @@ async def fix_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
                if ok else
                f"⛔ قاعدة البيانات لا تستجيب بسرعة (قراءة {r_ms:.0f}ms) — إن تكرر فهذا هو القاتل الحقيقي للأزرار")
     body = (
-        "🛠 <b><u>الصمّام الملكي — إصلاح ذاتي فوري</u></b>\n"
+        "🛠 <b><u>الصمّام الوقائي — إصلاح ذاتي فوري</u></b>\n"
         "<blockquote>"
         f"▎{db_line}\n"
         f"▎♻️ مسبح عمال الواجهة: <b>{before['workers']}</b> عمال أُعيد بناؤه "
@@ -494,7 +494,7 @@ async def probe_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not is_private_user_update(update):
         return
     await update.effective_message.reply_text(
-        "🛡 <b>اختبار الحرس الملكي</b>\n"
+        "🛡 <b>اختبار درع الحماية</b>\n"
         "اضغط الزر أدناه. إن جاءت بطاقة النجاح فالسلسلة كاملة حيّة من الزر حتى المحرك.\n"
         "وإن لم يأتِ شيء: أرسل <code>/btnfail</code> — كل طبقة حول الضغطة تسجّل إثباتها تلقائياً، "
         "فالطبقة الميتة ستظهر بالاسم.",

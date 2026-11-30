@@ -43,12 +43,19 @@ RISK_FILL = (234, 57, 67, 34)
 REWARD_FILL = (22, 199, 132, 28)
 WATERMARK_COLOR = (212, 175, 55, 24)
 
+_ASSETS_FONTS = Path(__file__).resolve().parent / "assets" / "fonts"
+# v8.17.8 — bundled Arabic-capable Tajawal FIRST (see update_emblem._ar):
+# DejaVu/Roboto/Liberation have NO Arabic glyphs — Arabic rendered as tofu
+# boxes on hosts without an Arabic font. Bundled = correct everywhere.
 _FONT_CANDIDATES_BOLD = (
+    str(_ASSETS_FONTS / "Tajawal-Bold.ttf"),
+    str(_ASSETS_FONTS / "Tajawal-Regular.ttf"),
     "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
     "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
     "/system/fonts/Roboto-Bold.ttf",
 )
 _FONT_CANDIDATES_REG = (
+    str(_ASSETS_FONTS / "Tajawal-Regular.ttf"),
     "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
     "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
     "/system/fonts/Roboto-Regular.ttf",
@@ -202,7 +209,7 @@ def _render_board(sig: dict, candles: list[dict], row=None, proof_mode: bool = F
     draw.line([(12, 94), (W - 13, 94)], fill=BORDER_GOLD, width=2)
 
     # Header Left: Brand + Symbol + Direction Pill
-    draw.text((28, 18), "FOREXYEMENI  ROYAL", fill=BORDER_GOLD, font=f_brand)
+    draw.text((28, 18), "FOREXYEMENI", fill=BORDER_GOLD, font=f_brand)
     draw.text((28, 49), f"{symbol}  ·  {tf}", fill=TEXT_LIGHT, font=f_title)
 
     dir_bg = BULL_COLOR if direction == "BUY" else BEAR_COLOR
@@ -225,7 +232,7 @@ def _render_board(sig: dict, candles: list[dict], row=None, proof_mode: bool = F
         "HALFWAY": ("50% SECURE PROFIT", GOLD_SOFT, BG_DARK),
         "TP1_HIT": ("TP1 SMASHED", TP_COLOR, BG_DARK),
         "TP2_HIT": ("TP2 VERIFIED WIN", BORDER_GOLD, BG_DARK),
-        "TP3_HIT": ("TP3 FULL ROYAL WIN", BORDER_GOLD, BG_DARK),
+        "TP3_HIT": ("TP3 FULL WIN", BORDER_GOLD, BG_DARK),
         "TP1_BE": ("TP1 BREAKEVEN LOCKED", GOLD_SOFT, BG_DARK),
         "TP2_BE": ("TP2 BREAKEVEN LOCKED", GOLD_SOFT, BG_DARK),
         "SL_HIT": ("SL RISK PROTECTED", BEAR_COLOR, TEXT_LIGHT),
@@ -409,8 +416,8 @@ def _render_board(sig: dict, candles: list[dict], row=None, proof_mode: bool = F
     foot_l = f"REAL MARKET OHLC  ·  MECCA: {last_dt_ksa}  ·  {config.BOT_SIGNATURE}"
     draw.text((34, H - 36), foot_l, fill=TEXT_MUTED, font=f_sub)
     mode_tag = (
-        f"ROYAL LIVE TRACKING · {ev_u}" if ev_u else
-        ("VERIFIED BEFORE/AFTER PROOF" if proof_mode else "INSTITUTIONAL ROYAL CHART")
+        f"LIVE TRACKING · {ev_u}" if ev_u else
+        ("VERIFIED BEFORE/AFTER PROOF" if proof_mode else "INSTITUTIONAL CHART")
     )
     draw.text((W - 320, H - 36), mode_tag, fill=BORDER_GOLD, font=f_sub)
 
@@ -615,7 +622,7 @@ def _render_board_stdlib(sig: dict, bars: list[dict], row=None, proof_mode: bool
         px_str = instruments.fmt_price(symbol, lv, row)
         _draw_text(plot_r + 12, lbl_y + 3, f"{tag} {px_str}"[:16], BG_DARK[:3], scale=2)
 
-    _draw_text(26, H - 28, f"REAL OHLC | FOREXYEMENI ROYAL V{config.VERSION}", TEXT_MUTED[:3], scale=2)
+    _draw_text(26, H - 28, f"REAL OHLC | FOREXYEMENI V{config.VERSION}", TEXT_MUTED[:3], scale=2)
     return _encode_png_rgb(W, H, buf)
 
 
@@ -959,7 +966,7 @@ def render_analysis_chart(an: dict, market_row=None) -> bytes | None:
     # ---- Header Left: ForexYemeni Crest Emblem + Brand ----
     _draw_forexyemeni_emblem(draw, 58, 67, size=62)
     draw.text((100, 32), "FOREXYEMENI", fill=BORDER_GOLD, font=f_logo)
-    draw.text((101, 64), "ROYAL INSTITUTIONAL ANALYSIS DESK", fill=TEXT_MUTED, font=f_sub_logo)
+    draw.text((101, 64), "INSTITUTIONAL ANALYSIS DESK", fill=TEXT_MUTED, font=f_sub_logo)
     draw.text((101, 82), f"{config.BOT_SIGNATURE}  ·  v{config.VERSION}", fill=GOLD_SOFT, font=f_sub_logo)
 
     # Vertical gold divider
@@ -1311,7 +1318,7 @@ def render_analysis_chart(an: dict, market_row=None) -> bytes | None:
 
 
 # ---------------------------------------------------------------------------
-# v8.14.25 — «لوحة الميزان الملكي» — the Royal Scale public board
+# v8.14.25 — «لوحة الميزان المؤسسي» — the Royal Scale public board
 # ---------------------------------------------------------------------------
 
 def _bidi_fallback(txt: str) -> str:
@@ -1368,20 +1375,10 @@ def _ar(txt: str) -> str:
         2. reshaper + built-in bidi      (no python-bidi needed)
         3. plain string                  (no libraries at all)
     """
-    raw = str(txt)
-    try:
-        import arabic_reshaper
-        shaped = arabic_reshaper.reshape(raw)
-    except Exception:
-        return raw
-    try:
-        from bidi.algorithm import get_display
-        return get_display(shaped)
-    except Exception:
-        try:
-            return _bidi_fallback(shaped)
-        except Exception:
-            return shaped
+    # v8.17.8 — delegate to the ONE style source: shaping is vendored in the
+    # repo (fysb/ui/vendor) so Arabic NEVER renders mirrored/unshaped again.
+    from fysb.ui.update_emblem import _ar as _ar_canon
+    return _ar_canon(txt)
 
 
 def _ema_series(values: list[float], period: int) -> list[float]:
@@ -1397,7 +1394,7 @@ def _ema_series(values: list[float], period: int) -> list[float]:
 
 def render_scale_board(res: dict, candles: list[dict], *,
                        elapsed: float = 0.0, deep: bool = False) -> bytes | None:
-    """«لوحة الميزان الملكي» — the Royal Scale result as a luxury PNG board.
+    """«لوحة الميزان المؤسسي» — the Royal Scale result as a luxury PNG board.
 
     Real OHLC candles (the SAME series the scale measured) drawn as candlesticks
     with EMA20/EMA50 overlays and a measured-stats band: the honest TP1-bank
@@ -1452,8 +1449,8 @@ def render_scale_board(res: dict, candles: list[dict], *,
     draw.line([(W - 260, 12), (W - 13, 12)], fill=BORDER_GOLD, width=3)
     draw.line([(12, 94), (W - 13, 94)], fill=BORDER_GOLD, width=2)
 
-    draw.text((28, 18), "FOREXYEMENI  ROYAL  SCALE", fill=BORDER_GOLD, font=f_brand)
-    draw.text((28, 49), _ar(f"الميزان الملكي — {symbol} · {tf}"), fill=TEXT_LIGHT, font=f_title)
+    draw.text((28, 18), "FOREXYENI  SCALE", fill=BORDER_GOLD, font=f_brand)
+    draw.text((28, 49), _ar(f"ميزان ForexYemeni — {symbol} · {tf}"), fill=TEXT_LIGHT, font=f_title)
 
     px = 580
     px += _draw_pill(draw, px, 49, f"BARS {bars_tested}", (36, 46, 70, 255), GOLD_SOFT, f_badge, 10, 4) + 10
@@ -1547,7 +1544,7 @@ def render_scale_board(res: dict, candles: list[dict], *,
     draw.text((34, H - 40),
               _ar("أرقام نموذجية على التاريخ — لا ضمان ربح ولا رقم نسبة مضمون · الدرجة استيفاء شروط وليست احتمال فوز"),
               fill=TEXT_MUTED, font=f_sub)
-    draw.text((W - 330, H - 40), "FOREXYEMENI · ROYAL SCALE", fill=BORDER_GOLD, font=f_sub)
+    draw.text((W - 330, H - 40), "FOREXYENI · SCALE", fill=BORDER_GOLD, font=f_sub)
 
     out = io.BytesIO()
     img.convert("RGB").save(out, format="PNG", optimize=True)

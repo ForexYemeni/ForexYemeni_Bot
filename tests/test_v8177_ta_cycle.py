@@ -1,4 +1,4 @@
-"""v8.17.7 — «الدورة الملكية الذاتية» tests — the owner's decree for the royal
+"""v8.17.7 — «الدورة الذاتية» tests — the owner's decree for the royal
 True Analysis studio: ONE self-driving cycle (analysis → signal → tracking →
 tracking ENDS → cooldown → a NEW analysis → …), with delivery channels and a
 self-stopping schedule.
@@ -188,4 +188,4 @@ def test_settings_validation_and_studio_page():
     ctx = MockContext(bot=MockBot())
     asyncio.run(true_analysis_ui.render_admin_cycle(q, ADMIN, ctx, MockBot()))
     page = page_for(q, ctx)
-    assert "الدورة الملكية الذاتية" in page and "النمط" in page and "السقف اليومي" in page
+    assert "الدورة الذاتية" in page and "النمط" in page and "السقف اليومي" in page

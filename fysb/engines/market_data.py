@@ -244,20 +244,27 @@ def _class_of(internal: str) -> str | None:
     return None
 
 
-def _ordered_chain(chain: list[str], preferred: str, has_key: bool) -> list[str]:
+def _ordered_chain(chain: list[str], preferred: str, has_key: bool,
+                   keyed_first: bool = False) -> list[str]:
     """Default chain minus unavailable entries, preferred provider moved first.
 
     Preference REORDERS only — a provider the preferred value names but that
     cannot serve this chain (e.g. GOLDAPI for candles) is ignored, and the
     full failover net always stays. Unknown values change nothing (auto).
+    v8.17.20 — keyed_first: with a market key configured and NO explicit
+    preference, the owner's KEYED institutional feed headlines the chain
+    («يأخذ الأسعار الحقيقية من المزود المرتبط») and keyless layers become
+    failover. Crypto classes keep their live exchange feeds first.
     """
     out = [p for p in chain if p != "twelvedata" or has_key]
     pref = _PREFERRED_ALIASES.get((preferred or "").upper(), (preferred or "").upper())
-    if pref:
-        pref_l = pref.lower()               # chains are lowercase, env value is upper
-        if pref_l in out:
-            out.remove(pref_l)
-            out.insert(0, pref_l)
+    pref_l = pref.lower() if pref else ""
+    if pref_l and pref_l in out:
+        out.remove(pref_l)
+        out.insert(0, pref_l)
+    elif keyed_first and "twelvedata" in out:
+        out.remove("twelvedata")
+        out.insert(0, "twelvedata")
     return out
 
 
@@ -335,26 +342,27 @@ _BYBIT_RET_HINTS = {
 
 
 def _bybit_signed_query_api(host: str, key: str, secret: str) -> dict:
-    """ONE signed GET /v5/user/query-api against `host`.
+    """ONE signed GET /v5/user/query-api against `host` — PURE v5 auth.
 
-    v8.17.19 — pybit-canonical signing: the query string is built in SORTED
-    key order (api_key < recv_window < timestamp) and the signature is
-    computed over EXACTLY the bytes transmitted (ts + api_key + recv_window
-    + that same sorted query, sent verbatim). The old order (api_key,
-    timestamp, recv_window) is a well-formed but non-canonical string — the
-    first KNOWN key exposed it as retCode 10004 «Error sign»."""
+    v8.17.20 — THE DECISIVE FIX. v5 authentication lives in HEADERS ONLY
+    (X-BAPI-API-KEY / X-BAPI-TIMESTAMP / X-BAPI-RECV-WINDOW / X-BAPI-SIGN),
+    and the server verifies HMAC over `ts + api_key + recv_window + THE
+    RECEIVED QUERY STRING VERBATIM`. The old call put api_key, timestamp,
+    recv_window AND a trailing sign= INTO THE URL (the dead pre-v5 style),
+    so the server's reconstructed string always carried bytes our signature
+    never covered → deterministic retCode 10004 regardless of ordering.
+    /v5/user/query-api takes NO request params: the signed payload is the
+    EMPTY string. The secret never appears anywhere but in the HMAC."""
     import hashlib
     import hmac as _hmac
     ts = str(int(time.time() * 1000))
     recv = "5000"
-    query = f"api_key={key}&recv_window={recv}&timestamp={ts}"
-    sign = _hmac.new(secret.encode(), f"{ts}{key}{recv}{query}".encode(),
+    sign = _hmac.new(secret.encode(), f"{ts}{key}{recv}".encode(),
                      hashlib.sha256).hexdigest()
-    url = (host + "/v5/user/query-api?" + query + f"&sign={sign}")
-    return _http_json(url, timeout=10, headers={
+    return _http_json(host + "/v5/user/query-api", timeout=10, headers={
         "X-BAPI-API-KEY": key, "X-BAPI-TIMESTAMP": ts,
-        "X-BAPI-RECV-WINDOW": recv, "X-BAPI-SIGN": sign,
-        "Content-Type": "application/json"})
+        "X-BAPI-RECV-WINDOW": recv, "X-BAPI-SIGN-TYPE": "2",
+        "X-BAPI-SIGN": sign, "Content-Type": "application/json"})
 
 
 def verify_bybit_api(api_key: str = "", api_secret: str = "") -> dict:
@@ -1052,7 +1060,8 @@ def fetch_candles(symbol: str, interval: str, api_key: str = "", outputsize: int
     from fysb.engines import price_gate as _pgate
     cls = _class_of(internal)
     base_chain = _CANDLE_CHAINS.get(cls, ["twelvedata"] if cls is None else [])
-    chain = _ordered_chain(base_chain, config.PRICE_PROVIDER, config.has_market_api())
+    chain = _ordered_chain(base_chain, config.PRICE_PROVIDER, config.has_market_api(),
+                           keyed_first=(cls != "crypto"))
     venue = _provider_key(internal) if internal != "XAUUSD" else None
     # v8.11.0 (P2): a SUCCESSFUL but STALE provider response no longer stops the
     # failover chain. The freshest stale payload is kept only as a last resort
@@ -1371,7 +1380,8 @@ def fetch_price(symbol: str, api_key: str = "", use_cache: bool = True) -> dict:
             return out
 
     base_chain = _QUOTE_CHAINS.get(cls, ["twelvedata"] if cls is None else [])
-    chain = _ordered_chain(base_chain, config.PRICE_PROVIDER, config.has_market_api())
+    chain = _ordered_chain(base_chain, config.PRICE_PROVIDER, config.has_market_api(),
+                           keyed_first=(cls != "crypto"))
     venue = _provider_key(internal) if internal != "XAUUSD" else None
 
     # v8.17.8 — «بوابة السعر المؤسسية»: every gold quote must prove itself

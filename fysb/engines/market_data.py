@@ -304,6 +304,56 @@ def _http_json(url: str, timeout: int = 15, headers: dict | None = None) -> dict
         return json.loads(response.read().decode("utf-8"))
 
 
+def _bybit_headers() -> dict:
+    """v8.17.16 — 100% API-key activation on every Bybit symbol request.
+
+    When a Bybit API key exists (env or the encrypted admin panel field),
+    EVERY Bybit market request (tickers & klines — all Bybit symbols) carries
+    it: higher venue rate limits and stable authenticated access. No key →
+    the keyless public behaviour is untouched."""
+    try:
+        key = config.bybit_api_key()
+    except Exception:
+        key = ""
+    return {"X-BAPI-API-KEY": key} if key else {}
+
+
+def verify_bybit_api(api_key: str = "", api_secret: str = "") -> dict:
+    """Signed PRIVATE read-only verification of a Bybit API key/secret pair.
+
+    GET /v5/user/query-api with the standard v5 signature
+    (HMAC-SHA256 of `timestamp\\napi_key\\nrecv_window\\n` in the query string
+    per Bybit v5 private-spec — here the header-sign form: sign over
+    `timestamp + api_key + recv_window` + query). Returns {ok, ret_msg} and
+    NEVER logs or stores the secret."""
+    import hashlib
+    import hmac as _hmac
+    key = api_key or config.bybit_api_key()
+    secret = api_secret or config.bybit_api_secret()
+    if not key or not secret:
+        return {"ok": False, "ret_msg": "المفتاح أو السر غير مضبوط"}
+    ts = str(int(time.time() * 1000))
+    recv = "5000"
+    query = f"api_key={key}&timestamp={ts}&recv_window={recv}"
+    sign = _hmac.new(secret.encode(), f"{ts}{key}{recv}{query}".encode(),
+                     hashlib.sha256).hexdigest()
+    url = (config.BYBIT_BASE_URL + "/v5/user/query-api?" + query
+           + f"&sign={sign}")
+    try:
+        raw = _http_json(url, timeout=10, headers={
+            "X-BAPI-API-KEY": key, "X-BAPI-TIMESTAMP": ts,
+            "X-BAPI-RECV-WINDOW": recv, "X-BAPI-SIGN": sign,
+            "Content-Type": "application/json"})
+        try:
+            ret_code = int(raw.get("retCode", -1)) if isinstance(raw, dict) else -1
+        except (TypeError, ValueError):
+            ret_code = -1
+        ok = ret_code == 0
+        return {"ok": ok, "ret_msg": str(raw.get("retMsg", ""))[:120] if isinstance(raw, dict) else "payload"}
+    except Exception as e:
+        return {"ok": False, "ret_msg": str(e)[:120]}
+
+
 def parse_interval(code: str) -> str:
     """Catalog code M15 -> neutral interval vocabulary used across providers."""
     mapping = {"M1": "1min", "M5": "5min", "M15": "15min", "M30": "30min",
@@ -700,7 +750,8 @@ def _fetch_bybit_kline(category: str, symbol: str, interval: str, outputsize: in
     """
     q = urllib.parse.urlencode({"category": category, "symbol": symbol,
                                 "interval": _bybit_interval(interval), "limit": max(40, min(outputsize, 1000))})
-    raw = _http_json(config.BYBIT_BASE_URL + "/v5/market/kline?" + q)
+    raw = _http_json(config.BYBIT_BASE_URL + "/v5/market/kline?" + q,
+                     headers=_bybit_headers())
     if not isinstance(raw, dict):
         raise RuntimeError("bybit: unexpected kline payload")
     if not isinstance(raw, dict):
@@ -735,7 +786,8 @@ def _fetch_bybit_price(venue_symbol: str) -> float:
 
 def fetch_bybit_price_category(category: str, symbol: str) -> float:
     """v8.17.9 — public Bybit V5 ticker for any category (spot / linear)."""
-    raw = _http_json(config.BYBIT_BASE_URL + "/v5/market/tickers?" + urllib.parse.urlencode({"category": category, "symbol": symbol}), timeout=10)
+    raw = _http_json(config.BYBIT_BASE_URL + "/v5/market/tickers?" + urllib.parse.urlencode({"category": category, "symbol": symbol}), timeout=10,
+                     headers=_bybit_headers())
     if not isinstance(raw, dict) or int(raw.get("retCode", 0) or 0) != 0:
         raise RuntimeError(f"bybit ticker error: {str((raw or {}).get('retMsg', ''))[:120]}")
     items = ((raw.get("result") or {}).get("list") or [])
@@ -766,7 +818,8 @@ def fetch_bybit_linear_quote(symbol: str = "XAUUSDT") -> dict:
     linear adapter remains only as the final fallback, and the headline
     basis gate still refuses it when its premium diverges."""
     raw = _http_json(config.BYBIT_BASE_URL + "/v5/market/tickers?" + urllib.parse.urlencode(
-        {"category": "linear", "symbol": symbol}), timeout=10)
+        {"category": "linear", "symbol": symbol}), timeout=10,
+        headers=_bybit_headers())
     if not isinstance(raw, dict) or int(raw.get("retCode", 0) or 0) != 0:
         raise RuntimeError(f"bybit ticker error: {str((raw or {}).get('retMsg', ''))[:120]}")
     items = ((raw.get("result") or {}).get("list") or [])
@@ -801,7 +854,8 @@ def fetch_bybit_spot_gold_quote() -> dict:
     for sym in _BYBIT_SPOT_GOLD:
         try:
             raw = _http_json(config.BYBIT_BASE_URL + "/v5/market/tickers?" + urllib.parse.urlencode(
-                {"category": "spot", "symbol": sym}), timeout=10)
+                {"category": "spot", "symbol": sym}), timeout=10,
+                headers=_bybit_headers())
             if not isinstance(raw, dict) or int(raw.get("retCode", 0) or 0) != 0:
                 raise RuntimeError(f"bybit spot ticker error: {str((raw or {}).get('retMsg', ''))[:120]}")
             items = ((raw.get("result") or {}).get("list") or [])

@@ -339,7 +339,8 @@ async def admin_security(q, uid, context, bot):
         lines.append("  لا أحداث أمنية مسجلة.")
     rows_kb = [[kb.btn("🔧 وضع الصيانة", "a:togglemaintenance"),
                 kb.btn(f"🆕 منع الجدد: {'إيقاف' if bn == '1' else 'تفعيل'}", "a:toggleblocknew")],
-               [kb.btn("🔑 مفتاح بيانات الأسعار الموسّع (TwelveData)", "a:sys_tdkey", style="success")]]
+               [kb.btn("🔑 مفتاح بيانات الأسعار الموسّع (TwelveData)", "a:sys_tdkey", style="success")],
+               [kb.btn("🔐 مفتاح Bybit API", "a:sys_bbkey", style="success")]]
     await render(q, "\n".join(lines), kb.admin_nav(rows_kb), bot)
 
 
@@ -397,6 +398,82 @@ async def admin_tdkey_clear(q, uid, context, bot):
     config.invalidate_market_key_cache()
     await afn.run(audit_log.log, uid, "twelvedata_key:cleared")
     await admin_tdkey(q, uid, context, bot, notice="أُزيل مفتاح اللوحة — عادت السلسلة إلى .env أو الوضع المجاني.")
+
+
+# --- v8.17.16: Admin-panel Bybit API key/secret (encrypted at rest, never displayed) ---
+def _bybit_key_store_sync(raw: str) -> None:
+    key_part, _, secret_part = raw.strip().replace("：", ":").partition(":")
+    blob = secrets_service.encrypt_json({"key": key_part.strip(), "secret": secret_part.strip()})
+    db.set_setting("bybit_api_key_enc", blob)
+
+
+def _bybit_key_clear_sync() -> None:
+    db.set_setting("bybit_api_key_enc", "")
+
+
+async def admin_bybitkey(q, uid, context, bot, notice: str = ""):
+    src = config.bybit_api_source()
+    state_txt = {"env": "✅ مضبوط من .env (له الأولوية دائماً)",
+                 "panel": "✅ مضبوط من هذه اللوحة — مشفّر تشفيراً معتمداً عند التخزين",
+                 "": "⚪ غير مضبوط — طلبات Bybit تعمل بالمفتاح المجاني العام"}.get(src, "؟")
+    lines = [
+        "🔐 <b><u>مفتاح Bybit API</u></b>",
+        "<blockquote>"
+        "▎🔑 إدخال مفتاح <b>Bybit API</b> من هنا يفعّله <b>100%</b> على جميع رموز Bybit — كل طلب (أسعار وشموع) يحمل ترويسة المفتاح تلقائياً\n"
+        "▎⚡ حدوط أعلى للطلبات واستقرار أكبر على المراجع المستقلة — بلا إعادة تشغيل\n"
+        "▎🔐 يُخزَّن مشفّراً بالكامل (لا يُعرض ولا يُسجل أبداً) — صلاحية قراءة تكفي تماماً\n"
+        "▎📌 الحالة الحالية: <b>{state}</b>\n"
+        "▎⚖️ ملاحظة صدق: سعر Bybit رموز علاوة/تمويل — بوابة السعر تعطي الأولوية دائماً للسبوت الحقيقي المفتاحي فوقها"
+        "</blockquote>".format(state=state_txt),
+    ]
+    if notice:
+        lines.insert(0, f"<blockquote>✅ {esc(notice)}</blockquote>")
+    rows_kb = [
+        [kb.btn("✍️ إدخال / تحديث المفتاح", "a:sys_bbset", style="success")],
+        [kb.btn("🧪 فحص صلاحية المفتاح (قراءة خاصة)", "a:sys_bbtest", style="primary")],
+    ]
+    if src == "panel":
+        rows_kb.append([kb.btn("🗑 مسح مفتاح اللوحة", "a:sys_bbclear", style="danger")])
+    rows_kb.append([kb.btn("↩️ مركز الأمان", "a:security")])
+    await render(q, "\n".join(lines), kb.admin_nav(rows_kb), bot)
+
+
+async def admin_bybitkey_set(q, uid, context, bot):
+    context.user_data["awaiting_bybit_key"] = True
+    body = (
+        "✍️ <b>أرسل مفتاح Bybit API الآن</b>\n"
+        "<blockquote>▎أرسل سطراً واحداً بالصيغة: <code>KEY:SECRET</code>\n"
+        "▎المفتاح من Bybit ← API Management (صلاحية قراءة «Read-Only» تكفي تماماً).\n"
+        "▎يُستبدل المفتاح المضبوط من اللوحة إن وُجد، ولا يمس قيمة .env إطلاقاً.\n"
+        "▎بعد الاستلام يُشفَّر فوراً ويُفعَّل على جميع رموز Bybit مباشرة — بلا إعادة تشغيل.\n"
+        "▎للإلغاء: اضغط أي زر تنقل.</blockquote>"
+    )
+    await render(q, body, kb.admin_nav([[kb.btn("↩️ مفتاح Bybit", "a:sys_bbkey")]]), bot)
+
+
+async def admin_bybitkey_clear(q, uid, context, bot):
+    await afn.run(_bybit_key_clear_sync)
+    config.invalidate_bybit_key_cache()
+    await afn.run(audit_log.log, uid, "bybit_key:cleared")
+    await admin_bybitkey(q, uid, context, bot, notice="أُزيل مفتاح اللوحة — عادت الطلبات إلى .env أو المفتاح المجاني العام.")
+
+
+async def admin_bybitkey_test(q, uid, context, bot):
+    await render(q, "🧪 جارٍ فحص المفتاح بنداء خاص موقّع...", None)
+    ok, detail = await afn.run(_bybit_verify_sync)
+    await afn.run(audit_log.log, uid, f"bybit_key:test:{'ok' if ok else 'fail'}")
+    if ok:
+        await admin_bybitkey(q, uid, context, bot,
+                             notice="المفتاح صالح ومفعّل 100% على جميع رموز Bybit — النداء الخاص الموقّع نجح ✅")
+    else:
+        await admin_bybitkey(q, uid, context, bot,
+                             notice=f"فشل الفحص: {detail} — تأكد من الصيغة KEY:SECRET وصلاحية القراءة ومن IP المسموح في Bybit.")
+
+
+def _bybit_verify_sync() -> tuple[bool, str]:
+    from fysb.engines.market_data import verify_bybit_api
+    res = verify_bybit_api()
+    return bool(res.get("ok")), str(res.get("ret_msg") or "غير معروف")[:120]
 
 
 def masked_admin() -> str:

@@ -982,6 +982,7 @@ DEFAULT_SETTINGS = {
     "last_fix_probe": "",
     "true_analysis_enabled": "1",
     "twelvedata_api_key_enc": "",
+    "bybit_api_key_enc": "",
 }
 
 SEED_MARKETS = [

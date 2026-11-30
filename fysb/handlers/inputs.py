@@ -437,6 +437,40 @@ async def _admin_text(update: Update, context: ContextTypes.DEFAULT_TYPE, uid: i
         )
         return True
 
+    # ---------- v8.17.16 Admin: encrypted Bybit API key/secret (panel-side) ----------
+    if ud.pop("awaiting_bybit_key", False):
+        import re as _re
+
+        from fysb.handlers import admin_system as _asys
+        from fysb.ui import keyboards as kb_ui
+
+        raw = text.strip()
+        key_part, sep, secret_part = raw.replace("：", ":").partition(":")
+        key_part, secret_part = key_part.strip(), secret_part.strip()
+        if not sep or not _re.fullmatch(r"[A-Za-z0-9]{12,64}", key_part) \
+                or not _re.fullmatch(r"[A-Za-z0-9\-_]{16,128}", secret_part):
+            await update.effective_message.reply_text(
+                "❌ الصيغة غير صالحة — أرسل سطراً واحداً بالصيغة <code>KEY:SECRET</code> "
+                "(حروف إنجليزية/أرقام، سر Bybit 16–128 حرفاً). أعد الإدخال من مركز الأمان.",
+                reply_markup=kb_ui.admin_nav([[kb_ui.btn("🔐 مفتاح Bybit", "a:sys_bbkey")]]),
+                parse_mode="HTML",
+            )
+            return True
+        await afn.run(_asys._bybit_key_store_sync, raw)
+        config.invalidate_bybit_key_cache()
+        await afn.run(_asys.audit_log.log, uid, f"bybit_key:set:len:{len(key_part)}:{len(secret_part)}")
+        await update.effective_message.reply_text(
+            "🔐 <b>تم حفظ مفتاح Bybit مشفّراً وفُعّل 100% على جميع رموز Bybit</b>\n"
+            "▎كل طلب أسعار وشموع يحمل ترويسة المفتاح الآن — بلا إعادة تشغيل.\n"
+            "▎للتحقق: افتح مركز الأمان ← 🔐 مفتاح Bybit API ← «🧪 فحص صلاحية المفتاح».",
+            reply_markup=kb_ui.admin_nav([
+                [kb_ui.btn("🧪 فحص صلاحية المفتاح الآن", "a:sys_bbtest", style="success")],
+                [kb_ui.btn("🔐 مفتاح Bybit", "a:sys_bbkey")],
+            ]),
+            parse_mode="HTML",
+        )
+        return True
+
     # ---------- v7.2.2 Admin: Ngrok-443 Authtoken & Custom HTTPS WebApp URL ----------
     if ud.pop("awaiting_ngrok_token", False) or ud.pop("awaiting_webapp_url", False):
         from fysb.handlers import background as _bg

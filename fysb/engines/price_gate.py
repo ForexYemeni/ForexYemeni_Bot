@@ -279,6 +279,26 @@ def anchor(internal: str = "XAUUSD", force: bool = False) -> dict:
                "refs_status": {k: {kk: vv for kk, vv in v.items() if kk != "epoch"}
                                for k, v in REF_STATUS.items()}}
 
+    # v8.17.16 — REAL-SPOT PRIORITY (the owner's oath: «السعر الحقيقي ليس كما
+    # هو في bybit»): the keyed reference IS real spot — a venue token or
+    # derivative price NEVER outvotes it. Agreement is measured AGAINST the
+    # keyed price: one agreeing witness → VERIFIED at the real-spot price;
+    # none → SINGLE at the real-spot price (chain agreement still guards
+    # trading). When keyed is dead, the classic consensus ladder stands.
+    keyed_px = next((float(p) for n, p in srcs if n == "keyed"), None)
+    if keyed_px and math.isfinite(keyed_px) and keyed_px > 0:
+        agree = [p for _, p in srcs if abs(p - keyed_px) <= _tol(keyed_px)]
+        if len(agree) >= 2:
+            a.update({"price": keyed_px, "verified": True, "tier": "VERIFIED",
+                      "note": f"السبوت الحقيقي المفتاحي + موافقة {len(agree) - 1} مرجع آخر — السعر موثّق 100%"})
+            _persist_anchor(a)
+            _cache[internal] = {"t": now, "a": a}
+            return a
+        a.update({"price": keyed_px, "verified": False, "tier": "SINGLE",
+                  "note": "السبوت المفتاحي الحي أعلو على مراجع رموز المنصة — يتطلب موافقة السلسلة على الأوامر"})
+        _cache[internal] = {"t": now, "a": a}
+        return a
+
     verified, med = _consensus(pxs) if len(pxs) >= 2 else (False, pxs[0] if pxs else None)
     if verified:
         a.update({"price": med, "verified": True, "tier": "VERIFIED",

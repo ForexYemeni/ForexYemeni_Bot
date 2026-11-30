@@ -781,6 +781,12 @@ def render_analysis_caption(an: dict, market_row=None) -> str:
                       + (f" · {close_time}" if close_time else ""))
     if not an.get("live_quote") and close_time:
         kz_txt = f"{kz_txt} · 🕯 وقت الإغلاق: {close_time}"
+    # v8.17.22 — the calm basis note (owner's option A): gold live captions
+    # state the verified-global-spot basis so a platform CFD divergence is
+    # never read as a bot error. ONE line, gold only, live only.
+    basis_note = ""
+    if an.get("live_quote") and sym.startswith("XAU"):
+        basis_note = "\n▎⚖️ الأساس: سبوت عالمي موثَّق — قد يختلف عن سعر CFD منصتك بفارق متغير"
     setup = cd.get("setup") or {}
     setup_line = ""
     if setup and float(setup.get("entry") or 0) > 0 and float(setup.get("stop") or 0) > 0:
@@ -808,6 +814,7 @@ def render_analysis_caption(an: dict, market_row=None) -> str:
             f"▎📊 السوق: <b>{_esc(sym)}</b> · الإطار: <b>{_esc(tf)}</b>\n"
             f"▎💵 {'السعر الحي' if an.get('live_quote') else 'إغلاق شمعة التحليل'}: <code>{px_str}</code>{kz_txt}\n"
             f"{basis_line}"
+            f"{basis_note}"
             f"▎🧭 الاتجاه: <b>{dir_badge}</b>\n"
             f"▎⭐ جودة السياق: <b>{quality}/100</b> {qbar}\n"
             f"▎📈 مؤشر RSI(14): <b>{rsi_v:.1f}</b> · المنهجية: <b>{_esc(str(an.get('strategy_name') or 'مؤسسي شامل')[:48])}</b>"

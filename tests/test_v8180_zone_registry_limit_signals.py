@@ -197,19 +197,29 @@ def test_04_limit_gate_direct_and_e2e(env, monkeypatch):
     def fake_eval(ctx, allowed):
         return [cand]
 
+    # The live tick must agree with the fixture (real is_stale_entry runs and
+    # would rightly refuse a limit born 150+ points away from the live price).
+    live_px = float(candles[-1]["close"])
+    def _patch_common():
+        return [patch.object(market_data, "fetch_candles", return_value=payload),
+                patch.object(market_data, "market_state", return_value=True),
+                patch.object(market_data, "fetch_price",
+                             return_value={"price": live_px, "source": "LIVE"}),
+                patch("fysb.engines.intelligence.dxy_bias_check",
+                      return_value={"delta": 0, "note": ""}),
+                patch("fysb.engines.signal_engine.evaluate_all", fake_eval)]
+
     # OFF end-to-end: the limit candidate is refused, nothing stored
     db.set_setting("limit_signals_enabled", "0")
-    with patch.object(market_data, "fetch_candles", return_value=payload), \
-            patch.object(market_data, "market_state", return_value=True), \
-            patch("fysb.engines.signal_engine.evaluate_all", fake_eval):
+    with _patch_common()[0], _patch_common()[1], _patch_common()[2], \
+            _patch_common()[3], _patch_common()[4]:
         out = signal_engine.generate_signal("XAUUSD")
     assert out["status"] == "REJECTED" and "الليميت" in (out["reason"] or ""), out
 
     # ON end-to-end: issued with entry_type=LIMIT
     db.set_setting("limit_signals_enabled", "1")
-    with patch.object(market_data, "fetch_candles", return_value=payload), \
-            patch.object(market_data, "market_state", return_value=True), \
-            patch("fysb.engines.signal_engine.evaluate_all", fake_eval):
+    with _patch_common()[0], _patch_common()[1], _patch_common()[2], \
+            _patch_common()[3], _patch_common()[4]:
         out2 = signal_engine.generate_signal("XAUUSD")
     assert out2["status"] == "SIGNAL_CREATED", out2
     with db.conn() as c:

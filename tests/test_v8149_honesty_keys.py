@@ -119,7 +119,10 @@ def test_gate_disarmed_stale_reaches_the_strategies():
 
 
 def test_gate_disarmed_created_signal_carries_the_deferred_stamp():
-    px = 120.0
+    # v8.18.0 — enter AT the last confirmed close: a MARKET entry (this test is
+    # about honesty stamps; an entry far below market is now a LIMIT born from
+    # a dead zone and the viability gate would rightly refuse it).
+    px = _stale_payload()["values"][-1]["close"]
     cand = StrategyResult("SMC", "BUY", px, px - 2.0, px + 4.0, px + 6.0,
                           px + 9.0, 2.0, 95, ["fresh setup"])
     db.set_setting("honesty_stale_gate", "0")
@@ -165,9 +168,11 @@ def test_gate_disarmed_frozen_feed_stamps_the_frozen_variant():
 
 
 def test_force_bypass_is_stamped_and_traced_even_with_gate_armed():
-    cand = StrategyResult("SMC", "BUY", 120.0, 118.0, 124.0, 126.0, 129.0,
-                          2.0, 95, ["fresh setup"])
+    # v8.18.0 — MARKET-consistent entry (see test_gate_disarmed above).
     payload = _stale_payload()
+    px = payload["values"][-1]["close"]
+    cand = StrategyResult("SMC", "BUY", px, px - 2.0, px + 4.0, px + 6.0,
+                          px + 9.0, 2.0, 95, ["fresh setup"])
     # v8.14.10 — shared-session hygiene (same doctrine as above).
     with db.conn() as c:
         c.execute("DELETE FROM signals")
@@ -177,7 +182,7 @@ def test_force_bypass_is_stamped_and_traced_even_with_gate_armed():
          patch.object(db, "kill_switch_on", return_value=False), \
          patch("fysb.engines.news_guard.check_news_block", return_value=(False, None)), \
          patch("fysb.engines.signal_engine.evaluate_all", return_value=[cand]), \
-         patch.object(md, "fetch_price", return_value={"price": 120.0, "source": "LIVE"}), \
+         patch.object(md, "fetch_price", return_value={"price": px, "source": "LIVE"}), \
          patch("fysb.engines.intelligence.dxy_bias_check", return_value={"delta": 0, "note": ""}), \
          patch("fysb.engines.signal_engine.is_stale_entry", return_value=(False, "")), \
          patch("fysb.engines.signal_engine.validate_signal_geometry", return_value=(True, "")):

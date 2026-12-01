@@ -683,6 +683,9 @@ ADD_COLUMNS = {
         "half_notified": "INTEGER DEFAULT 0",
         "live_px": "REAL DEFAULT 0",
         "filled_at": "TEXT DEFAULT ''",
+        # v8.18.0 — «قسم الليميت»: how the entry was born (MARKET = at/through
+        # the last confirmed close, LIMIT = a pullback-zone order awaiting fill).
+        "entry_type": "TEXT DEFAULT 'MARKET'",
         "private_user_id": "INTEGER DEFAULT 0",
         "accounting_model": "TEXT DEFAULT 'LEGACY_LEVEL'",
         "profit_50_hit": "INTEGER DEFAULT 0",
@@ -813,6 +816,9 @@ DEFAULT_SETTINGS = {
     # (verified/confirmed/consensus/grace), strict = verified-only, open =
     # admin-bypass. The anchor persists so a refs outage never freezes trading
     # inside the trust grace window.
+    # v8.18.0 — «قسم الليميت» master switch ships ON (limit signals live; the
+    # section can close them all while analyses keep running).
+    "limit_signals_enabled": "1",
     "price_gate_enabled": "1",
     "price_gate_mode": "standard",
     "price_gate_grace_min": "15",

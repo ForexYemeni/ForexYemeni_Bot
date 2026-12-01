@@ -78,6 +78,23 @@ def render_signal_card(sig, user_view: bool = False, row=None) -> str:
         except Exception:
             pass
 
+    # v8.19.0 — LIMIT transparency (owner decree): a pullback signal states its
+    # waiting zone explicitly on the card — never presented as a market fill.
+    try:
+        et = str(sig.get("entry_type") or "MARKET").upper()
+    except Exception:
+        et = "MARKET"
+    if et == "LIMIT":
+        try:
+            zlo, zhi = float(sig.get("entry_zone_lo") or 0.0), float(sig.get("entry_zone_hi") or 0.0)
+            if zhi > zlo > 0:
+                meta.insert(0, f"🎯 <b>إشارة ليميت</b> — منطقة الانتظار: "
+                               f"<code>{fmt_sym_price(symbol, zlo, row)}</code> ←→ "
+                               f"<code>{fmt_sym_price(symbol, zhi, row)}</code> "
+                               "(تُنفَّذ فقط عند وصول السعر إليها)")
+        except Exception:
+            pass
+
     head = (f"{d_emoji} <b><u>{esc(symbol)}</u></b>  ·  <b>{'شراء' if direction == 'BUY' else 'بيع'}</b>  ·  "
             f"<b>{esc(tf_name(sig['timeframe']))}</b>\n{status_line}")
 

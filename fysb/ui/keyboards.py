@@ -189,19 +189,22 @@ def user_menu(auto_signals_on: bool | None = None) -> InlineKeyboardMarkup:
         if auto_on else
         btn("📡 تشغيل الإشارات التلقائية", "u:autosig_toggle", style="success")
     )
+    # v8.18.0 — 6-row compact home contract (test_phase7): the two new sections
+    # (قسم الليميت + تحليل ForexYemeni الحقيقي) get the prime row-2/3 slots;
+    # «مدفوعاتي» stays reachable one tap away (plans + profile pages).
     rows = [
         [btn("⚡ إشارة الآن", "u:signow", style="success"),
          btn("🔬 تحليل الآن", "u:analytics", style="primary")],
         [btn("📡 الإشارات المباشرة", "u:signals", style="primary"),
+         btn("🎯 قسم الليميت", "u:limits_section", style="success")],
+        [btn("🔬 تحليل ForexYemeni الحقيقي", "u:true_analysis", style="primary"),
          btn("🧪 التداول التجريبي", "u:demo", style="success")],
         [btn("📊 لوحة التحكم", "u:dashboard", style="primary"),
          btn("🌐 أسواقي وتخصيصي", "u:preferences", style="primary")],
-        [btn("💎 الباقات والاشتراك", "u:plans", style="success"),
-         btn("🧾 مدفوعاتي", "u:payments", style="primary")],
         [btn("👤 ملفي وإحصائياتي", "u:profile", style="primary"),
          btn("🤝 دعوة صديق", "u:referrals", style="success")],
         [auto_btn,
-         btn("🎧 الدعم والمساعدة", "u:support", style="primary")],
+         btn("💎 الباقات والاشتراك", "u:plans", style="success")],
     ]
     if _cfg.webapp_ready():
         rows.insert(0, [webapp_btn("📱 فتح التطبيق التفاعلي (Mini App)", _cfg.webapp_page_url("/"), style="success")])
@@ -211,6 +214,25 @@ def user_menu(auto_signals_on: bool | None = None) -> InlineKeyboardMarkup:
 def user_nav(extra_rows: list | None = None) -> InlineKeyboardMarkup:
     rows = list(extra_rows or [])
     rows.append([btn(f"{ICON['home']} القائمة الرئيسية", "u:home", style="primary")])
+    return InlineKeyboardMarkup(rows)
+
+
+def limits_section(enabled: bool, open_limit: int) -> InlineKeyboardMarkup:
+    """v8.18.0 — «قسم الليميت»: the LIMIT-signals master section.
+    The owner's decree: either CLOSE all limit signals (and stay on the real
+    ForexYemeni analyses) or TURN THEM ON. MARKET signals and analyses are
+    never touched by this section."""
+    toggle = (
+        btn("🛑 إغلاق كل إشارات الليميت", "u:limits_toggle", style="danger")
+        if enabled else
+        btn("🟢 تشغيل إشارات الليميت", "u:limits_toggle", style="success")
+    )
+    rows = [
+        [toggle],
+        [btn(f"📋 الليميت المفتوحة الآن: {open_limit}", "u:signals", style="primary")],
+        [btn("📊 البقاء على التحليلات الحقيقية", "u:analytics", style="primary")],
+        [btn("⬅️ القائمة الرئيسية", "u:home")],
+    ]
     return InlineKeyboardMarkup(rows)
 
 

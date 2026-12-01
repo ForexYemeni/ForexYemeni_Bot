@@ -772,6 +772,26 @@ def run_analysis(user_id: int, symbol: str, timeframe: str, analysis_type: str =
         _close_age_s = 0.0
     headline_px, headline_is_live, quote_source = _basis_gated_headline(
         symbol, float(main["close"]), close_age_s=_close_age_s)
+    # v8.17.30 — ICT-native radar levels: when the LEAD strategy is ICT with a
+    # completed entry model, the radar pins the MODEL'S OWN zone and structural
+    # stop instead of the generic structural breakout levels. The radar
+    # MACHINERY is untouched (candle-close confirmation, non-repaint law) —
+    # only the levels it enforces become ICT's (owner decree, Phase 4).
+    _ict_zone = None
+    if lens_result is not None and str(getattr(lens_result, "code", "")).upper() == "ICT":
+        _ick = dict(getattr(lens_result, "checks", {}) or {})
+        _ez = _ick.get("entry_zone")
+        if isinstance(_ez, (tuple, list)) and len(_ez) == 2 \
+                and float(_ez[1]) > float(_ez[0]) > 0:
+            _ict_zone = (float(_ez[0]), float(_ez[1]))
+        _ict_stop = float(getattr(lens_result, "stop", 0.0) or 0.0)
+        if _ict_zone:
+            activation_px = float(_ict_zone[1]) if direction == "BUY" else float(_ict_zone[0])
+            invalidation_px = _ict_stop or invalidation_px
+        elif _ict_stop > 0:
+            activation_px = float(getattr(lens_result, "entry", 0.0) or 0.0) or activation_px
+            invalidation_px = _ict_stop
+
     confirmation = _build_real_confirmation_spec(
         symbol=symbol,
         row=row,
@@ -784,6 +804,10 @@ def run_analysis(user_id: int, symbol: str, timeframe: str, analysis_type: str =
         fmt=fmt,
         display_px=headline_px if headline_is_live else 0.0,
     )
+    if _ict_zone:
+        confirmation["entry_mode"] = "PULLBACK_ZONE"
+        confirmation["zone_lo"], confirmation["zone_hi"] = _ict_zone
+        confirmation["zone_kind"] = "ICT_" + str((getattr(lens_result, "checks", {}) or {}).get("model") or "zone")
 
     # v8.17.15 — the risk line is PURE discipline again (the owner rejected
     # the awkward proxy prefix inside it); the basis honesty moved to its own

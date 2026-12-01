@@ -258,6 +258,105 @@ def close_undelivered_private_signal(user_id: int, signal_id: int, conn=None) ->
         return _close_undelivered_row(_c, user_id, signal_id)
 
 
+def _limit_gate(cand, candles: list[dict], atr_val: float) -> tuple[str, str, str, dict]:
+    """v8.18.0 — «قسم الليميت» gate (protection engine, methodology untouched).
+
+    Classifies the candidate's entry as MARKET or LIMIT, and for LIMIT checks:
+      1. the master toggle `limit_signals_enabled` (the section's OFF switch),
+      2. the entry zone's LIFECYCLE viability (alive + important) through the
+         pure zone_registry (formation → visits → mitigation → age).
+
+    Returns (entry_type, reject_tag, reject_reason, info): reject_tag is ""
+    when the candidate passes. MARKET candidates pass unconditionally — the
+    section never touches market signals or the analysis product.
+    """
+    info: dict = {"entry_type": "MARKET"}
+    try:
+        last_close = float(candles[-1]["close"])
+        ck_zone = (getattr(cand, "checks", {}) or {}).get("entry_zone")
+        zlo = zhi = 0.0
+        if isinstance(ck_zone, (tuple, list)) and len(ck_zone) == 2:
+            try:
+                zlo, zhi = float(ck_zone[0]), float(ck_zone[1])
+            except (TypeError, ValueError):
+                zlo = zhi = 0.0
+        d = (cand.direction or "").upper()
+        pull = (d == "BUY" and float(cand.entry) < last_close) or \
+               (d == "SELL" and float(cand.entry) > last_close)
+        zone_declared = zhi > zlo > 0
+        if not (pull and (zone_declared or
+                abs(float(cand.entry) - last_close) > max(0.12 * atr_val, 1e-9))):
+            return "MARKET", "", "", info
+        info["entry_type"] = "LIMIT"
+        if str(db.get_setting("limit_signals_enabled", "1")) != "1":
+            return "LIMIT", "LIMIT_DISABLED", (
+                "إشارات الليميت مغلقة حالياً من قسم الليميت — "
+                "التحليلات تعمل كالمعتاد، وشغّلها متى شئت"), info
+        try:
+            from fysb.engines.strategies.zone_registry import limit_zone_viable
+            ok, reason, zinfo = limit_zone_viable(
+                candles, (zlo, zhi) if zone_declared else None, d, atr_val,
+                level=(None if zone_declared else float(cand.entry)))
+        except Exception as exc:  # the gate never breaks issuance on its own error
+            log.warning("limit zone gate error code=%s: %s", getattr(cand, "code", "?"), exc)
+            return "LIMIT", "", "", {"gate_error": type(exc).__name__}
+        info.update(zinfo or {})
+        if not ok:
+            return "LIMIT", "LIMIT_ZONE_REJECTED", reason, info
+        # Persist the zone the LIMIT was born from: strategies that declared the
+        # band only via checks["entry_zone"] (or none — implied 0.25 ATR band)
+        # still get real zone provenance in the signals row.
+        try:
+            if not (float(getattr(cand, "entry_zone_lo", 0.0) or 0.0)
+                    and float(getattr(cand, "entry_zone_hi", 0.0) or 0.0)):
+                if zone_declared:
+                    cand.entry_zone_lo, cand.entry_zone_hi = zlo, zhi
+                else:
+                    cand.entry_zone_lo = float(cand.entry) - 0.25 * atr_val
+                    cand.entry_zone_hi = float(cand.entry) + 0.25 * atr_val
+        except Exception:
+            pass
+        try:
+            cand.checks["limit_zone"] = zinfo
+            cand.reasons = list(cand.reasons) + [
+                f"LIMIT zone viable: importance {int((zinfo or {}).get('importance') or 0)}/100"]
+        except Exception:
+            pass
+        return "LIMIT", "", "", info
+    except Exception as exc:  # defense-in-depth: the gate never kills the pipeline
+        log.warning("limit gate error: %s", exc)
+        return "MARKET", "", "", info
+
+
+def close_all_limit_signals() -> int:
+    """v8.18.0 — «إغلاق إشارات الليميت كلها»: every still-OPEN LIMIT signal
+    (ACTIVE/RUNNING/TP1_HIT/TP2_HIT) is stamped CANCELLED with a truthful note
+    in reason. MARKET-type signals are NEVER touched; the analysis product is
+    never touched. Returns the number of closed rows."""
+    with db.tx(immediate=True) as c:
+        cur = c.execute(
+            """UPDATE signals SET status='CANCELLED',
+                   reason=COALESCE(reason,'')||' | إغلاق شامل لإشارات الليميت (v8.18.0)'
+               WHERE entry_type='LIMIT'
+                 AND status IN ('ACTIVE','RUNNING','TP1_HIT','TP2_HIT')"""
+        )
+        return int(cur.rowcount or 0)
+
+
+def limit_signals_state() -> dict:
+    """Current LIMIT-section state for the UI card."""
+    enabled = str(db.get_setting("limit_signals_enabled", "1")) == "1"
+    try:
+        with db.conn() as c:
+            open_lim = c.execute(
+                "SELECT COUNT(*) n FROM signals WHERE entry_type='LIMIT' "
+                "AND status IN ('ACTIVE','RUNNING','TP1_HIT','TP2_HIT')"
+            ).fetchone()["n"]
+    except Exception:
+        open_lim = 0
+    return {"enabled": enabled, "open_limit_signals": int(open_lim or 0)}
+
+
 def generate_signal(symbol: str, timeframe: str = "", force: bool = False,
                     only_strategies: list[str] | None = None,
                     source: str = "AUTO", created_by: int = 0) -> dict:
@@ -666,6 +765,19 @@ def generate_signal(symbol: str, timeframe: str = "", force: bool = False,
             skipped_notes.append(f"{cand.code}:low_rr")
             continue
 
+        # 13.45 (v8.18.0) — «قسم الليميت»: LIMIT classification + master toggle
+        # + zone-lifecycle viability (protection engine — see _limit_gate).
+        _entry_type, _gate_tag, _gate_reason, _gate_info = _limit_gate(
+            cand, candles, atr_val)
+        if _entry_type == "LIMIT" and _gate_tag:
+            if not first_reject_reason:
+                first_reject_tag = _gate_tag
+                first_reject_reason = _gate_reason
+                first_reject_score = cand.score
+            skipped_notes.append(
+                f"{cand.code}:{'limit_closed' if _gate_tag == 'LIMIT_DISABLED' else 'zone'}")
+            continue
+
         # 13.5: REAL-ENTRY GATE — a signal must be born actionable.
         if live_px > 0:
             stale, stale_detail = is_stale_entry(symbol, cand.direction, cand.entry,
@@ -761,8 +873,8 @@ def generate_signal(symbol: str, timeframe: str = "", force: bool = False,
         filled_at_birth = config_now().isoformat() if birth_status_now == "RUNNING" else ""
         cur = c.execute("""INSERT INTO signals(symbol,direction,timeframe,entry,stop,tp1,tp2,tp3,targets,rr,score,
                            strategy,reason,status,source,created_by,created_at,data_source,data_time,
-                           strategy_scores,expires_at,entry_zone_lo,entry_zone_hi,filled_at,live_px)
-                           VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                           strategy_scores,expires_at,entry_zone_lo,entry_zone_hi,filled_at,live_px,entry_type)
+                           VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                         (symbol, best.direction, entry_tf, best.entry, best.stop, best.tp1, best.tp2, best.tp3,
                          f"{best.tp1},{best.tp2},{best.tp3}", best.rr, best.score, best.code,
                          ((" | ".join(best.reasons) + " | " + honesty.stale_bypass_note(payload))
@@ -771,7 +883,8 @@ def generate_signal(symbol: str, timeframe: str = "", force: bool = False,
                          config.now(), payload.get("provider") or payload.get("source") or "UNKNOWN", payload["last_candle_iso"],
                          json.dumps({r.code: r.score for r in results}), _expiry_iso(),
                          float(getattr(best, "entry_zone_lo", 0.0) or 0.0),
-                         float(getattr(best, "entry_zone_hi", 0.0) or 0.0), filled_at_birth, live_px))
+                         float(getattr(best, "entry_zone_hi", 0.0) or 0.0), filled_at_birth, live_px,
+                         _entry_type))
         sid = cur.lastrowid
         c.execute("UPDATE signals SET accounting_model='PARTIAL_50_25_25' WHERE id=?", (sid,))
     _log_run(symbol, entry_tf, "SIGNAL_CREATED",
@@ -844,15 +957,16 @@ def generate_signal(symbol: str, timeframe: str = "", force: bool = False,
                             free_sid = c.execute(
                                 """INSERT INTO signals(symbol,direction,timeframe,entry,stop,tp1,tp2,tp3,targets,rr,score,
                                    strategy,reason,status,source,created_by,created_at,data_source,data_time,
-                                   strategy_scores,expires_at,entry_zone_lo,entry_zone_hi,filled_at,live_px)
-                                   VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                                   strategy_scores,expires_at,entry_zone_lo,entry_zone_hi,filled_at,live_px,entry_type)
+                                   VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                                 (symbol, fcand.direction, entry_tf, fcand.entry, fcand.stop, fcand.tp1, fcand.tp2, fcand.tp3,
                                  f"{fcand.tp1},{fcand.tp2},{fcand.tp3}", fcand.rr, fcand.score, fcand.code,
                                  " | ".join(fcand.reasons), f_birth, "AUTO_FREE", 0,
                                  config.now(), payload.get("provider") or payload.get("source") or "UNKNOWN", payload["last_candle_iso"],
                                  json.dumps({r.code: r.score for r in results}), _expiry_iso(),
                                  float(getattr(fcand, "entry_zone_lo", 0.0) or 0.0),
-                                 float(getattr(fcand, "entry_zone_hi", 0.0) or 0.0), f_filled, live_px),
+                                 float(getattr(fcand, "entry_zone_hi", 0.0) or 0.0), f_filled, live_px,
+                                 _entry_type),
                             ).lastrowid
                             c.execute("UPDATE signals SET accounting_model='PARTIAL_50_25_25' WHERE id=?", (free_sid,))
                         _log_run(symbol, entry_tf, "FREE_TIER_PICK",

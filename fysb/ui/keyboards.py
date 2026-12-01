@@ -189,22 +189,23 @@ def user_menu(auto_signals_on: bool | None = None) -> InlineKeyboardMarkup:
         if auto_on else
         btn("📡 تشغيل الإشارات التلقائية", "u:autosig_toggle", style="success")
     )
-    # v8.18.0 — 6-row compact home contract (test_phase7): the two new sections
-    # (قسم الليميت + تحليل ForexYemeni الحقيقي) get the prime row-2/3 slots;
-    # «مدفوعاتي» stays reachable one tap away (plans + profile pages).
+    # v8.18.1 — the royal 6-row user home restored EXACTLY as before v8.18.0.
+    # «قسم الليميت» is an ADMIN authority (signals are issued to users/channels
+    # from the admin account) — it moved behind the admin gate (a:limits_*)
+    # inside the admin Trading & Engine Hub. Users never see or touch it.
     rows = [
         [btn("⚡ إشارة الآن", "u:signow", style="success"),
          btn("🔬 تحليل الآن", "u:analytics", style="primary")],
         [btn("📡 الإشارات المباشرة", "u:signals", style="primary"),
-         btn("🎯 قسم الليميت", "u:limits_section", style="success")],
-        [btn("🔬 تحليل ForexYemeni الحقيقي", "u:true_analysis", style="primary"),
          btn("🧪 التداول التجريبي", "u:demo", style="success")],
         [btn("📊 لوحة التحكم", "u:dashboard", style="primary"),
          btn("🌐 أسواقي وتخصيصي", "u:preferences", style="primary")],
+        [btn("💎 الباقات والاشتراك", "u:plans", style="success"),
+         btn("🧾 مدفوعاتي", "u:payments", style="primary")],
         [btn("👤 ملفي وإحصائياتي", "u:profile", style="primary"),
          btn("🤝 دعوة صديق", "u:referrals", style="success")],
         [auto_btn,
-         btn("💎 الباقات والاشتراك", "u:plans", style="success")],
+         btn("🎧 الدعم والمساعدة", "u:support", style="primary")],
     ]
     if _cfg.webapp_ready():
         rows.insert(0, [webapp_btn("📱 فتح التطبيق التفاعلي (Mini App)", _cfg.webapp_page_url("/"), style="success")])
@@ -223,15 +224,15 @@ def limits_section(enabled: bool, open_limit: int) -> InlineKeyboardMarkup:
     ForexYemeni analyses) or TURN THEM ON. MARKET signals and analyses are
     never touched by this section."""
     toggle = (
-        btn("🛑 إغلاق كل إشارات الليميت", "u:limits_toggle", style="danger")
+        btn("🛑 إغلاق كل إشارات الليميت", "a:limits_toggle", style="danger")
         if enabled else
-        btn("🟢 تشغيل إشارات الليميت", "u:limits_toggle", style="success")
+        btn("🟢 تشغيل إشارات الليميت", "a:limits_toggle", style="success")
     )
     rows = [
         [toggle],
-        [btn(f"📋 الليميت المفتوحة الآن: {open_limit}", "u:signals", style="primary")],
-        [btn("📊 البقاء على التحليلات الحقيقية", "u:analytics", style="primary")],
-        [btn("⬅️ القائمة الرئيسية", "u:home")],
+        [btn(f"📋 الليميت المفتوحة الآن: {open_limit}", "a:signals", style="primary")],
+        [btn("📊 البقاء على التحليلات الحقيقية", "a:analytics", style="primary")],
+        [btn("⬅️ محرك التداول", "a:hub:trading")],
     ]
     return InlineKeyboardMarkup(rows)
 
@@ -303,6 +304,9 @@ def admin_hub_trading() -> InlineKeyboardMarkup:
     """v8.6.1: Perfectly organized 2-column institutional Trading & Engine Hub."""
     return admin_nav([
         [btn("👑 تحليل ForexYemeni الحقيقي", "a:true_analysis", style="success")],
+        # v8.18.1 — «قسم الليميت» is ADMIN authority (owner decree): issue gate
+        # + close-all-live-limit, behind the dispatcher's admin gate.
+        [btn("🎯 قسم الليميت — إغلاق الكل / تشغيل", "a:limits_section", style="danger")],
         [btn("📡 إدارة الإشارات", "a:signals", style="success"),
          btn("🧠 محرك السوق", "a:engine", style="primary")],
         [btn("⚡ إشارة الآن", "a:signow", style="success"),

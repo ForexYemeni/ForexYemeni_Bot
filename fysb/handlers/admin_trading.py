@@ -3091,3 +3091,61 @@ def _demo_overview_rows():
         recent = c.execute("""SELECT p.*, u.full_name FROM demo_positions p LEFT JOIN users u ON u.user_id=p.user_id
                               ORDER BY p.id DESC LIMIT 8""").fetchall()
     return accounts, open_n, closed, recent
+
+
+# --- v8.18.1 — «قسم الليميت»: ADMIN-only authority (owner decree) ---------------
+async def admin_limits_section(q, uid, context, bot):
+    """The LIMIT-signals master section, behind the admin gate.
+
+    Signals are issued to users/channels from the admin account — the master
+    switch over their issuance (and the close-all lever) is the admin's tool,
+    never a user control. MARKET signals and the real analyses are untouched.
+    """
+    from fysb.ui import keyboards as _kb
+    if uid != config.ADMIN_ID:
+        await afn.run(audit_log.log, uid, "admin_probe:limits_section")
+        await render(q, "⛔ هذا القسم للإدارة فقط.", _kb.user_nav(), bot)
+        return
+    from fysb.engines.signal_engine import limit_signals_state
+    st = await afn.run(limit_signals_state)
+    state_txt = "🟢 <b>مُشغّلة</b> — إشارات الليميت تُصدر من المناطق الحية المهمة فقط" \
+        if st["enabled"] else \
+        "🛑 <b>مغلقة</b> — لا تُصدر أي إشارة ليميت، والمستخدمون على تحليلات ForexYemeni الحقيقية"
+    txt = (
+        "🎯 <b>قسم إشارات الليميت</b> — <u>صلاحية إدارية</u>\n\n"
+        f"الحالة: {state_txt}\n"
+        f"الليميت المفتوحة الآن: <b>{st['open_limit_signals']}</b>\n\n"
+        "📌 <b>الإغلاق الشامل</b> يوسم كل إشارات الليميت الحية CANCELLED فوراً ويوقف إصدارها — من حساب الإدارة إلى المستخدمين والقنوات.\n"
+        "🔒 <b>لا يتغيّر:</b> التحليلات الحقيقية، إشارات السوق الفورية، والاستراتيجيات الـ18."
+    )
+    await render(q, txt, _kb.limits_section(bool(st["enabled"]), int(st["open_limit_signals"])), bot)
+
+
+async def admin_limits_toggle(q, uid, context, bot):
+    """Master switch — admin only (defense-in-depth beyond the dispatcher gate)."""
+    from fysb.ui import keyboards as _kb
+    if uid != config.ADMIN_ID:
+        await afn.run(audit_log.log, uid, "admin_probe:limits_toggle")
+        await render(q, "⛔ هذا القسم للإدارة فقط.", _kb.user_nav(), bot)
+        return
+    from fysb.engines.signal_engine import limit_signals_state, close_all_limit_signals
+    st = await afn.run(limit_signals_state)
+    new_val = "0" if st["enabled"] else "1"
+    await afn.run(db.set_setting, "limit_signals_enabled", new_val)
+    closed = 0
+    if new_val == "0":
+        closed = await afn.run(close_all_limit_signals)
+    await q.answer(
+        "🛑 أُغلقت كل إشارات الليميت — التحليلات الحقيقية تعمل كالمعتاد"
+        if new_val == "0" else "🟢 تشغّلت إشارات الليميت — تُصدر من المناطق الحية المهمة فقط",
+        show_alert=True)
+    st2 = await afn.run(limit_signals_state)
+    state_txt = "🟢 <b>مُشغّلة</b>" if st2["enabled"] else "🛑 <b>مغلقة</b> — المستخدمون على التحليلات الحقيقية"
+    txt = (
+        "🎯 <b>قسم إشارات الليميت</b> — <u>صلاحية إدارية</u>\n\n"
+        f"الحالة: {state_txt}\n"
+        f"الليميت المفتوحة الآن: <b>{st2['open_limit_signals']}</b>\n"
+        + (f"أُغلقت الآن: <b>{closed}</b> إشارة ليميت\n\n" if closed else "\n")
+        + "📌 الإغلاق يشمل الليميت الحية فقط — لا يمس إشارات السوق ولا التحليلات ولا الاستراتيجيات."
+    )
+    await render(q, txt, _kb.limits_section(bool(st2["enabled"]), int(st2["open_limit_signals"])), bot)

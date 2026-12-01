@@ -405,6 +405,15 @@ async def _route_admin(q, context, uid: int, action: str):
                  "pgate", "pgatemode", "pgaterefresh"):
         from fysb.handlers import true_analysis_ui
         await true_analysis_ui.handle_admin_true_analysis(q, uid, act, arg, arg2, context, bot)
+    elif act in ("limits_section", "limits_toggle"):
+        # v8.18.1 — «قسم الليميت»: ADMIN authority (issued signals go out from
+        # the admin account to users/channels — the master lever is theirs).
+        # admin_trading is the MODULE-LEVEL import (line 26) — a local import
+        # here would shadow it for the whole router (UnboundLocalError).
+        if act == "limits_section":
+            await admin_trading.admin_limits_section(q, uid, context, bot)
+        else:
+            await admin_trading.admin_limits_toggle(q, uid, context, bot)
     elif act == "hub":
         from fysb.handlers.common import render
         hub = kb.ADMIN_HUBS.get(arg)

@@ -616,46 +616,9 @@ async def user_page(q, action: str, uid: int, context, preloaded_u=None) -> None
         home_text = await build_user_home_card(uid, (u["full_name"] or u["username"] or "").strip(), preloaded_u=u)
         await render(q, home_text, kb.user_menu(auto_signals_on=bool(new_val)), bot)
 
-    elif action == "limits_section":
-        # v8.18.0 — «قسم الليميت»: the master LIMIT-signals section (owner decree).
-        from fysb.engines.signal_engine import limit_signals_state
-        st = await afn.run(limit_signals_state)
-        state_txt = "🟢 <b>مُشغّلة</b> — إشارات الليميت تُصدر من المناطق الحية المهمة فقط" \
-            if st["enabled"] else \
-            "🛑 <b>مغلقة</b> — لا تُصدر أي إشارة ليميت، وتبقى على تحليلات ForexYemeni الحقيقية"
-        txt = (
-            "🎯 <b>قسم إشارات الليميت</b>\n\n"
-            f"الحالة: {state_txt}\n"
-            f"الليميت المفتوحة الآن: <b>{st['open_limit_signals']}</b>\n\n"
-            "📌 <b>ما الذي يتغير؟</b> إشارات الليميت فقط — أي إشارة دخولها من منطقة انتظار (أفضل من مناطق مهمة غير مستهلكة بعد فحص دورة حياة المنطقة).\n"
-            "🔒 <b>ما الذي لا يتغير؟</b> التحليلات الحقيقية، إشارات السوق الفورية، والاستراتيجيات الـ18 — كلها تعمل كالمعتاد."
-        )
-        await render(q, txt, kb.limits_section(bool(st["enabled"]), int(st["open_limit_signals"])), bot)
-
-    elif action == "limits_toggle":
-        # master switch: closing LIMIT signals keeps the analysis product alive
-        from fysb.engines.signal_engine import limit_signals_state, close_all_limit_signals
-        st = await afn.run(limit_signals_state)
-        new_val = "0" if st["enabled"] else "1"
-        await afn.run(db_set_setting, "limit_signals_enabled", new_val)
-        closed = 0
-        if new_val == "0":
-            closed = await afn.run(close_all_limit_signals)
-        await q.answer(
-            "🛑 أُغلقت كل إشارات الليميت — أنت الآن على التحليلات الحقيقية"
-            if new_val == "0" else "🟢 تشغّلت إشارات الليميت — تُصدر من المناطق الحية المهمة فقط",
-            show_alert=True)
-        st2 = await afn.run(limit_signals_state)
-        state_txt = "🟢 <b>مُشغّلة</b>" if st2["enabled"] else "🛑 <b>مغلقة</b> — على التحليلات الحقيقية"
-        txt = (
-            "🎯 <b>قسم إشارات الليميت</b>\n\n"
-            f"الحالة: {state_txt}\n"
-            f"الليميت المفتوحة الآن: <b>{st2['open_limit_signals']}</b>\n"
-            + (f"أُغلقت الآن: <b>{closed}</b> إشارة ليميت\n\n" if closed else "\n")
-            + "📌 الإغلاق يشمل الليميت المفتوحة فقط (الحالة ACTIVE/RUNNING) — لا يمس إشارات السوق ولا التحليلات."
-        )
-        await render(q, txt, kb.limits_section(bool(st2["enabled"]), int(st2["open_limit_signals"])), bot)
-
+    # v8.18.1 — «قسم الليميت» moved to the ADMIN side (a:limits_section / a:limits_toggle
+    # in admin_trading.py, behind the dispatcher admin gate): signal issuance is the
+    # admin's authority — users never hold the master switch.
     elif action == "profile":
         profile = await afn.run(users_service.profile_summary, uid, u)
         await render(q, render_user_card(u, profile),

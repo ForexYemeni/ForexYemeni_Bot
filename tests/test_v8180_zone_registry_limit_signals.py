@@ -276,3 +276,62 @@ def test_06_analysis_survives_limit_closure(env, monkeypatch):
     # and the registry is a pure layer (no clock)
     src2 = open(zone_registry.__file__, encoding="utf-8").read()
     assert "datetime.now" not in src2 and "time.time" not in src2
+
+
+# ---------------------------------------------------------------------------
+# 7) v8.18.1 — «قسم الليميت» is ADMIN authority (owner correction):
+#    users never see or hold the master switch; it lives behind the admin gate.
+# ---------------------------------------------------------------------------
+def test_07_limit_section_is_admin_only_ui(env):
+    import asyncio
+
+    from fysb.handlers import dispatcher
+    from fysb.ui import keyboards as kb
+    from tests.helpers import MockBot, MockContext, MockQuery, page_for
+
+    # (a) the user home has NO limits control at all — royal 6-row contract
+    menu = kb.user_menu()
+    rows = menu.inline_keyboard
+    assert len(rows) <= 6
+    cbs = [b.callback_data for row in rows for b in row]
+    assert not any("limits" in (c or "") for c in cbs), "users must never hold the limits switch"
+
+    # (b) the section lives in the ADMIN Trading & Engine Hub
+    hub = kb.admin_hub_trading()
+    hub_cbs = [b.callback_data for row in hub.inline_keyboard for b in row]
+    assert "a:limits_section" in hub_cbs
+
+    # (c) the section keyboard itself routes only through admin callbacks
+    sec = kb.limits_section(True, 3)
+    for row in sec.inline_keyboard:
+        for b in row:
+            assert not (b.callback_data or "").startswith("u:"), b.callback_data
+    assert "a:limits_toggle" in [b.callback_data for row in sec.inline_keyboard for b in row]
+
+    # (d) a non-admin tapping the toggle is refused by the dispatcher gate —
+    #     and the master switch is NOT flipped
+    non_admin = 81877
+    q = MockQuery("a:limits_toggle", non_admin)
+    upd = type("Update", (), {})()
+    upd.callback_query = q
+    ctx = MockContext(MockBot())
+    asyncio.run(dispatcher.buttons(upd, ctx))
+    # layer 1: the dispatcher's admin gate refuses before any handler runs
+    assert "غير مصرح لك بالوصول إلى لوحة الإدارة" in page_for(q, ctx)
+    assert db.get_setting("limit_signals_enabled", "1") == "1"
+
+    # layer 2 (defense-in-depth): even called directly, the handler refuses
+    from fysb.handlers import admin_trading
+    qd = MockQuery("a:limits_toggle", non_admin)
+    ctxd = MockContext(MockBot())
+    asyncio.run(admin_trading.admin_limits_toggle(qd, non_admin, ctxd, ctxd.bot))
+    assert "للإدارة فقط" in page_for(qd, ctxd)
+    assert db.get_setting("limit_signals_enabled", "1") == "1"
+
+    # (e) the ADMIN opens the section — it renders with the state line
+    q2 = MockQuery("a:limits_section", config.ADMIN_ID)
+    upd2 = type("Update", (), {})()
+    upd2.callback_query = q2
+    ctx2 = MockContext(MockBot())
+    asyncio.run(dispatcher.buttons(upd2, ctx2))
+    assert "قسم إشارات الليميت" in page_for(q2, ctx2)

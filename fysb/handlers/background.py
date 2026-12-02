@@ -171,7 +171,12 @@ def _pid_alive(pid: int) -> bool:
 
 def _armed_scan_timeframes() -> list[str]:
     """v6.24.0 (#5) Multi-timeframe auto scanner list from `engine_scan_timeframes`
-    intersected with enabled+verified rows in `timeframe_catalog`."""
+    intersected with enabled+verified rows in `timeframe_catalog`.
+    v8.22.0 — «دائماً يبحث المحرك بحسب ما هو مضبط مع القناة»: the scan list is
+    the UNION of the global scan TFs and the timeframes configured on enabled
+    auto_signals channels ('ALL' contributes nothing — it is a delivery filter,
+    not a scan request), ordered canonically and capped at 6 TFs to protect
+    the engine's cycle rhythm."""
     raw = (db.get_setting("engine_scan_timeframes", "M15,H1") or "M15,H1").strip()
     wanted = [x.strip().upper() for x in raw.split(",") if x.strip()]
     with db.conn() as c:
@@ -179,9 +184,26 @@ def _armed_scan_timeframes() -> list[str]:
             r["code"].upper()
             for r in c.execute("SELECT code FROM timeframe_catalog WHERE enabled=1 AND verified=1").fetchall()
         }
+        # v8.22.0 — the channel-driven scan union lives in the SAME checkout.
+        ch_tfs: set[str] = set()
+        try:
+            for r in c.execute(
+                "SELECT timeframes FROM broadcast_channels WHERE enabled=1 AND auto_signals=1"
+            ).fetchall():
+                for x in str(r["timeframes"] or "").split(","):
+                    x = x.strip().upper()
+                    if x and x != "ALL" and (not enabled or x in enabled):
+                        ch_tfs.add(x)
+        except Exception:
+            ch_tfs = set()
     tfs = [tf for tf in wanted if not enabled or tf in enabled]
     if not tfs:
         tfs = ["M15"] if ("M15" in enabled or not enabled) else [sorted(enabled)[0]]
+    if ch_tfs:
+        _CANON = ["M1", "M5", "M15", "M30", "H1", "H4", "D1", "W1"]
+        merged = set(tfs) | ch_tfs
+        ordered = [tf for tf in _CANON if tf in merged] or tfs
+        tfs = ordered[:6]
     return tfs
 
 
@@ -265,6 +287,26 @@ def _build_free_trial_drip_payload(item: dict) -> tuple[str, list]:
     return text, rows
 
 
+async def _deliver_engine_signal(result: dict, sig: dict, app, bot_send) -> dict:
+    """v8.22.0 — «القنوات فوق القاطع» (owner decree): a breaker-held signal is
+    delivered to the admin CHANNELS only — the user/auto feed stays held while
+    the daily breaker is active, and the channels keep receiving every
+    qualified signal (only a stopped channel or a stopped engine halts them).
+    Normal signals ride emit_to_users exactly as before."""
+    if not result.get("breaker_hold"):
+        from fysb.engines.signal_engine import emit_to_users
+        return await emit_to_users(sig, bot_send, bot=app.bot, include_channels=True)
+    from fysb.handlers.admin_channels import emit_to_channels
+    ch_stats = await emit_to_channels(sig, app.bot)
+    log.info("signal #%s delivered channels-only (daily breaker hold): %s",
+             sig.get("id"), ch_stats)
+    return {"sent": 0, "skipped_quota": 0, "failed": 0, "skipped_filters": 0,
+            "channels_sent": ch_stats.get("channels_sent", 0),
+            "channels_failed": ch_stats.get("channels_failed", 0),
+            "channels_limited": ch_stats.get("channels_limited", 0),
+            "auto_executed": 0, "breaker_hold": True}
+
+
 async def market_engine_loop(app):
     """Signal-only scanner — real data, honest rejections, never places orders.
 
@@ -331,8 +373,9 @@ async def market_engine_loop(app):
                             if result["status"] == "SIGNAL_CREATED":
                                 sig = await afn.run(_signal_row_by_id, result["signal_id"])
                                 if sig:
-                                    # emit_to_users already awaits opposite_close_advisory cleanly
-                                    stats = await emit_to_users(dict(sig), bot_send, bot=app.bot, include_channels=True)
+                                    # v8.22.0 — breaker-held signals go
+                                    # channels-only (users' feed held).
+                                    stats = await _deliver_engine_signal(result, dict(sig), app, bot_send)
                                     log.info("auto signal #%s (%s %s) emitted: %s",
                                              result["signal_id"], m["symbol"], tf, stats)
                                     if await afn.run(admin_accepts_market, m["symbol"]):

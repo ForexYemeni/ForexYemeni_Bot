@@ -201,11 +201,17 @@ class TestPhase4RiskAndAdvisoryAndTracker(unittest.TestCase):
         with db.conn() as c:
             c.execute("UPDATE signals SET accounting_model='PARTIAL_50_25_25' WHERE status='SL_HIT'")
         d_auto = risk.check_signal("EURUSD", 2.5, 0.5, source="AUTO", direction="BUY")
-        self.assertFalse(d_auto.allowed)
+        # v8.22.0 («القنوات فوق القاطع»): the breaker no longer REJECTS the
+        # qualified AUTO signal — it holds it from the user/auto feed
+        # (delivery goes to the admin channels only) while the day is breached.
+        self.assertTrue(d_auto.allowed)
+        self.assertTrue(getattr(d_auto, "breaker_hold", False))
         self.assertIn("قاطع الخسارة اليومية", d_auto.reason)
 
         d_admin = risk.check_signal("EURUSD", 2.5, 0.5, source="ADMIN_SIGNAL_NOW", direction="BUY")
         self.assertTrue(d_admin.allowed)
+        # v8.22.0: the admin manual path is fully exempt — no hold flag at all.
+        self.assertFalse(getattr(d_admin, "breaker_hold", False))
 
     def test_opposite_advisory_honest_on_loss_and_includes_channels(self):
         # Open BUY at 2650 currently in FLOATING LOSS at 2644 (-60 pips!)

@@ -577,6 +577,10 @@ async def _route_admin(q, context, uid: int, action: str):
         await admin_channels.admin_chan_toggle(q, uid, context, bot, int(arg))
     elif act == "chanmode":
         await admin_channels.admin_chan_mode(q, uid, context, bot, int(arg), arg2)
+    elif act == "chansigmode":
+        await admin_channels.admin_chan_sigmode(q, uid, context, bot, int(arg))
+    elif act == "chanlimit":
+        await admin_channels.admin_chan_limit(q, uid, context, bot, int(arg))
     elif act == "chanfeat":
         await admin_channels.admin_chan_feat(q, uid, context, bot, int(arg), arg2)
     elif act == "chanfeatset":

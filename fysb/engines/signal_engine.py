@@ -822,6 +822,9 @@ def generate_signal(symbol: str, timeframe: str = "", force: bool = False,
             return {"status": "REJECTED", "signal_id": None, "reason": "kill switch engaged", "score": best.score}
         final_risk = risk.check_signal(symbol, best.rr, vol, source=sig_source,
                                        created_by=created_by, direction=best.direction)
+        # v8.22.0 — capture the breaker-hold flag (the daily gate now ALLOWS
+        # with hold instead of rejecting; the loop routes the delivery).
+        hold = bool(getattr(final_risk, "breaker_hold", False))
         if not final_risk.allowed:
             return {"status": "REJECTED", "signal_id": None, "reason": final_risk.reason, "score": best.score}
         if sig_source == "SIGNAL_NOW" and int(created_by or 0) > 0:
@@ -896,7 +899,9 @@ def generate_signal(symbol: str, timeframe: str = "", force: bool = False,
     # whether a high-quality FREE-allowed candidate (CLASSIC/TREND) also passed
     # every institutional gate so FREE users don't starve unnecessarily.
     free_sid = None
-    if sig_source == "AUTO" and not only_strategies:
+    # v8.22.0 — while the daily breaker HOLD is active, the free companion
+    # stays silent too (the whole user feed is held; channels ride above).
+    if sig_source == "AUTO" and not only_strategies and not hold:
         try:
             with db.conn() as c:
                 fp = c.execute("SELECT markets,timeframes,strategies,min_score FROM plans WHERE code='FREE'").fetchone()
@@ -976,6 +981,8 @@ def generate_signal(symbol: str, timeframe: str = "", force: bool = False,
             log.debug("free_tier_fallback skipped: %s", exc)
 
     out = {"status": "SIGNAL_CREATED", "signal_id": sid, "reason": best.summary(), "score": best.score}
+    if hold:
+        out["breaker_hold"] = True
     if free_sid:
         out["free_fallback_signal_id"] = free_sid
     return out

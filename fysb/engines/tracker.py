@@ -1103,6 +1103,27 @@ def _lock_arm_text(sig: dict, lp: float, lk_usd: float, lk_pips: float) -> str:
     )
 
 
+def _limit_approach_text(sig: dict, dist: float, px: float) -> str:
+    """v8.21.0 — one-shot «السعر يقترب من منطقة الدخول» whisper for LIMIT
+    signals on the live tick. Fires ONLY while the price is still approaching
+    (dist > 0) — the moment the zone is touched the fill card fires instead,
+    so the fill card stays FIRST, always (the v8.20.0 decree holds)."""
+    from fysb.theme import dir_badge, esc, tf_name
+    seq = seq_of(int(sig["id"]))
+    return (
+        f"🎯 <b><u>السعر يقترب من منطقة الدخول</u></b> — {esc(sig['symbol'])} "
+        f"{dir_badge(sig['direction'])} ⏱ {tf_name(sig['timeframe'])}\n"
+        "<blockquote>"
+        f"▎📌 إشارتك المعلقة <b>#{seq}</b>: السعر الآن "
+        f"<code>{esc(instruments.fmt_price(sig['symbol'], px))}</code> — يبعد "
+        f"<b>{dist:.1f} pips</b> عن الدخول "
+        f"<code>{esc(instruments.fmt_price(sig['symbol'], float(sig['entry'])))}</code>.\n"
+        f"▎⚡ أول لمس للمنطقة يُنشئ بطاقة الدخول فوراً — بطاقة الدخول أولاً دائماً."
+        "</blockquote>\n"
+        "<i>تنبيه اقتراب واحد صادق لا يُكرر — بيانات السوق اللحظية.</i>"
+    )
+
+
 def _persist_near(sig: dict, near_iso: str) -> None:
     with db.conn() as c:
         c.execute("UPDATE signals SET near_50_at=? WHERE id=? AND near_50_at=''",
@@ -1217,6 +1238,27 @@ def tick_tracking_events(api_key: str) -> dict:
         # ---------- ACTIVE: the tick fill — the fill card is FIRST, always ----
         if sig["status"] == "ACTIVE":
             filled = (px <= entry) if direction == "BUY" else (px >= entry)
+            # v8.21.0 — the one-shot LIMIT approach whisper, ONLY when this
+            # tick does NOT fill (a gap-through tick fills — the approach
+            # whisper must NEVER precede the fill card: the v8.20.0 decree
+            # «بطاقة الدخول أولاً» is preserved by construction).
+            et_up = str(sig.get("entry_type") or "MARKET").upper()
+            if (not filled and et_up == "LIMIT"
+                    and not int(sig.get("approach_notified") or 0)):
+                dist = instruments.pips(symbol, entry, px)
+                thr = max(instruments.pips(symbol, entry, float(sig["stop"])) * 0.10, 2.0)
+                if 0.0 < dist <= thr:
+                    with db.conn() as c:
+                        cur = c.execute(
+                            "UPDATE signals SET approach_notified=1 "
+                            "WHERE id=? AND approach_notified=0", (int(sig["id"]),))
+                    if cur.rowcount:
+                        notifications.extend(_alert_targets(
+                            sig, _limit_approach_text(sig, dist, px)))
+                        stats["events"] += 1
+                        _log(symbol, sig["timeframe"], "LIMIT_APPROACH_TICK",
+                             f"signal #{sig['id']} within {dist:.1f} pips of the "
+                             f"entry (one-shot whisper)")
             if not filled:
                 continue
             filled_at = config.now()

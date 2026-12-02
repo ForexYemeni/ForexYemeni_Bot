@@ -693,6 +693,9 @@ ADD_COLUMNS = {
         "locked_sl": "REAL DEFAULT 0",
         "locked_pips": "REAL DEFAULT 0",
         "near_50_at": "TEXT DEFAULT ''",
+        # v8.21.0 — one-shot «السعر يقترب من منطقة الدخول» flag for LIMIT
+        # signals (the tick whisper before the fill card — never after it).
+        "approach_notified": "INTEGER DEFAULT 0",
     },
     "signal_deliveries": {
         "chat_id": "TEXT DEFAULT ''",

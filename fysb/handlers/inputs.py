@@ -604,9 +604,15 @@ async def _admin_text(update: Update, context: ContextTypes.DEFAULT_TYPE, uid: i
     if ud.pop("awaiting_signal", False):
         try:
             p = [x.strip() for x in text.split("|")]
-            if len(p) != 11:
-                raise ValueError("عدد الحقول يجب أن يكون 11")
-            symbol, direction, tf, entry, sl, tp1, tp2, tp3, score, strategy, reason = p
+            if len(p) not in (11, 12):
+                raise ValueError("عدد الحقول يجب أن يكون 11 أو 12")
+            symbol, direction, tf, entry, sl, tp1, tp2, tp3, score, strategy, reason = p[:11]
+            # v8.21.0 — the optional 12th field: MARKET (default) / LIMIT.
+            entry_type = "MARKET"
+            if len(p) == 12:
+                entry_type = p[11].upper()
+                if entry_type not in ("MARKET", "LIMIT"):
+                    raise ValueError("الحقل 12 (النوع) يجب أن يكون MARKET أو LIMIT")
             direction = direction.upper()
             tf = tf.upper()
             entry, sl, tp1, tp2, tp3 = map(float, (entry, sl, tp1, tp2, tp3))
@@ -638,20 +644,38 @@ async def _admin_text(update: Update, context: ContextTypes.DEFAULT_TYPE, uid: i
                 live_px = 0.0
             b_status = _birth(direction, entry, live_px) if live_px > 0 else "ACTIVE"
             filled_at = config.now() if b_status == "RUNNING" else ""
+            # v8.21.0 — the manual-limit feasibility gate (owner decree): a
+            # LIMIT waits for a PULLBACK toward the entry — an entry at or
+            # beyond the live price IS a market execution, never a pending
+            # one. The gate never weakens the auto `_limit_gate`.
+            if entry_type == "LIMIT":
+                if live_px <= 0:
+                    raise ValueError("بوابة الجدوى: تعذر جلب السعر الحي — أعد المحاولة أو أرسلها MARKET")
+                pullback = (entry < live_px) if direction == "BUY" else (entry > live_px)
+                if not pullback:
+                    raise ValueError("بوابة الجدوى: الدخول عند السعر الحالي أو أفضل منه = تنفيذ فوري — "
+                                     "أرسلها MARKET أو اجعل الدخول على جهة الارتداد")
+                b_status = "ACTIVE"
+                filled_at = ""
             sid = await afn.run(_insert_manual_signal, sym, direction, tf, entry, sl, tp1, tp2, tp3,
                                 reward / risk, score, strategy.upper(), reason, b_status, uid,
-                                filled_at, live_px, cutoff)
+                                filled_at, live_px, cutoff, entry_type)
             await afn.run(audit_log.log, uid, f"signal_create:{sid}")
             row = await afn.run(_fetch_signal_row, sid)
             from fysb.engines.signal_engine import emit_to_users
             stats = await emit_to_users(dict(row), _bot_sender(context))
+            type_note = ("🎯 النوع: إشارة ليميت معلقة — تُنفَّذ فقط عند وصول السعر إلى الدخول "
+                         "(تنبيه اقتراب لحظي قبل اللمس)."
+                         if entry_type == "LIMIT" else "⚡ النوع: تنفيذ فوري عند السعر الحالي.")
             await update.effective_message.reply_text(
                 f"✅ حُفظت ونُشرت الإشارة #{sid}.\n"
+                f"{type_note}\n"
                 f"📊 التسليم: {stats['sent']} مستلم · تجاوز الحد: {stats['skipped_quota']} · فشل: {stats['failed']}")
         except Exception as e:
             ud["awaiting_signal"] = True
             await update.effective_message.reply_text(f"❌ لم تُحفظ الإشارة: {safe(e)}\nأعد الإرسال بالتنسيق:\n"
-                                                      "<code>SYMBOL | BUY/SELL | TF | ENTRY | SL | TP1 | TP2 | TP3 | SCORE | STRATEGY | السبب</code>")
+                                                      "<code>SYMBOL | BUY/SELL | TF | ENTRY | SL | TP1 | TP2 | TP3 | SCORE | STRATEGY | السبب</code>\n\n"
+                                                      "اختياري — أضف حقل 12 في النهاية: <code>LIMIT</code> لإشارة معلقة تنتظر وصول السعر (يُفحص اتجاه الارتداد آلياً).")
         return True
 
     # ---------- Market add ----------
@@ -1017,19 +1041,31 @@ def _fetch_plan_row(plan_code: str):
 
 
 def _insert_manual_signal(sym, direction, tf, entry, sl, tp1, tp2, tp3, rr, score,
-                          strategy, reason, b_status, uid, filled_at, live_px, cutoff) -> int:
-    """(v6.11.0 thread-offload helper) duplicate-guarded manual signal insert."""
+                          strategy, reason, b_status, uid, filled_at, live_px, cutoff,
+                          entry_type: str = "MARKET") -> int:
+    """(v6.11.0 thread-offload helper) duplicate-guarded manual signal insert.
+
+    v8.21.0 — REPAIRED + typed: the inherited VALUES string carried 22 values
+    for 21 columns (one stray placeholder — every manual PIPE submission died
+    on sqlite3.OperationalError before reaching delivery). The INSERT is now
+    fully explicit 24/24 with the honest column mapping, and LIMIT rows store
+    their entry as a single-price waiting zone (lo = hi = entry) so the card
+    panel and the tracker read one truth."""
     with db.conn() as c:
         dup = c.execute("""SELECT id FROM signals WHERE symbol=? AND direction=? AND timeframe=? AND created_at>=?""",
                         (sym, direction, tf, cutoff)).fetchone()
         if dup:
             raise ValueError(f"توجد إشارة مطابقة حديثاً #{dup['id']} — منع التكرار")
-        cur = c.execute("""INSERT INTO signals(symbol,direction,timeframe,entry,stop,tp1,tp2,tp3,targets,rr,score,
-                           strategy,reason,status,source,created_by,created_at,data_source,data_time,filled_at,live_px)
-                           VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,'MANUAL',?,?,?,'MANUAL','',?,?)""",
-                        (sym, direction, tf, entry, sl, tp1, tp2, tp3,
-                         f"{tp1},{tp2},{tp3}", rr, score, strategy, reason,
-                         b_status, uid, config.now(), filled_at, live_px))
+        zlo = float(entry) if entry_type == "LIMIT" else 0.0
+        cur = c.execute(
+            """INSERT INTO signals(symbol,direction,timeframe,entry,stop,tp1,tp2,tp3,targets,rr,score,
+                   strategy,reason,status,source,created_by,created_at,data_source,data_time,filled_at,live_px,
+                   entry_type,entry_zone_lo,entry_zone_hi)
+               VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+            (sym, direction, tf, entry, sl, tp1, tp2, tp3,
+             f"{tp1},{tp2},{tp3}", rr, score, strategy, reason,
+             b_status, "MANUAL", uid, config.now(), "MANUAL", "", filled_at, live_px,
+             entry_type, zlo, zlo))
         return cur.lastrowid
 
 

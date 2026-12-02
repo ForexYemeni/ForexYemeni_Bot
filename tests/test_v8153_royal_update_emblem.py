@@ -181,7 +181,11 @@ def test_start_admin_photo_first_never_tuple_and_button():
         ctx = MockContext(bot=MockBot())
         ctx.args = []
         asyncio.run(common.start(upd, ctx))
-    assert order == ["photo", "card"], "emblem photo must arrive FIRST, then the card"
+    # v8.21.0 — the pinned board opens the royal session FIRST (deliberate):
+    # the spy marks every reply_text "card", so the sequence is board → photo
+    # → card. The contract that survives intact: the photo precedes THE CARD
+    # (the final reply) and a photo failure never blocks the card.
+    assert order == ["card", "photo", "card"], "board → photo → card (v8.21.0)"
     text, mk = msg.replies[-1]["text"], msg.replies[-1]["markup"]
     assert isinstance(text, str), "the (text, emblem) tuple must NEVER leak as text"
     assert "SUPER ADMIN" in text and "لديك إصدار جديد" in text and "v9.0.0" in text
@@ -221,7 +225,11 @@ def test_start_admin_up_to_date_zero_visual_change():
         ctx.args = []
         asyncio.run(common.start(upd, ctx))
     assert not ctx.bot.photos, "no emblem photo when up-to-date"
-    assert len(msg.replies) == 1, "exactly the card, nothing else"
+    # v8.21.0 — exactly TWO replies: the pinned board FIRST, then the card
+    # (the board is the persistent reply keyboard, never part of the card).
+    assert len(msg.replies) == 2, "board first, card last — nothing else"
+    from telegram import ReplyKeyboardMarkup as _RKM
+    assert isinstance(msg.replies[0]["markup"], _RKM), "the pinned board rides reply #1"
     text, mk = msg.replies[-1]["text"], msg.replies[-1]["markup"]
     assert isinstance(text, str)
     assert "SUPER ADMIN" in text and "لديك إصدار جديد" not in text

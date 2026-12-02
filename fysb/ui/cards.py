@@ -34,12 +34,63 @@ def _market_state_line(symbol: str, row=None) -> str:
 
 
 def render_signal_card(sig, user_view: bool = False, row=None) -> str:
-    """The unified luxury signal card (native Telegram cards)."""
+    """The unified luxury signal card (native Telegram cards).
+
+    v8.21.0 — MODEL A (owner-picked from the v8.20 mockups): a crown opener by
+    lifecycle, an honest entry-type panel (limt-vs-market), and the owner's
+    law enforced — every field keeps its own full line, the luxury IS the
+    complete live card, never a compressed sketch.
+    """
     symbol = sig["symbol"]
     direction = sig["direction"]
     d_emoji = DIRECTION_EMOJI.get(direction, "")
     status_line = signal_status_badge(sig)
     spec = instruments.spec(symbol, row)
+
+    # v8.21.0 — the crown opener: honest by lifecycle state.
+    try:
+        st = str(sig.get("status") or "").upper()
+    except Exception:
+        st = ""
+    if is_signal_closed(sig):
+        crown = "👑 <b>أرشيف الإشارة</b>"
+    elif st == "ACTIVE":
+        crown = "👑 <b>إشارة جديدة</b>"
+    else:
+        crown = "👑 <b>إشارة حية</b>"
+
+    # v8.21.0 — MODEL A entry-type panel (transparency by construction). The
+    # v8.19.0 owner strings («إشارة ليميت» / «منطقة الانتظار» / «تُنفَّذ فقط
+    # عند وصول السعر إليها») live here verbatim — same contract, better place.
+    try:
+        et = str(sig.get("entry_type") or "MARKET").upper()
+    except Exception:
+        et = "MARKET"
+    try:
+        bpx = float(sig.get("live_px") or 0.0)
+    except Exception:
+        bpx = 0.0
+    type_panel: list[str] = []
+    if et == "LIMIT":
+        type_panel.append("🎯 <b>النوع:</b> <b>إشارة ليميت</b> — ننتظر وصول السعر إلى منطقتنا "
+                          "(تُنفَّذ فقط عند وصول السعر إليها)")
+        try:
+            zlo, zhi = float(sig.get("entry_zone_lo") or 0.0), float(sig.get("entry_zone_hi") or 0.0)
+            if zhi > zlo > 0:
+                type_panel.append(f"◆ <b>منطقة الانتظار:</b> "
+                                  f"<code>{fmt_sym_price(symbol, zlo, row)}</code> ←→ "
+                                  f"<code>{fmt_sym_price(symbol, zhi, row)}</code>")
+        except Exception:
+            pass
+        if bpx > 0:
+            away = instruments.pips(symbol, float(sig["entry"]), bpx, row)
+            type_panel.append(f"◆ <b>السعر عند الإصدار:</b> "
+                              f"<code>{fmt_sym_price(symbol, bpx, row)}</code> · "
+                              f"يبعد <b>{away:.1f} pips</b> عن الدخول")
+    else:
+        type_panel.append("⚡ <b>النوع:</b> <b>تنفيذ فوري</b> عند السعر الحالي")
+        if bpx > 0:
+            type_panel.append(f"◆ <b>سعر الإصدار:</b> <code>{fmt_sym_price(symbol, bpx, row)}</code>")
 
     # Prices card — each level with its directional signed pip distance from entry
     # (SL always negative -X.X pips, TP1/TP2/TP3 always positive +X.X pips).
@@ -78,31 +129,25 @@ def render_signal_card(sig, user_view: bool = False, row=None) -> str:
         except Exception:
             pass
 
-    # v8.19.0 — LIMIT transparency (owner decree): a pullback signal states its
-    # waiting zone explicitly on the card — never presented as a market fill.
-    try:
-        et = str(sig.get("entry_type") or "MARKET").upper()
-    except Exception:
-        et = "MARKET"
-    if et == "LIMIT":
-        try:
-            zlo, zhi = float(sig.get("entry_zone_lo") or 0.0), float(sig.get("entry_zone_hi") or 0.0)
-            if zhi > zlo > 0:
-                meta.insert(0, f"🎯 <b>إشارة ليميت</b> — منطقة الانتظار: "
-                               f"<code>{fmt_sym_price(symbol, zlo, row)}</code> ←→ "
-                               f"<code>{fmt_sym_price(symbol, zhi, row)}</code> "
-                               "(تُنفَّذ فقط عند وصول السعر إليها)")
-        except Exception:
-            pass
-
     head = (f"{d_emoji} <b><u>{esc(symbol)}</u></b>  ·  <b>{'شراء' if direction == 'BUY' else 'بيع'}</b>  ·  "
             f"<b>{esc(tf_name(sig['timeframe']))}</b>\n{status_line}")
 
-    out = [head, card("\n".join(levels)), card("\n".join(meta))]
+    out = [crown, head]
+    if type_panel:
+        out.append(card("\n".join(type_panel)))
+    out.append(card("\n".join(levels)))
+    out.append(card("\n".join(meta)))
 
     if sig["reason"]:
         out.append(f"{ICON['book']} <b>سبب الدخول (سياق القرار):</b>")
         out.append(expandable(esc(sig["reason"])))
+
+    # v8.21.0 — the one-line active promise (Model A): what happens next, honestly.
+    if st == "ACTIVE":
+        if et == "LIMIT":
+            out.append("💎 <i>تنبيه لحظي عند لمس المنطقة — والتتبع يبدأ تلقائياً حتى الهدف الأخير.</i>")
+        else:
+            out.append("💎 <i>الإشارة تُتابع لحظياً على التِك الحي حتى الأهداف أو الوقف.</i>")
 
     if user_view:
         data_lines = [_market_state_line(symbol, row)]

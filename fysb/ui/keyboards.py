@@ -12,7 +12,7 @@ IMPORTANT (root-cause fix preserved): callback tuples already carry their
 prefix (u:/a:) — the builder NEVER adds a second prefix.
 """
 import inspect
-from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, ReplyKeyboardMarkup
 
 try:
     from telegram import CopyTextButton
@@ -216,6 +216,26 @@ def user_nav(extra_rows: list | None = None) -> InlineKeyboardMarkup:
     rows = list(extra_rows or [])
     rows.append([btn(f"{ICON['home']} القائمة الرئيسية", "u:home", style="primary")])
     return InlineKeyboardMarkup(rows)
+
+
+def reply_menu(admin: bool = False) -> ReplyKeyboardMarkup:
+    """v8.21.0 — the Persistent Reply Keyboard (owner decree: users + admin).
+
+    The labels are EXACT existing commands, so every tap rides the real
+    CommandHandler pipeline that main.py already registered (/menu, /ping,
+    /admin, /fix, /update, /backup) — zero new text-routing, zero new
+    failure modes. is_persistent keeps the board always visible under the
+    chat without covering the sticker/media space (resize collapses it).
+    """
+    if admin:
+        rows = [["/admin", "/menu"],
+                ["/ping", "/fix"],
+                ["/update", "/backup"]]
+    else:
+        rows = [["/menu", "/ping"]]
+    return ReplyKeyboardMarkup(
+        rows, resize_keyboard=True, is_persistent=True,
+        input_field_placeholder="أزرار الاختصار المثبتة")
 
 
 def limits_section(enabled: bool, open_limit: int) -> InlineKeyboardMarkup:

@@ -367,6 +367,14 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         except Exception:
             log.exception("referral capture failed")
     if uid == config.ADMIN_ID:
+        # v8.21.0 — the pinned board opens the royal session FIRST (the emblem
+        # photo + the card follow — the photo-first contract order is intact
+        # and the card remains the LAST reply on the message).
+        await _send_guarded(
+            update.effective_message.reply_text,
+            "⚙️ <b>اللوحة المثبتة جاهزة</b> — اختصاراتك السريعة أسفل شاشة الدردشة دائماً.",
+            kb.reply_menu(True),
+        )
         txt, emblem, new_tag = await _admin_home_delivery_parts()
         await _send_update_emblem_photo(context.bot, uid, txt, emblem)
         await _send_guarded(
@@ -390,6 +398,14 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     from fysb.services import users as _users_svc
     u_row = await afn.run(_users_svc.get_user, uid)
     auto_on = bool(u_row["notifications"]) if u_row else True
+    # v8.21.0 — the pinned board opens the session FIRST (uniform with the
+    # admin path); the home card remains the LAST message every existing
+    # contract reads (v6.17 banner, partner revert, emblem suites).
+    await _send_guarded(
+        update.effective_message.reply_text,
+        "⚙️ <b>اللوحة المثبتة جاهزة</b> — أزرار الاختصار أسفل شاشة الدردشة دائماً.",
+        kb.reply_menu(False),
+    )
     home_text = await build_user_home_card(uid, tg_user.full_name or tg_user.username or "", preloaded_u=u_row)
     await _send_guarded(
         update.effective_message.reply_text,

@@ -209,17 +209,21 @@ def test_09_update_channel_accepts_policy_fields(env):
 # «دائماً يبحث المحرك» — the scan-timeframe union
 # ---------------------------------------------------------------------------
 def test_10_scan_unions_channel_timeframes(env):
+    # v8.23.0 default is ALL — pin an explicit custom base to keep testing the
+    # v8.22.0 channel-union law in isolation.
+    db.set_setting("engine_scan_timeframes", "M15")
     _enable_catalog("H4", "D1", "W1")
     _chan(title="A", timeframes="H4,D1")
     _chan(title="B", timeframes="W1")
     tfs = _armed_scan_timeframes()
-    assert tfs == ["M15", "H1", "H4", "D1", "W1"]
+    assert tfs == ["M15", "H4", "D1", "W1"]
 
 
 def test_11_scan_ignores_disabled_and_all(env):
+    db.set_setting("engine_scan_timeframes", "M15")   # explicit base (ALL is the v8.23 default)
     _chan(title="off", timeframes="M1", enabled=0)
     _chan(title="all", timeframes="ALL")
-    assert _armed_scan_timeframes() == ["M15", "H1"]
+    assert _armed_scan_timeframes() == ["M15"]
 
 
 def test_12_scan_cap_six_canonical(env):
@@ -227,7 +231,9 @@ def test_12_scan_cap_six_canonical(env):
     for tfs in ("M1,M5", "M30", "D1,W1,H4"):
         _chan(title=f"c{tfs}", timeframes=tfs)
     tfs = _armed_scan_timeframes()
-    assert len(tfs) <= 6 and tfs == sorted(tfs, key=["M1", "M5", "M15", "M30", "H1", "H4", "D1", "W1"].index)
+    # v8.23.0 — owner decree «المحرك بجميع الأطر»: the cap is lifted to the
+    # full 8-TF canon (still canonically ordered).
+    assert len(tfs) <= 8 and tfs == sorted(tfs, key=["M1", "M5", "M15", "M30", "H1", "H4", "D1", "W1"].index)
 
 
 # ---------------------------------------------------------------------------

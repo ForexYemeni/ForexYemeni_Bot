@@ -44,10 +44,12 @@ REWARD_FILL = (22, 199, 132, 28)
 WATERMARK_COLOR = (212, 175, 55, 24)
 
 _ASSETS_FONTS = Path(__file__).resolve().parent / "assets" / "fonts"
-# v8.17.8 — bundled Arabic-capable Tajawal FIRST (see update_emblem._ar):
-# DejaVu/Roboto/Liberation have NO Arabic glyphs — Arabic rendered as tofu
-# boxes on hosts without an Arabic font. Bundled = correct everywhere.
+# v8.23.0 — Amiri FIRST (full 100% coverage of the shaper's Arabic
+# presentation forms — Tajawal misses 41/134, see update_emblem._ar).
+# MONO stays DejaVu — it serves Latin digits/labels only.
 _FONT_CANDIDATES_BOLD = (
+    str(_ASSETS_FONTS / "Amiri-Bold.ttf"),
+    str(_ASSETS_FONTS / "Amiri-Regular.ttf"),
     str(_ASSETS_FONTS / "Tajawal-Bold.ttf"),
     str(_ASSETS_FONTS / "Tajawal-Regular.ttf"),
     "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
@@ -55,6 +57,7 @@ _FONT_CANDIDATES_BOLD = (
     "/system/fonts/Roboto-Bold.ttf",
 )
 _FONT_CANDIDATES_REG = (
+    str(_ASSETS_FONTS / "Amiri-Regular.ttf"),
     str(_ASSETS_FONTS / "Tajawal-Regular.ttf"),
     "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
     "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",

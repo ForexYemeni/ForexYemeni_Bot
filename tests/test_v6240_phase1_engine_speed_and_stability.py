@@ -142,20 +142,28 @@ class TestV6240Phase1EngineSpeedAndStability(unittest.TestCase):
 
     # 3) Multi-Timeframe Auto Scanner + Admin UI toggle
     def test_multi_timeframe_scanner_defaults_and_admin_toggle(self):
+        # v8.23.0 owner decree: the DEFAULT is ALL timeframes — on this suite's
+        # fresh DB the catalog enables every canonical TF, so ALL arms 8 TFs.
         tfs = background._armed_scan_timeframes()
-        self.assertEqual(tfs, ["M15", "H1"])
+        self.assertEqual(tfs, ["M1", "M5", "M15", "M30", "H1", "H4", "D1", "W1"])
 
-        # Admin toggles H4 ON -> engine_scan_timeframes becomes M15,H1,H4
+        # Admin toggle from ALL: one deliberate tap narrows (full canon minus H4)
         txt, datas = _fire("a:togglescantf:H4", ADMIN)
-        self.assertIn("M15,H1,H4", txt)
-        self.assertIn("a:togglescantf:M15", datas)
-        self.assertEqual(db.get_setting("engine_scan_timeframes"), "M15,H1,H4")
+        self.assertIn("M1,M5,M15,M30,H1,D1,W1", txt)
+        self.assertEqual(db.get_setting("engine_scan_timeframes"), "M1,M5,M15,M30,H1,D1,W1")
 
-        # Toggling off M15 and H1 leaves H4; trying to toggle off the last TF keeps at least 1
+        # The 🌐 ALL button restores the full scan (the owner's default decree)
+        _fire("a:togglescantf:ALL", ADMIN)
+        self.assertEqual(db.get_setting("engine_scan_timeframes"), "ALL")
+
+        # Explicit lists keep the legacy v6.24 toggle law exactly
+        db.set_setting("engine_scan_timeframes", "M15,H1")
+        _fire("a:togglescantf:H4", ADMIN)
+        self.assertEqual(db.get_setting("engine_scan_timeframes"), "M15,H1,H4")
         _fire("a:togglescantf:M15", ADMIN)
         _fire("a:togglescantf:H1", ADMIN)
         self.assertEqual(db.get_setting("engine_scan_timeframes"), "H4")
-        _fire("a:togglescantf:H4", ADMIN)
+        _fire("a:togglescantf:H4", ADMIN)   # the ≥1-TF guard holds
         self.assertEqual(db.get_setting("engine_scan_timeframes"), "H4")
 
     # 4) Live-editable Admin Auto Signal Card

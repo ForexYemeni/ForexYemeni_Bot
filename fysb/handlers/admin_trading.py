@@ -703,13 +703,14 @@ async def admin_engine(q, uid, context, bot):
     enabled = await afn.run(db.get_setting, "engine_enabled", "0") == "1"
     interval = await afn.run(db.get_setting_int, "engine_interval_seconds", 300)
     min_score = await afn.run(db.get_setting_int, "engine_min_score", 80)
-    scan_tfs_raw = await afn.run(db.get_setting, "engine_scan_timeframes", "M15,H1")
+    scan_tfs_raw = await afn.run(db.get_setting, "engine_scan_timeframes", "ALL")
+    scan_tfs_disp = "الكل (M1→W1)" if (scan_tfs_raw or "ALL").strip().upper() == "ALL" else (scan_tfs_raw or "M15,H1")
     markets, runs = await afn.run(_engine_page_rows)
     lines = ["🧠 <b>محرك السوق والتحليل</b>",
              f"📌 الحالة: <b>{'🟢 يعمل' if enabled else '⚪ متوقف'}</b>",
              f"⏱ فاصل الدورة: {interval} ثانية",
              f"⭐ الحد الأدنى للجودة: {min_score}/100",
-             f"📐 فريمات المسح الآلي: <b>{esc(scan_tfs_raw or 'M15,H1')}</b>",
+             f"📐 فريمات المسح الآلي: <b>{esc(scan_tfs_disp)}</b>",
              f"🌐 أسواق جاهزة (مفعلة+موثقة): <b>{markets}</b>",
              "",
              "<b>آخر الدورات:</b>"]
@@ -717,7 +718,7 @@ async def admin_engine(q, uid, context, bot):
         lines.append(f"  {r['created_at'][11:16]} {esc(r['symbol'])} {esc(r['timeframe'])}: {ar_run_line(r['result'], r['detail'])}")
     rows_kb = [
         [kb.btn(f"{'⏹ إيقاف المحرك' if enabled else '▶️ تشغيل المحرك'}", "a:enginetoggle", style="danger" if enabled else "success")],
-        [kb.btn("🔍 تشخيص بوابات الإشارات", "a:enginediag", style="success"), kb.btn(f"📐 فريمات المسح الآلي ({scan_tfs_raw or 'M15,H1'})", "a:scantfs", style="primary")],
+        [kb.btn("🔍 تشخيص بوابات الإشارات", "a:enginediag", style="success"), kb.btn(f"📐 فريمات المسح الآلي ({scan_tfs_disp})", "a:scantfs", style="primary")],
         [kb.btn("➖ فاصل", f"a:engineadj:interval:-60"), kb.btn(f"⏱ {interval}s", "a:plannoop"), kb.btn("➕ فاصل", f"a:engineadj:interval:60")],
         [kb.btn("➖ جودة", f"a:engineadj:minscore:-5"), kb.btn(f"⭐ {min_score}", "a:plannoop"), kb.btn("➕ جودة", f"a:engineadj:minscore:5")],
         [kb.btn("🚀 دورة فورية الآن", "a:enginenow"), kb.btn("🧹 تنظيف السجل", "a:engineclean")],
@@ -727,28 +728,42 @@ async def admin_engine(q, uid, context, bot):
     await render(q, "\n".join(lines), kb.admin_nav(rows_kb), bot)
 
 
-_SCAN_TF_CHOICES = ("M5", "M15", "M30", "H1", "H4", "D1")
+_SCAN_TF_CHOICES = ("M1", "M5", "M15", "M30", "H1", "H4", "D1", "W1")
 
 
 def _toggle_scan_tf_sync(code: str) -> str:
+    """v8.23.0 — the admin control surface now understands the owner's decree:
+    'ALL' (the default) means EVERY timeframe; tapping a TF from ALL narrows
+    deliberately (full canon minus that TF); the 🌐 ALL button restores the
+    full scan; explicit lists keep the legacy toggle + ≥1-TF law."""
     code = (code or "").strip().upper()
-    raw = (db.get_setting("engine_scan_timeframes", "M15,H1") or "M15,H1").strip()
-    cur = [x.strip().upper() for x in raw.split(",") if x.strip()]
-    if code in cur:
-        if len(cur) > 1:
-            cur.remove(code)
+    if code == "ALL":
+        db.set_setting("engine_scan_timeframes", "ALL")
+        return "ALL"
+    raw = (db.get_setting("engine_scan_timeframes", "ALL") or "ALL").strip().upper()
+    if raw in ("", "ALL"):
+        cur = [tf for tf in _SCAN_TF_CHOICES if tf != code]
+        ordered = cur or ["M15"]
     else:
-        if code in _SCAN_TF_CHOICES:
-            cur.append(code)
-    ordered = [tf for tf in _SCAN_TF_CHOICES if tf in cur] or ["M15"]
+        cur = [x.strip().upper() for x in raw.split(",") if x.strip()]
+        if code in cur:
+            if len(cur) > 1:
+                cur.remove(code)
+        else:
+            if code in _SCAN_TF_CHOICES:
+                cur.append(code)
+        ordered = [tf for tf in _SCAN_TF_CHOICES if tf in cur] or ["M15"]
     new_val = ",".join(ordered)
     db.set_setting("engine_scan_timeframes", new_val)
     return new_val
 
 
 async def admin_scan_tfs(q, uid, context, bot):
-    raw = await afn.run(db.get_setting, "engine_scan_timeframes", "M15,H1")
-    active = {x.strip().upper() for x in (raw or "M15,H1").split(",") if x.strip()}
+    raw = await afn.run(db.get_setting, "engine_scan_timeframes", "ALL")
+    is_all = (raw or "ALL").strip().upper() == "ALL"
+    active = {x.strip().upper() for x in (raw or "ALL").split(",") if x.strip()}
+    if is_all:
+        active = set(_SCAN_TF_CHOICES)
     rows_kb = []
     row = []
     for tf in _SCAN_TF_CHOICES:
@@ -759,11 +774,15 @@ async def admin_scan_tfs(q, uid, context, bot):
             row = []
     if row:
         rows_kb.append(row)
+    rows_kb.append([kb.btn(f"{'🌐 الكل — يُمسح بكل الأطر' if not is_all else '✅ الكل — يُمسح بكل الأطر'}",
+                           "a:togglescantf:ALL", style="success" if not is_all else "primary")])
     rows_kb.append([kb.btn("↩️ المحرك", "a:engine")])
+    disp = "الكل (M1→W1)" if is_all else (raw or "M15,H1")
     body = (
         "📐 <b><u>فريمات المسح الآلي متعدد الأطر</u></b>\n"
-        f"<blockquote>▎الفريمات النشطة حالياً: <b>{esc(raw or 'M15,H1')}</b>\n"
-        "▎اضغط على أي فريم لتفعيله أو إيقافه في دورة المحرك الآلي (يبقى فريم واحد نشط على الأقل).</blockquote>"
+        f"<blockquote>▎الفريمات النشطة حالياً: <b>{esc(disp)}</b>\n"
+        "▎اضغط على أي فريم لتفعيله أو إيقافه في دورة المحرك الآلي (يبقى فريم واحد نشط على الأقل)، "
+        "وزر «الكل» يعيد المحرك لمسح كل الأطر (M1→W1).</blockquote>"
     )
     await render(q, body, kb.admin_nav(rows_kb), bot)
 
@@ -790,7 +809,7 @@ def _engine_diag_sync() -> dict:
         "engine": db.get_setting("engine_enabled", "0") == "1",
         "kill": db.kill_switch_on(),
         "push": db.get_setting("signal_push_enabled", "1") == "1",
-        "scan_tfs": (db.get_setting("engine_scan_timeframes", "M15,H1") or "").strip(),
+        "scan_tfs": (db.get_setting("engine_scan_timeframes", "ALL") or "").strip(),
         "interval": db.get_setting_int("engine_interval_seconds", 300),
         "min_score": db.get_setting_int("engine_min_score", 80),
         "td_key_source": config.market_api_key_source(),

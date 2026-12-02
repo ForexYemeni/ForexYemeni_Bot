@@ -114,7 +114,8 @@ def test_no_setup_reason_for_pre_gate_has_no_percent_and_no_counters():
     diagnosis_begin()
     diagnosis_refuse("SMC", "خارج نافذة الرصاصة (نيويورك)")
     reason = _no_setup_reason_ar(["SMC"], diagnosis_snapshot())
-    assert "انسحبت SMC عند شرطها التمهيدي" in reason
+    # v8.23.0 — full transparency: its OWN line names the exact gate
+    assert "SMC — انسحبت تمهيدياً" in reason
     assert "خارج نافذة الرصاصة (نيويورك)" in reason
     assert "اكتمال شروط" not in reason          # no fake completion percent
     assert not any(w in reason for w in ("دقيقة", "شمعة"))
@@ -138,7 +139,7 @@ def test_engine_no_setup_prefers_real_pre_gate_over_generic():
                               only_strategies=["SMC"])
     assert res["status"] == "NO_SETUP"
     assert "لم يكتمل أي نموذج" not in res["reason"]
-    assert "شرطها التمهيدي" in res["reason"]
+    assert "انسحبت تمهيدياً" in res["reason"]
 
 
 # ---------------------------------------------------------------------------

@@ -883,6 +883,31 @@ def _pending_payments_count() -> int:
         return c.execute("SELECT COUNT(*) n FROM payments WHERE status='PENDING'").fetchone()["n"]
 
 
+async def tick_alert_loop(app):
+    """v8.20.0 — «فورية التتبع» (owner decree): a 20-second live-tick pass over
+    the open signals. The fill card, near-lock whisper, lock arming, lock close
+    and halfway advisory fire on the REAL tick — the user never waits for a
+    candle close to be told what the market just did. TP/SL settlement remains
+    candle-confirmed in the 60s pass (the accounting truth, spike-guarded)."""
+    from fysb.engines import tracker
+    while True:
+        try:
+            res = await asyncio.to_thread(tracker.tick_tracking_events, config.market_api_key())
+            st = res.get("stats") or {}
+            if st.get("events"):
+                log.info("tick alerts: %s events / %s checked (%s errors)",
+                         st.get("events"), st.get("checked"), st.get("errors"))
+            for uid, chat_id, message_id, text in res.get("edits", []):
+                await _safe_edit(app.bot, chat_id, message_id, text)
+            for uid, text in res.get("notifications", []):
+                await _safe_send(app.bot, uid, text)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            log.exception("tick alert loop failed")
+        await asyncio.sleep(20)
+
+
 async def demo_loop(app):
     """Demo maintenance: auto SL/TP closes + half-TP1 secure-profit partial
     closes with luxury notifications."""
@@ -1299,6 +1324,7 @@ async def post_init(app):
     _TASKS = [
         asyncio.create_task(market_engine_loop(app), name="fysb-market-engine"),
         asyncio.create_task(tracker_loop(app), name="fysb-tracker"),
+        asyncio.create_task(tick_alert_loop(app), name="fysb-tick-alerts"),
         asyncio.create_task(subscriptions_loop(app), name="fysb-subs"),
         asyncio.create_task(demo_loop(app), name="fysb-demo"),
         asyncio.create_task(channels_loop(app), name="fysb-channels"),

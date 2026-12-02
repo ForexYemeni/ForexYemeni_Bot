@@ -115,7 +115,13 @@ class TestTrackerEvaluationRegression(unittest.TestCase):
         # not the dead admin_notice string no loop ever sent
         admin_lines = [t for uid, t in result["notifications"] if uid == ADMIN]
         self.assertTrue(admin_lines)
-        self.assertIn("ضرب وقف الخسارة", admin_lines[0])
+        # v8.20.0 — fill card FIRST (owner decree): the pass now speaks the
+        # market chronology — the fill card precedes the stop card, and the
+        # stop card still carries the Arabic label.
+        self.assertIn("ضرب وقف الخسارة", "".join(admin_lines))
+        fill_idx = next(i for i, t in enumerate(admin_lines) if "قيد التنفيذ" in t)
+        sl_idx = next(i for i, t in enumerate(admin_lines) if "ضرب وقف الخسارة" in t)
+        self.assertLess(fill_idx, sl_idx)
         self.assertNotIn("SL_HIT (", admin_lines[0])
 
     def test_candles_before_creation_ignored(self):

@@ -14,6 +14,11 @@ class RiskDecision:
     allowed: bool
     reason: str = ""
     metrics: dict = None
+    # v8.22.0 — «القنوات فوق القاطع»: True when the ONLY blocker is the daily
+    # loss circuit breaker and the decision is an ALLOW-with-hold (the signal
+    # is still issued; the engine loop holds the USER feed and delivers to
+    # the admin channels only).
+    breaker_hold: bool = False
 
     def __post_init__(self):
         if self.metrics is None:
@@ -290,11 +295,22 @@ def check_signal(symbol: str, rr: float, atr_pct_value: float,
                 f"حماية الترابط ({bucket}): وصلت الصفقات المفتوحة بنفس التعرض الاتجاهي للحد الأقصى ({corr_open}/{max_corr})",
                 metrics,
             )
-        if src != "SIGNAL_NOW" and max_daily_loss > 0 and daily_pct <= -max_daily_loss:
+        if src not in ("SIGNAL_NOW", "ADMIN_SIGNAL_NOW") and max_daily_loss > 0 \
+                and daily_pct <= -max_daily_loss:
+            # v8.22.0 — «القنوات فوق القاطع» (owner decree): the daily breaker
+            # no longer kills issuance outright — it HOLDS the user/auto feed.
+            # The qualified signal is still issued; the engine loop delivers
+            # it to the admin CHANNELS only (channels ride above the breaker:
+            # only a stopped channel or a stopped engine halts them), and
+            # user-initiated flows (SIGNAL_NOW / ADMIN_SIGNAL_NOW) stay fully
+            # exempt exactly as before.
+            metrics["daily_breached"] = True
             return RiskDecision(
-                False,
-                f"قاطع الخسارة اليومية: وصل صافي خسارة إشارات اليوم ({daily_pct:.1f}%) إلى الحد الأقصى (-{max_daily_loss:.1f}%)",
+                True,
+                f"قاطع الخسارة اليومية مفعّل: صافي اليوم ({daily_pct:.1f}%) بلغ الحد (-{max_daily_loss:.1f}%) "
+                "— التغذية للمستخدمين معلّقة، والتسليم للقنوات الإدارية مستمر",
                 metrics,
+                breaker_hold=True,
             )
 
     if db.get_setting("volatility_filter", "1") == "1" and atr_pct_value > _s("atr_pct_max", 6.0):

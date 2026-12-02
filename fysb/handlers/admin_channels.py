@@ -82,7 +82,8 @@ def add_channel(chat_id: str, title: str, kind: str) -> int:
 def update_channel(cid: int, **fields) -> None:
     allowed = {"enabled", "auto_analysis", "auto_signals", "markets", "timeframes",
                "strategies", "interval_minutes", "last_sent", "title",
-               "post_mode", "is_vip_gate", "vip_min_plan", "owner_partner_id"}
+               "post_mode", "is_vip_gate", "vip_min_plan", "owner_partner_id",
+               "sig_mode", "sig_daily_limit", "sig_count_date", "sig_count"}
     sets = ", ".join(f"{k}=?" for k in fields if k in allowed)
     vals = [v for k, v in fields.items() if k in allowed]
     if not sets:
@@ -234,6 +235,15 @@ async def admin_chan_view(q, uid, context, bot, cid: int):
     tf_label = "جميع الأطر (ALL)" if (not tfs or "ALL" in [t.upper() for t in tfs]) else "، ".join(tf_name(t) for t in tfs)
     strat_label = "جميع الاستراتيجيات" if (not strats or "ALL" in [s.upper() for s in strats]) else \
         "، ".join(strategy_name(s) for s in strats)
+    sig_mode = str(ch.get("sig_mode") or "always")
+    sig_lim = int(ch.get("sig_daily_limit") or 0)
+    sig_count = int(ch.get("sig_count") or 0) if str(ch.get("sig_count_date") or "") == config.now()[:10] else 0
+    if sig_mode == "limited" and sig_lim > 0:
+        sig_policy = f"🔒 محدودة — {sig_lim} إشارة/يوم"
+        sig_today = f"{sig_count}/{sig_lim}"
+    else:
+        sig_policy = "∞ دائماً — كل إشارة مؤهلة بلا حد"
+        sig_today = f"{sig_count} (بلا حد)"
     body = [
         f"⚙️ <b><u>إعداد القناة #{ch['id']}</u></b>",
         f"▎📌 الاسم: <b>{esc(ch['title'] or ch['chat_id'])}</b> · النوع: {'قناة' if ch['kind'] == 'channel' else 'مجموعة'}",
@@ -242,6 +252,7 @@ async def admin_chan_view(q, uid, context, bot, cid: int):
         "<blockquote>"
         f"▎🔬 التحليل التلقائي: <b>{'مفعل' if ch['auto_analysis'] else 'متوقف'}</b>\n"
         f"▎📡 الإشارات التلقائية + التتبع الحي: <b>{'مفعلة' if ch['auto_signals'] else 'متوقفة'}</b>\n"
+        f"▎🎯 سياسة الإشارات: <b>{sig_policy}</b> · إرسال اليوم: <b>{sig_today}</b>\n"
         f"▎🔐 حارس قناة VIP (إدخال/طرد تلقائي): <b>{'🟢 مفعل' if ch.get('is_vip_gate') else '⚪ متوقف'}</b>\n"
         f"▎🌐 الأسواق: <b>{esc(mkt_label)}</b>\n"
         f"▎⏱ الأطر: <b>{esc(tf_label)}</b>\n"
@@ -257,6 +268,9 @@ async def admin_chan_view(q, uid, context, bot, cid: int):
         [kb.btn(f"{'🟠 ⏹ إيقاف القناة' if ch['enabled'] else '🟢 ▶️ تفعيل القناة'}", f"a:chantoggle:{cid}")],
         [kb.btn(f"{'🟠 🔬 إيقاف التحليل' if ch['auto_analysis'] else '🟢 🔬 تفعيل التحليل'}", f"a:chanmode:{cid}:analysis"),
          kb.btn(f"{'🟠 📡 إيقاف الإشارات' if ch['auto_signals'] else '🟢 📡 تفعيل الإشارات'}", f"a:chanmode:{cid}:signals")],
+        [kb.btn("∞ سياسة الإشارات: دائماً" if sig_mode == "always" else "🔒 سياسة الإشارات: محدودة",
+                f"a:chansigmode:{cid}", style="success" if sig_mode == "always" else "danger"),
+         kb.btn(f"🔢 الحد اليومي ({sig_lim if sig_lim > 0 else '—'})", f"a:chanlimit:{cid}")],
         [kb.btn("🟣 🌐 الأسواق", f"a:chanfeat:{cid}:markets"), kb.btn("🟣 ⏱ الأطر", f"a:chanfeat:{cid}:timeframes"),
          kb.btn("🟣 🧠 الاستراتيجيات", f"a:chanfeat:{cid}:strategies")],
         [kb.btn("🔵 ⏲ الجدولة", f"a:chaninterval:{cid}")],
@@ -307,6 +321,56 @@ async def admin_chan_mode(q, uid, context, bot, cid: int, mode: str):
         await afn.run(update_channel, cid, auto_signals=0 if ch["auto_signals"] else 1)
     await afn.run(audit_log.log, uid, f"channel_mode:{cid}:{mode}")
     await admin_chan_view(q, uid, context, bot, cid)
+
+
+async def admin_chan_sigmode(q, uid, context, bot, cid: int):
+    """v8.22.0 — the per-channel signal policy: ∞ always (every qualified
+    signal, no cap, above the daily breaker) ⇄ 🔒 limited (daily cap)."""
+    ch = await afn.run(get_channel, cid)
+    if not ch:
+        return await admin_channels(q, uid, context, bot)
+    new_mode = "limited" if str(ch.get("sig_mode") or "always") == "always" else "always"
+    await afn.run(update_channel, cid, sig_mode=new_mode)
+    await afn.run(audit_log.log, uid, f"channel_sigmode:{cid}:{new_mode}")
+    if new_mode == "limited":
+        # a limited channel must always carry a cap — open the picker at once
+        await admin_chan_limit(q, uid, context, bot, cid)
+        return
+    await admin_chan_view(q, uid, context, bot, cid)
+
+
+async def admin_chan_limit(q, uid, context, bot, cid: int):
+    ch = await afn.run(get_channel, cid)
+    if not ch:
+        return
+    context.user_data["awaiting_chan_limit"] = int(cid)
+    cur = int(ch.get("sig_daily_limit") or 0)
+    await render(q, f"🔢 <b>حد الإشارات اليومي للقناة #{cid}</b>\n"
+                    "أرسل رقماً بين <b>1</b> و <b>99</b> (عدد إشارات اليوم — يُصفَّر مع اليوم UTC):\n"
+                    f"الحد الحالي: <b>{cur if cur > 0 else '—'}</b>",
+                 kb.admin_nav([[kb.btn("↩️ الإعداد", f"a:chanview:{cid}")]]), bot)
+
+
+async def handle_limit_input(update, context, uid: int, text: str) -> bool:
+    """v8.22.0 — the numeric daily-cap input for a channel (awaiting_chan_limit)."""
+    ud = context.user_data
+    cid = ud.pop("awaiting_chan_limit", None)
+    if not cid:
+        return False
+    try:
+        n = int(str(text).strip())
+        if not (1 <= n <= 99):
+            raise ValueError
+    except (ValueError, TypeError):
+        ud["awaiting_chan_limit"] = int(cid)
+        await update.effective_message.reply_text("❌ أرسل رقماً صحيحاً بين 1 و 99.")
+        return True
+    await afn.run(update_channel, int(cid), sig_daily_limit=n)
+    await afn.run(audit_log.log, uid, f"channel_siglimit:{cid}:{n}")
+    await update.effective_message.reply_text(
+        f"✅ حُدّد الحد اليومي للقناة #{cid} بـ <b>{n}</b> إشارة (يُصفَّر مع اليوم UTC).",
+        parse_mode="HTML")
+    return True
 
 
 async def admin_chan_interval(q, uid, context, bot, cid: int):
@@ -546,6 +610,20 @@ async def emit_to_channels(sig: dict, bot) -> dict:
             continue
         if await afn.run(_channel_already_pinned, ch, sig["id"]):
             continue
+        # v8.22.0 — the per-channel daily cap (mode='limited'): a UTC-rolled
+        # counter. 'always' (the default) is unlimited — the channel rides
+        # every qualified signal with no cap (above the daily breaker too).
+        ch_mode = str(ch.get("sig_mode") or "always")
+        ch_today = config.now()[:10]
+        ch_lim = int(ch.get("sig_daily_limit") or 0)
+        ch_count = int(ch.get("sig_count") or 0)
+        ch_count_date = str(ch.get("sig_count_date") or "")
+        if ch_mode == "limited" and ch_lim > 0:
+            if ch_count_date != ch_today:
+                ch_count_date, ch_count = ch_today, 0
+            if ch_count >= ch_lim:
+                stats["channels_limited"] = stats.get("channels_limited", 0) + 1
+                continue
         send_full = await afn.run(partners_svc.should_send_full_signal, ch, partner)
         if send_full:
             text = base_card + partners_svc.channel_brand_footer(ch, partner=partner)
@@ -558,6 +636,9 @@ async def emit_to_channels(sig: dict, bot) -> dict:
             if send_full:
                 await afn.run(pin_channel_delivery, ch, sig["id"], send.get("message"))
             await afn.run(update_channel, ch["id"], last_sent=mecca_now().isoformat())
+            if ch_mode == "limited" and ch_lim > 0:
+                await afn.run(update_channel, ch["id"],
+                              sig_count_date=ch_today, sig_count=ch_count + 1)
             stats["channels_sent"] += 1
         else:
             log.warning("emit_to_channels failed ch=#%s (%s) sig=#%s: %s",

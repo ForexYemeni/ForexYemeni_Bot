@@ -742,6 +742,14 @@ ADD_COLUMNS = {
         "vip_min_plan": "TEXT DEFAULT ''",
         "daily_full_date": "TEXT DEFAULT ''",
         "daily_full_count": "INTEGER DEFAULT 0",
+        # v8.22.0 — per-channel signal policy (owner decree): 'always' rides
+        # every qualified signal with no daily cap; 'limited' enforces a
+        # daily cap (UTC-rolled counter). Content filtering stays the
+        # existing markets/timeframes/strategies pickers.
+        "sig_mode": "TEXT DEFAULT 'always'",
+        "sig_daily_limit": "INTEGER DEFAULT 0",
+        "sig_count_date": "TEXT DEFAULT ''",
+        "sig_count": "INTEGER DEFAULT 0",
     },
     "channel_partners": {
         "manual_analysis_limit": "INTEGER NOT NULL DEFAULT 6",

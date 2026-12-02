@@ -69,7 +69,8 @@ DRAFT_KEYS = ("plan_draft", "pm_draft", "broker_draft", "awaiting_signal",
               "awaiting_market_add", "awaiting_user_search", "reject_payment_id",
               "awaiting_broadcast_text", "awaiting_support_config", "awaiting_support_field",
               "awaiting_restore", "awaiting_free_quota", "awaiting_demo_balance",
-              "awaiting_expiry_hours", "awaiting_lock_pips", "awaiting_chan_add", "awaiting_usdt_wallet",
+              "awaiting_expiry_hours", "awaiting_lock_pips", "awaiting_chan_add", "awaiting_chan_limit",
+              "awaiting_usdt_wallet",
               "awaiting_plan_field", "awaiting_plan_custom",
               "awaiting_partner_add", "awaiting_partner_channel", "awaiting_partner_brand",
               "awaiting_partner_limit", "bridge_draft", "admin_bridge_input")
@@ -84,7 +85,7 @@ CLEAR_ON_NAV = ("awaiting_signal", "awaiting_market_add", "awaiting_user_search"
                 "reject_payment_id", "awaiting_broadcast_text", "awaiting_support_config",
                 "awaiting_support_field", "awaiting_restore", "awaiting_free_quota",
                 "awaiting_demo_balance", "awaiting_expiry_hours", "awaiting_lock_pips", "awaiting_chan_add",
-                "awaiting_usdt_wallet", "awaiting_plan_field", "awaiting_plan_custom",
+                "awaiting_chan_limit", "awaiting_usdt_wallet", "awaiting_plan_field", "awaiting_plan_custom",
                 "awaiting_broadcast_photo", "broadcast_draft", "awaiting_usdt_txid",
                 "usdt_chain", "awaiting_demo_bal_user", "awaiting_receipt",
                 "awaiting_partner_add", "awaiting_partner_channel", "awaiting_partner_brand",
@@ -981,6 +982,12 @@ async def _admin_text(update: Update, context: ContextTypes.DEFAULT_TYPE, uid: i
         from fysb.handlers import admin_channels
         await admin_channels.handle_add_input(update, context, uid, text)
         return True
+
+    # ---------- v8.22.0 — the per-channel daily signal cap ----------
+    if ud.get("awaiting_chan_limit"):
+        from fysb.handlers import admin_channels
+        if await admin_channels.handle_limit_input(update, context, uid, text):
+            return True
 
     if ud.get("awaiting_partner_add"):
         from fysb.handlers import admin_partners

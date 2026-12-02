@@ -172,13 +172,16 @@ def _pid_alive(pid: int) -> bool:
 def _armed_scan_timeframes() -> list[str]:
     """v6.24.0 (#5) Multi-timeframe auto scanner list from `engine_scan_timeframes`
     intersected with enabled+verified rows in `timeframe_catalog`.
-    v8.22.0 — «دائماً يبحث المحرك بحسب ما هو مضبط مع القناة»: the scan list is
-    the UNION of the global scan TFs and the timeframes configured on enabled
-    auto_signals channels ('ALL' contributes nothing — it is a delivery filter,
-    not a scan request), ordered canonically and capped at 6 TFs to protect
-    the engine's cycle rhythm."""
-    raw = (db.get_setting("engine_scan_timeframes", "M15,H1") or "M15,H1").strip()
-    wanted = [x.strip().upper() for x in raw.split(",") if x.strip()]
+    v8.22.0 — «دائماً يبحث المحرك بحسب ما هو مضبط مع القناة»: the enabled
+    auto_signals channels' timeframes stay UNIONED into the scan list
+    ('ALL' contributes nothing — it is a delivery filter, not a scan request).
+    v8.23.0 — owner decree «يعمل المحرك بجميع الأطر الزمنية»: the default is
+    EVERY canonical timeframe the platform's catalog enables ('ALL'), the
+    legacy v8.22 default 'M15,H1' upgrades to the full list automatically,
+    an explicit custom setting still narrows it deliberately, and the old
+    6-TF cap is lifted to the full 8-TF canon."""
+    _CANON = ["M1", "M5", "M15", "M30", "H1", "H4", "D1", "W1"]
+    raw = (db.get_setting("engine_scan_timeframes", "ALL") or "ALL").strip().upper()
     with db.conn() as c:
         enabled = {
             r["code"].upper()
@@ -196,15 +199,16 @@ def _armed_scan_timeframes() -> list[str]:
                         ch_tfs.add(x)
         except Exception:
             ch_tfs = set()
+    if raw in ("", "ALL", "M15,H1"):        # v8.23.0 — legacy default upgrades to ALL
+        wanted = list(_CANON)
+    else:
+        wanted = [x.strip().upper() for x in raw.split(",") if x.strip()]
     tfs = [tf for tf in wanted if not enabled or tf in enabled]
     if not tfs:
-        tfs = ["M15"] if ("M15" in enabled or not enabled) else [sorted(enabled)[0]]
-    if ch_tfs:
-        _CANON = ["M1", "M5", "M15", "M30", "H1", "H4", "D1", "W1"]
-        merged = set(tfs) | ch_tfs
-        ordered = [tf for tf in _CANON if tf in merged] or tfs
-        tfs = ordered[:6]
-    return tfs
+        tfs = [tf for tf in _CANON if tf in enabled] or ["M15"]
+    merged = set(tfs) | ch_tfs
+    ordered = [tf for tf in _CANON if tf in merged] or tfs
+    return ordered[:8]
 
 
 def _pin_admin_delivery(signal_id: int, msg) -> None:

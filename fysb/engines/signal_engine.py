@@ -191,24 +191,33 @@ def _parse_iso_utc(ts: str):
 def _no_setup_reason_ar(allowed: list[str], diag: list[dict]) -> str:
     """v8.14.6 — the royal honest refusal: the examined methodologies by name,
     the closest-to-complete model with its REAL missing conditions (from the
-    strategies' own check ledgers) — real words, zero counters."""
-    names = "، ".join(list(dict.fromkeys(allowed))[:8]) or "المنهجيات المفعّلة"
+    strategies' own check ledgers) — real words, zero counters.
+
+    v8.23.0 — «الشفافية الكاملة» (owner decree: كل الاستراتيجيات تُعرض
+    بحقيقتها 100%): EVERY examined methodology gets its own honest line —
+    the merit-gate entries first (real completion % + the REAL missing
+    conditions), then the pre-gate withdrawals with their exact structural
+    gate — replacing the old single-strategy + «وN أخرى أُخذت في الحسبان»
+    shorthand. Display only; the decision logic is untouched."""
     if not diag:
-        return (f"🔍 فحصنا المنهجيات المفعّلة ({names}) — لم يكتمل أي نموذج مؤسسي 100% حالياً؛ "
+        names = "، ".join(list(dict.fromkeys(allowed))) or "المنهجيات المفعّلة"
+        return (f"🔍 فحصنا المنهجيات المفعّلة جميعها ({names}) — لم يكتمل أي نموذج مؤسسي 100% حالياً؛ "
                 "فور اكتمال شروط أي منهجية تُولَّد الإشارة فوراً وبكل حقيقة")
-    d = diag[0]
-    others = f" · و{len(diag) - 1} منهجيات أخرى أُخذت في الحسبان" if len(diag) > 1 else ""
-    # v8.14.8 — pre-gate withdrawal: the strategy stopped at a structural
-    # precondition before its merit gate — name the gate exactly, show NO
-    # completion percent (there is no merit ledger to quote honestly)
-    if d.get("pre"):
-        return (f"🔍 فحصنا المنهجيات المفعّلة ({names}) — انسحبت {d['code']} عند شرطها "
-                f"التمهيدي: {d['missing'][0]}{others}؛ فور اكتمال الشروط تُولَّد الإشارة "
-                "فوراً وبكل حقيقة")
-    missing = "، ".join(d["missing"][:3]) or "شرط اعتماد نهائي من شروط المنهجية"
-    return (f"🔍 فحصنا المنهجيات المفعّلة ({names}) — الأقرب للاكتمال: {d['code']} "
-            f"(اكتمال شروط {d['proximity']}%) — الناقص: {missing}{others}؛ "
-            "فور اكتمال الشروط تُولَّد الإشارة فوراً وبكل حقيقة")
+    lines = ["فحصنا المنهجيات المفعّلة كلها — وكل منهجية بحقيقتها:"]
+    merit = [d for d in diag if not d.get("pre")]
+    pre = [d for d in diag if d.get("pre")]
+    for d in merit:                       # merit-gate entries lead (snapshot order)
+        missing = "، ".join(d["missing"][:3]) or "شرط اعتماد نهائي من شروط المنهجية"
+        lines.append(f"◆ {d['code']} — اكتمال شروط {d['proximity']}% — الناقص: {missing}")
+    for d in pre:                         # then the exact pre-gate withdrawals
+        gate = (d.get("missing") or ["شرط تمهيدي بنيوي"])[0]
+        lines.append(f"◇ {d['code']} — انسحبت تمهيدياً: {gate}")
+    seen = {d["code"] for d in diag}
+    rest = [a for a in dict.fromkeys(allowed) if a not in seen]
+    if rest:
+        lines.append("— فُحصت كذلك ولم تسجّل ناقصاً: " + "، ".join(rest))
+    lines.append("فور اكتمال الشروط تُولَّد الإشارة فوراً وبكل حقيقة")
+    return "\n".join(lines)
 
 
 def _private_dup_verdict(c, dup, created_by: int, *, grace_seconds: int = 120) -> str:

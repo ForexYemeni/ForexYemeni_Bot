@@ -167,11 +167,14 @@ def test_arabic_shaping_is_guaranteed_by_the_vendor():
 
 
 def test_bundled_arabic_font_is_real():
+    # v8.23.0 — Amiri is the picked royal font (100% coverage of the shaper's
+    # Arabic presentation forms); Tajawal stays bundled as the fallback.
     from PIL import ImageFont
     from fysb.ui.update_emblem import _load_font
     f = _load_font(20)
-    assert "Tajawal" in f.getname()[0]
+    assert "Amiri" in f.getname()[0]
     assert f.getmask("ميزان").getbbox()      # real glyphs, not tofu boxes
+    assert ImageFont.truetype("fysb/ui/assets/fonts/Amiri-Bold.ttf", 16)
     assert ImageFont.truetype("fysb/ui/assets/fonts/Tajawal-Bold.ttf", 16)
 
 

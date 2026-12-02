@@ -14,10 +14,13 @@ The flow stays honest and untouched underneath:
 from __future__ import annotations
 
 import io
+import logging
 import threading
 from pathlib import Path
 
 from fysb import config
+
+_log = logging.getLogger("fysb.ui")
 
 try:
     from PIL import Image, ImageDraw, ImageFont
@@ -35,11 +38,14 @@ TEXT_MUTED = (146, 160, 184, 255)
 GREEN = (22, 199, 132, 255)
 
 _ASSETS = Path(__file__).resolve().parent / "assets" / "fonts"
-# v8.17.8 — the bundled Arabic-capable font FIRST (Tajawal, OFL): system
-# candidates (DejaVu/Roboto/Liberation) have NO Arabic glyphs, so every
-# Arabic word in the PNG boards rendered as tofu boxes wherever the host
-# lacked an Arabic font. Bundled = identical, correct rendering everywhere.
+# v8.23.0 — «الخط الملكي المكتمل» (owner decree: Arabic 100% on every board):
+# Amiri FIRST — its cmap covers 100% of the Arabic presentation forms the
+# shaper can emit (verified over the full 134-form corpus + product strings),
+# while Tajawal covers only 69.4% (41 missing forms → the «إصد||ا» holes).
+# Tajawal stays as fallback; system fonts last (no Arabic glyphs at all).
 _FONT_CANDIDATES_BOLD = (
+    str(_ASSETS / "Amiri-Bold.ttf"),
+    str(_ASSETS / "Amiri-Regular.ttf"),
     str(_ASSETS / "Tajawal-Bold.ttf"),
     str(_ASSETS / "Tajawal-Regular.ttf"),
     "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
@@ -47,6 +53,7 @@ _FONT_CANDIDATES_BOLD = (
     "/system/fonts/Roboto-Bold.ttf",
 )
 _FONT_CANDIDATES_REG = (
+    str(_ASSETS / "Amiri-Regular.ttf"),
     str(_ASSETS / "Tajawal-Regular.ttf"),
     "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
     "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
@@ -67,6 +74,52 @@ def _load_font(size: int, kind: str = "bold"):
             except Exception:
                 continue
     return ImageFont.load_default()
+
+
+def _rtl_run_reorder(raw: str) -> str:
+    """v8.23.0 — the last-resort direction guard (the charts._bidi_fallback law,
+    hardened): if EVERY shaping layer somehow fails on a host, the RTL spans are
+    still emitted reversed so Pillow draws them in visual order — correctly-
+    ordered (disconnected) letters beat a fully mirrored line, and the vendored
+    shaper makes this path near-impossible. Whitespace BETWEEN Arabic words
+    stays inside the span (a real RTL run) so word order reverses too, exactly
+    like a true bidi pass on pure-Arabic lines."""
+    _RTL = ((0x0590, 0x05FF), (0x0600, 0x06FF), (0x0700, 0x074F), (0x0750, 0x077F),
+            (0x08A0, 0x08FF), (0xFB50, 0xFDFF), (0xFE70, 0xFEFF))
+    chars = list(str(raw))
+
+    def _is_rtl(ch: str) -> bool:
+        o = ord(ch)
+        return any(lo <= o <= hi for lo, hi in _RTL)
+
+    out, run = [], []
+    i, n = 0, len(chars)
+    while i < n:
+        ch = chars[i]
+        if _is_rtl(ch):
+            run.append(ch)
+            i += 1
+        elif ch in " \t\u00A0" and run:
+            j = i
+            while j < n and chars[j] in " \t\u00A0":
+                j += 1
+            if j < n and _is_rtl(chars[j]):
+                run.extend(chars[i:j])          # the whitespace rides inside the RTL span
+                i = j
+            else:
+                out.append("".join(reversed(run)))
+                run = []
+                out.append(ch)
+                i += 1
+        else:
+            if run:
+                out.append("".join(reversed(run)))
+                run = []
+            out.append(ch)
+            i += 1
+    if run:
+        out.append("".join(reversed(run)))
+    return "".join(out)
 
 
 def _ar(txt: str) -> str:
@@ -96,7 +149,8 @@ def _ar(txt: str) -> str:
             import arabic_reshaper
             shaped = arabic_reshaper.reshape(raw)
         except Exception:
-            return raw
+            _log.warning("arabic shaping unavailable on this host — RTL run-reorder fallback")
+            return _rtl_run_reorder(raw)
     try:                                   # bundled bidi first
         from fysb.ui.vendor.bidi.algorithm import get_display as _vd
         return _vd(shaped)
@@ -106,7 +160,7 @@ def _ar(txt: str) -> str:
         from bidi.algorithm import get_display
         return get_display(shaped)
     except Exception:
-        return shaped
+        return _rtl_run_reorder(shaped)
 
 
 def latest_remote_release() -> dict | None:
@@ -196,8 +250,10 @@ def render_update_emblem(local_version: str, remote_tag: str, remote_title: str 
     # title + footer
     title_txt = str(remote_title or "").strip()
     if title_txt:
+        # v8.23.0 — the title carries Arabic too: shape it like every other
+        # line (the raw draw mirrored/broke Arabic release titles).
         draw.text((W // 2 - min(len(title_txt) * 4, 380), 412),
-                  title_txt[:70], fill=TEXT_MUTED, font=f_sub)
+                  _ar(title_txt)[:84], fill=TEXT_MUTED, font=f_sub)
     draw.text((34, H - 44), f"FOREXYEMENI · ROYAL UPDATE CHANNEL · {config.BOT_SIGNATURE}",
               fill=BORDER_GOLD, font=f_sub)
 

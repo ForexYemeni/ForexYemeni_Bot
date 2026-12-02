@@ -43,24 +43,27 @@ def _fmt(x: float) -> str:
 
 
 def _fit_line(draw, text: str, font, max_w: float) -> str:
-    """One line, honestly ellipsized — never overflowing the card."""
-    if draw.textlength(text, font=font) <= max_w:
+    """One line, honestly ellipsized — never overflowing the card.
+    v8.23.0 — measure the SHAPED string (what is actually drawn)."""
+    if draw.textlength(_ar(text), font=font) <= max_w:
         return text
     out = text
-    while out and draw.textlength(out + "…", font=font) > max_w:
+    while out and draw.textlength(_ar(out + "…"), font=font) > max_w:
         out = out[:-1]
     return out + "…"
 
 
 def _wrap_ar(draw, text: str, font, max_w: float) -> list[str]:
     """Wrap a (mostly Arabic) paragraph into lines that truly fit the card —
-    the v8.17.0-era footer was one long line that got cut at the edge."""
+    the v8.17.0-era footer was one long line that got cut at the edge.
+    v8.23.0 — measure the SHAPED candidate (_ar), because that is exactly what
+    gets drawn: shaped width can differ from the raw string (Amiri metrics)."""
     words = str(text).split()
     lines: list[str] = []
     cur = ""
     for w_ in words:
         cand = (cur + " " + w_).strip()
-        if draw.textlength(cand, font=font) <= max_w or not cur:
+        if draw.textlength(_ar(cand), font=font) <= max_w or not cur:
             cur = cand
         else:
             lines.append(cur)

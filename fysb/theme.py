@@ -161,6 +161,21 @@ def tf_name(code: str) -> str:
     return TIMEFRAME_AR.get((code or "").upper(), esc(code) if code else "—")
 
 
+def style_of_tf(code: str) -> str:
+    """v8.23.0 — the trading-style tag by timeframe (display only, royal voice):
+    the AUTO engine scans every timeframe now, so its signals carry the
+    style that timeframe belongs to. Manual SIGNAL_NOW keeps the style the
+    user actually chose — never derived, never overridden."""
+    t = str(code or "").upper()
+    if t in ("M1", "M5"):
+        return "⚡ سكالبينج"
+    if t in ("M15", "M30", "H1", "H4"):
+        return "📈 يومي"
+    if t in ("D1", "W1"):
+        return "🧭 سوينج"
+    return ""
+
+
 def status_ar(status: str) -> str:
     return STATUS_AR.get((status or "").upper(), esc(status) if status else "—")
 

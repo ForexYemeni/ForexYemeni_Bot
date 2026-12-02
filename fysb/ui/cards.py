@@ -13,7 +13,7 @@ from fysb.engines import true_price
 from fysb.theme import (DIRECTION_EMOJI, ICON, ar_reason as theme_ar_reason, bar, card, dir_badge, esc,
                         expandable, footer, human_dt, is_signal_closed, rich,
                         signal_status_ar, signal_status_badge, status_ar, status_badge,
-                        strategy_name, tf_name)
+                        strategy_name, style_of_tf, tf_name)
 
 
 def fmt_sym_price(symbol: str, price: float, row=None) -> str:
@@ -115,6 +115,17 @@ def render_signal_card(sig, user_view: bool = False, row=None) -> str:
         f"🧠 <b>الاستراتيجية:</b> <b>{esc(strategy_name(sig['strategy']))}</b>",
         f"📌 <b>الحالة:</b> {status_line}",
     ]
+    # v8.23.0 — the trading-style tag on AUTO signals (display only): the
+    # timeframe's own style (SCALP M1/M5 · INTRADAY M15-M30/H1-H4 · SWING D1/W1).
+    # Manual SIGNAL_NOW keeps its user-chosen style from the flow — never overridden.
+    try:
+        _src = str(sig["source"] or "AUTO").upper()
+    except (KeyError, IndexError, TypeError):
+        _src = "AUTO"
+    if _src == "AUTO":
+        _style = style_of_tf(sig["timeframe"])
+        if _style:
+            meta.append(f"🎯 <b>الأسلوب:</b> {_style}")
     # v6.25.0 (#4): Institutional Confluence Matrix badge when multi-strategy scores exist
     try:
         raw_scores = sig["strategy_scores"]

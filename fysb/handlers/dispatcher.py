@@ -713,6 +713,30 @@ async def _route_admin(q, context, uid: int, action: str):
         await admin_trading.admin_scan_tfs(q, uid, context, bot)
     elif act == "togglescantf":
         await admin_trading.admin_scan_tf_toggle(q, uid, context, bot, arg)
+    elif act == "alerts":
+        from fysb.handlers import admin_alerts
+        await admin_alerts.alerts_center(q, uid, context, bot)
+    elif act == "alertsm":
+        from fysb.handlers import admin_alerts
+        await admin_alerts.alerts_master(q, uid, context, bot, arg)
+    elif act == "alertsu":
+        from fysb.handlers import admin_alerts
+        await admin_alerts.alerts_users(q, uid, context, bot, arg)
+    elif act == "alertsac":
+        from fysb.handlers import admin_alerts
+        await admin_alerts.alerts_admin_copy(q, uid, context, bot, arg)
+    elif act == "alertsev":
+        from fysb.handlers import admin_alerts
+        await admin_alerts.alerts_event(q, uid, context, bot, arg, arg2)
+    elif act == "alertschan":
+        from fysb.handlers import admin_alerts
+        await admin_alerts.alerts_channels(q, uid, context, bot)
+    elif act == "alertschant":
+        from fysb.handlers import admin_alerts
+        await admin_alerts.alerts_channel_toggle(q, uid, context, bot, int(arg or 0))
+    elif act == "alertsprev":
+        from fysb.handlers import admin_alerts
+        await admin_alerts.alerts_preview(q, uid, context, bot, arg)
     elif act == "newsguard":
         await admin_trading.admin_news_guard(q, uid, context, bot)
     elif act == "newsrefresh":

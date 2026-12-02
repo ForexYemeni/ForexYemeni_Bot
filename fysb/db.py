@@ -304,6 +304,11 @@ CREATE TABLE IF NOT EXISTS signal_watchers(
   status TEXT DEFAULT 'ACTIVE', next_run TEXT NOT NULL,
   created_at TEXT NOT NULL, expires_at TEXT NOT NULL, last_note TEXT DEFAULT ''
 );
+CREATE TABLE IF NOT EXISTS alert_events(
+  event_code TEXT NOT NULL, event_date TEXT NOT NULL,
+  sent_at TEXT NOT NULL, delivered INTEGER DEFAULT 0,
+  PRIMARY KEY(event_code, event_date)
+);
 CREATE TABLE IF NOT EXISTS ref_campaigns(
   id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT UNIQUE NOT NULL,
   title TEXT NOT NULL, owner_id INTEGER NOT NULL DEFAULT 0,
@@ -750,6 +755,9 @@ ADD_COLUMNS = {
         "sig_daily_limit": "INTEGER DEFAULT 0",
         "sig_count_date": "TEXT DEFAULT ''",
         "sig_count": "INTEGER DEFAULT 0",
+        # v8.24.0 — the royal alerts binding (owner decree): a channel receives
+        # the market alerts ONLY when the owner binds it here; unbind = silence.
+        "alerts_enabled": "INTEGER DEFAULT 0",
     },
     "channel_partners": {
         "manual_analysis_limit": "INTEGER NOT NULL DEFAULT 6",
@@ -907,6 +915,24 @@ DEFAULT_SETTINGS = {
     "admin_signal_markets": "",
     # v6.24.0 Multi-timeframe auto scanner (comma-separated enabled TFs, e.g. M15,H1)
     "engine_scan_timeframes": "ALL",
+    # v8.24.0 — the royal alerts section (owner decrees): market open/close
+    # alerts in Mecca time, DST-true; the admin is NEVER a simultaneous push
+    # target (the routing law) unless he flips alerts_admin_copy himself.
+    "alerts_enabled": "1",
+    "alerts_users_enabled": "1",
+    "alerts_admin_copy": "0",
+    "alert_ev_weekly_open": "1",
+    "alert_ev_weekly_close": "1",
+    "alert_ev_daily_capital": "1",
+    "alert_ev_sydney_open": "1",
+    "alert_ev_sydney_close": "1",
+    "alert_ev_tokyo_open": "1",
+    "alert_ev_tokyo_close": "1",
+    "alert_ev_london_open": "1",
+    "alert_ev_london_close": "1",
+    "alert_ev_newyork_open": "1",
+    "alert_ev_newyork_close": "1",
+    "alerts_last_check": "",
     # v6.25.0 Live Economic Calendar & News Guard (free keyless feed)
     "news_guard_enabled": "1",
     "news_guard_minutes": "30",

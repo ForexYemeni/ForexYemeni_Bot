@@ -4,6 +4,7 @@ Single-instance protected (lock file), graceful shutdown, per-loop error
 isolation: one failing loop never kills the bot.
 """
 import asyncio
+import io
 import os
 import time
 from datetime import datetime, timezone
@@ -729,7 +730,7 @@ async def tracker_loop(app):
                 except Exception:
                     pass
                 log.info("EOD royal close: %s open signals ended with the day", eod_n)
-            # v8.17.0 — «التقارير الملكية»: scheduled real backtest + watched
+            # v8.17.0 — «التقارير الحصرية»: scheduled real backtest + watched
             # paper reports (once per period, guarded internally, honest errors).
             await _royal_reports_tick(app)
         except asyncio.CancelledError:
@@ -953,6 +954,140 @@ async def tick_alert_loop(app):
         except Exception:
             log.exception("tick alert loop failed")
         await asyncio.sleep(20)
+
+
+def _alerts_user_ids() -> list[int]:
+    with db.conn() as c:
+        return [r["user_id"] for r in c.execute(
+            "SELECT user_id FROM users WHERE is_blocked=0 AND user_id!=?",
+            (config.ADMIN_ID,)).fetchall()]
+
+
+def _alerts_bound_channels() -> list[dict]:
+    with db.conn() as c:
+        return [dict(r) for r in c.execute(
+            "SELECT id, chat_id FROM broadcast_channels WHERE enabled=1 AND alerts_enabled=1").fetchall()]
+
+
+def _alert_claim(code: str, date: str) -> bool:
+    """True when THIS tick is the first to honour (code, date) — the dedupe law."""
+    with db.conn() as c:
+        cur = c.execute(
+            "INSERT OR IGNORE INTO alert_events(event_code, event_date, sent_at, delivered) "
+            "VALUES(?,?,?,0)", (code, date, config.now()))
+        return cur.rowcount > 0
+
+
+def _alert_mark(code: str, date: str, n: int) -> None:
+    with db.conn() as c:
+        c.execute("UPDATE alert_events SET delivered=? WHERE event_code=? AND event_date=?",
+                  (n, code, date))
+
+
+async def _alerts_deliver(app, png, caption: str) -> int:
+    """v8.24.0 — the royal routing law in ONE place: a market alert reaches
+    EVERY user (blocked users and the admin excluded) and every CHANNEL the
+    owner bound — each by its own path — and NEVER lands on the admin chat
+    simultaneously (the admin copy is opt-in via alerts_admin_copy, default
+    OFF; he sees everything in the alerts centre)."""
+    delivered = 0
+    caption = caption[:1024]
+    if (db.get_setting("alerts_users_enabled", "1") or "1") == "1":
+        uids = await afn.run(_alerts_user_ids)
+        for uid_ in uids:
+            try:
+                if png:
+                    await app.bot.send_photo(uid_, io.BytesIO(png), caption=caption,
+                                             parse_mode="HTML")
+                else:
+                    await app.bot.send_message(uid_, caption, parse_mode="HTML")
+                delivered += 1
+            except Exception:
+                pass
+    chans = await afn.run(_alerts_bound_channels)
+    for ch in chans:
+        try:
+            if png:
+                await app.bot.send_photo(ch["chat_id"], io.BytesIO(png), caption=caption,
+                                         parse_mode="HTML")
+            else:
+                await app.bot.send_message(ch["chat_id"], caption, parse_mode="HTML")
+            delivered += 1
+        except Exception:
+            pass
+    if (db.get_setting("alerts_admin_copy", "0") or "0") == "1":
+        try:
+            if png:
+                await app.bot.send_photo(config.ADMIN_ID, io.BytesIO(png), caption=caption,
+                                         parse_mode="HTML")
+            else:
+                await app.bot.send_message(config.ADMIN_ID, caption, parse_mode="HTML")
+            delivered += 1
+        except Exception:
+            pass
+    return delivered
+
+
+async def alerts_tick_once(app, *, first_pass: bool = False) -> list[str]:
+    """One honour pass — separated for tests: returns the codes sent NOW.
+    The cursor (alerts_last_check) persists across ticks; alert_events
+    dedupes by (code, local-date) so a restart never double-sends."""
+    from fysb.services import market_clock as _clock
+    from fysb.ui import alert_cards as _cards
+    from datetime import datetime, timedelta, timezone
+    sent: list[str] = []
+    if (db.get_setting("alerts_enabled", "1") or "1") != "1":
+        return sent                        # the master gate lives here too
+    now = datetime.now(timezone.utc)
+    raw = (db.get_setting("alerts_last_check", "") or "").strip()
+    if first_pass and not raw:
+        # never resurrect stale weekend events after a fresh boot: the cursor
+        # starts NOW — the future belongs to the future
+        db.set_setting("alerts_last_check", now.isoformat())
+        return sent
+    try:
+        last = datetime.fromisoformat(raw) if raw else now - timedelta(minutes=1)
+        if last.tzinfo is None:
+            last = last.replace(tzinfo=timezone.utc)
+    except ValueError:
+        last = now - timedelta(minutes=1)
+    db.set_setting("alerts_last_check", now.isoformat())
+    events = await afn.run(_clock.due_market_events, last, now)
+    for ev in events:
+        if (db.get_setting(f"alert_ev_{ev['code']}", "1") or "1") != "1":
+            continue
+        fresh = await afn.run(_alert_claim, ev["code"], ev["event_date"])
+        if not fresh:
+            continue                        # already honoured — never twice
+        png, cap = await afn.run(_cards.card_for_event, ev)
+        n = await _alerts_deliver(app, png, cap)
+        await afn.run(_alert_mark, ev["code"], ev["event_date"], n)
+        sent.append(ev["code"])
+        log.info("royal alert %s (%s) delivered to %s targets",
+                 ev["code"], ev["event_date"], n)
+    return sent
+
+
+async def alerts_loop(app):
+    """v8.24.0 — «تنبيهات ساعة الأسواق» worker (owner decree): market open/close
+    alerts in MECCA time that «يتأقلم مع الشتاء والصيف» — every session is a
+    local wall-clock in its own IANA timezone, so DST shifts resolve
+    themselves forever. A 30s pass computes the crossings inside the persisted
+    (alerts_last_check) window and dedupes by (event_code, local-date) in
+    alert_events — a restart can never double-send an honour. Per-event
+    toggles + the master + users-all + per-channel binding live in the admin
+    alerts centre; the ROUTING LAW forbids a simultaneous admin push."""
+    first_pass = True
+    while True:
+        try:
+            if (db.get_setting("alerts_enabled", "1") or "1") == "1":
+                await alerts_tick_once(app, first_pass=first_pass)
+            first_pass = False
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            log.exception("royal alerts loop failed")
+        await asyncio.sleep(30)
 
 
 async def demo_loop(app):
@@ -1319,7 +1454,7 @@ async def auto_digest_loop(app):
     await asyncio.sleep(45)
     while True:
         try:
-            # v8.14.15 «ختم الملخصات الملكي»: now_dt/today are computed ALWAYS at
+            # v8.14.15 «ختم الملخصات الحصري»: now_dt/today are computed ALWAYS at
             # the top of the loop — the v8.14.11 personal-digest block reads
             # now_dt.hour outside `if enabled:`, so when auto digests are OFF
             # the old code raised UnboundLocalError('now_dt') every 30 minutes.
@@ -1376,6 +1511,7 @@ async def post_init(app):
         asyncio.create_task(demo_loop(app), name="fysb-demo"),
         asyncio.create_task(channels_loop(app), name="fysb-channels"),
         asyncio.create_task(watchers_loop(app), name="fysb-watchers"),
+        asyncio.create_task(alerts_loop(app), name="fysb-royal-alerts"),
         asyncio.create_task(crypto_ws_loop(app), name="fysb-crypto-ws"),
         asyncio.create_task(ui_health_loop(app), name="fysb-ui-valve"),
         asyncio.create_task(scheduled_charts_loop(app), name="fysb-sched-charts"),

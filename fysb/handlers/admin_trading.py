@@ -650,6 +650,8 @@ async def admin_cancel_signal(q, uid, context, bot, sid: int):
 async def admin_new_signal(q, uid, context, bot):
     context.user_data["awaiting_signal"] = True
     await render(q, "📝 أرسل الإشارة بالتنسيق:\n<code>SYMBOL | BUY/SELL | TF | ENTRY | SL | TP1 | TP2 | TP3 | SCORE | STRATEGY | السبب</code>\n\n"
+                    "اختياري — حقل 12 في النهاية: <code>LIMIT</code> لإشارة معلقة تنتظر وصول السعر إلى الدخول "
+                    "(يُفحص اتجاه الارتداد آلياً — تنبيه اقتراب لحظي قبل اللمس)، أو <code>MARKET</code> للتنفيذ الفوري.\n\n"
                     "يُفحص الاتجاه والنسبة (TP1 ≥ 2R) ومنع التكرار آلياً، ثم تُوجّه للمستخدمين المؤهلين ضمن حدود باقاتهم.",
                  kb.admin_nav(), bot)
 

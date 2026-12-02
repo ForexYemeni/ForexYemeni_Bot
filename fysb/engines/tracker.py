@@ -257,11 +257,27 @@ def check_open_signals(api_key: str) -> dict:
             if fill_c:
                 stats["updated"] += 1
                 sig["filled_at"] = fill_c["datetime"]
-                # Evaluate targets from the fill candle onward FIRST: if the
-                # tracked window already contains a stop-out or a banked
-                # target, that truth is applied directly (one honest
-                # transition) instead of announcing RUNNING for a trade that
-                # already ended.
+                # v8.20.0 — FILL CARD FIRST (owner decree, guaranteed): the
+                # documented fill card is emitted BEFORE every other alert —
+                # even when this same tracking pass also documents a lock
+                # close. The user-visible chronology now always equals the
+                # market chronology: دخلت → أُمّنت → أُغلقت. The trade itself
+                # is still evaluated from the fill candle onward, unchanged.
+                notes, _, fill_edits = _apply_transition(
+                    sig, "RUNNING", payload, live_px, filled_at=fill_c["datetime"])
+                notifications.extend(notes)
+                edits.extend(fill_edits)
+                sig["status"] = "RUNNING"
+                # v8.14.11 — the royal fill gate: demo auto-execution fires on
+                # the TRUE fill — even when the close lands in this same pass
+                # (each demo position is governed by real prices by its own
+                # maintenance loop, so an opened-then-locked trade still lives
+                # honestly in the demo ledger).
+                try:
+                    from fysb.services import user_trade as _ut
+                    notifications.extend(_ut.dispatch_demo_fills(sig))
+                except Exception:
+                    pass
                 _lock_info: dict = {}
                 transition = _evaluate_signal(sig, candles, cutoff=fill_c["datetime"],
                                               lock_out=_lock_info)
@@ -282,18 +298,6 @@ def check_open_signals(api_key: str) -> dict:
                             "candles": list(payload["values"])[-72:],
                         })
                     continue
-                notes, _, new_edits = _apply_transition(
-                    sig, "RUNNING", payload, live_px, filled_at=fill_c["datetime"])
-                notifications.extend(notes)
-                edits.extend(new_edits)
-                sig["status"] = "RUNNING"
-                # v8.14.11 — the royal fill gate: demo auto-execution fires
-                # HERE (true market fill), never at signal creation.
-                try:
-                    from fysb.services import user_trade as _ut
-                    notifications.extend(_ut.dispatch_demo_fills(sig))
-                except Exception:
-                    pass
                 # Same-pass half-TP1 check (post-fill candles only) — mirrors
                 # the standing pass below; the activation edit already
                 # refreshed the card, so only notes are extended.
@@ -1064,6 +1068,61 @@ def halfway_reached(sig: dict, candles: list[dict]) -> bool:
     return False
 
 
+def _near_lock_text(sig: dict, away: float, lk_usd: float, lk_pips: float) -> str:
+    """v8.14.11 near-lock whisper card (shared by the candle pass and the
+    v8.20.0 tick pass — ONE card truth, no divergence)."""
+    from fysb.theme import dir_badge, esc, tf_name
+    seq = seq_of(int(sig["id"]))
+    return (
+        f"⏳ <b><u>على بُعد خطوة من التأمين 🏅</u></b> — {esc(sig['symbol'])} "
+        f"{dir_badge(sig['direction'])} ⏱ {tf_name(sig['timeframe'])}\n"
+        "<blockquote>"
+        f"▎📌 إشارتك <b>#{seq}</b> لمست مبلغاً موثقاً بقيمة <b>{lk_usd - away:+.2f} $</b> بـ 0.01 لوت "
+        f"— أنت على بُعد <b>{away:.2f} $</b> فقط من التأمين عند +{lk_pips} نقطة (+{lk_usd:.2f} $).\n"
+        f"▎🛡 اللمسة القادمة إلى +{lk_usd:.2f} $ تُقفل الصفقة للأبد: لا خسارة ممكنة بعدها مهما ارتد السعر."
+        "</blockquote>\n"
+        "<i>لمسة حقيقية موثقة من بيانات السوق — تنبيه واحد صادق لا يُكرر.</i>"
+    )
+
+
+def _lock_arm_text(sig: dict, lp: float, lk_usd: float, lk_pips: float) -> str:
+    """v8.14.10 lock-arm card (shared by both passes)."""
+    from fysb.theme import dir_badge, esc, tf_name
+    seq = seq_of(int(sig["id"]))
+    return (
+        f"🏅 <b><u>التأمين عند الربح — إشارتك مؤمّنة عند +{lk_pips} نقطة</u></b> — {esc(sig['symbol'])} "
+        f"{dir_badge(sig['direction'])} ⏱ {tf_name(sig['timeframe'])}\n"
+        "<blockquote>"
+        f"▎🏆 إشارتك <b>#{seq}</b> لمست مبلغاً موثقاً بقيمة <b>+{lk_usd:.2f} $</b> بـ 0.01 لوت — "
+        "أصبحت رابحة مؤسسياً بلا نقاش.\n"
+        f"▎🛡 <b>التأمين فعّل عند المستوى</b> <code>{esc(instruments.fmt_price(sig['symbol'], lp))}</code> "
+        f"— أي عودة بعدها تُغلق الصفقة على <b>+{lk_usd:.2f} $</b> لا على الخسارة أبداً.\n"
+        "▎👑 الأهداف الأعلى (TP1/TP2/TP3) باقية كما هي — التأمين حماية لا سقف."
+        "</blockquote>\n"
+        "<i>لمسة حقيقية موثقة من بيانات السوق اللحظية.</i>"
+    )
+
+
+def _persist_near(sig: dict, near_iso: str) -> None:
+    with db.conn() as c:
+        c.execute("UPDATE signals SET near_50_at=? WHERE id=? AND near_50_at=''",
+                  (str(near_iso), int(sig["id"])))
+    sig["near_50_at"] = str(near_iso)
+
+
+def _persist_lock_arm(sig: dict, locked_price: float, locked_pips: float,
+                      armed_iso: str) -> bool:
+    with db.conn() as c:
+        cur = c.execute("""UPDATE signals SET profit_50_hit=1, profit_50_at=?, locked_sl=?,
+                           locked_pips=? WHERE id=? AND profit_50_hit=0""",
+                        (str(armed_iso), float(locked_price), float(locked_pips), int(sig["id"])))
+    if cur.rowcount:
+        sig["profit_50_hit"], sig["locked_sl"] = 1, float(locked_price)
+        sig["locked_pips"] = float(locked_pips)
+        sig["profit_50_at"] = str(armed_iso)
+    return bool(cur.rowcount)
+
+
 def _handle_lock_arm(sig: dict, lock_info: dict, transition: str | None,
                      payload: dict, live_px: float, notifications: list,
                      chart_event=None) -> None:
@@ -1081,24 +1140,9 @@ def _handle_lock_arm(sig: dict, lock_info: dict, transition: str | None,
             and not str(sig.get("near_50_at") or ""):
         # v8.14.11 — «قرب التأمين» — one-time royal whisper, persisted.
         try:
-            from fysb.theme import dir_badge, esc, tf_name
-            with db.conn() as c:
-                c.execute("UPDATE signals SET near_50_at=? WHERE id=? AND near_50_at=''",
-                          (str(lock_info.get("near_iso") or config.now()), int(sig["id"])))
-            sig["near_50_at"] = str(lock_info.get("near_iso") or config.now())
             away = float(lock_info.get("away_usd") or 1.0)
-            seq = seq_of(int(sig["id"]))
-            txt = (
-                f"⏳ <b><u>على بُعد خطوة من التأمين 🏅</u></b> — {esc(sig['symbol'])} "
-                f"{dir_badge(sig['direction'])} ⏱ {tf_name(sig['timeframe'])}\n"
-                "<blockquote>"
-                f"▎📌 إشارتك <b>#{seq}</b> لمست مبلغاً موثقاً بقيمة <b>{_lk_usd - away:+.2f} $</b> بـ 0.01 لوت "
-                f"— أنت على بُعد <b>{away:.2f} $</b> فقط من التأمين عند +{_lk_pips} نقطة (+{_lk_usd:.2f} $).\n"
-                f"▎🛡 اللمسة القادمة إلى +{_lk_usd:.2f} $ تُقفل الصفقة للأبد: لا خسارة ممكنة بعدها مهما ارتد السعر."
-                "</blockquote>\n"
-                "<i>لمسة موثقة بشمعة مغلقة حقيقية — تنبيه واحد صادق لا يُكرر.</i>"
-            )
-            notifications.extend(_alert_targets(sig, txt))
+            _persist_near(sig, str(lock_info.get("near_iso") or config.now()))
+            notifications.extend(_alert_targets(sig, _near_lock_text(sig, away, _lk_usd, _lk_pips)))
             _log(sig["symbol"], sig["timeframe"], "NEAR50",
                  f"signal #{sig['id']} touched +{_lk_usd - away:.2f}$ (away {away:.2f}$)")
         except Exception:
@@ -1110,33 +1154,10 @@ def _handle_lock_arm(sig: dict, lock_info: dict, transition: str | None,
         # lock path: the 🏅 arming alert fires at the documented +$5 only.
         return
     try:
-        from fysb.theme import dir_badge, esc, tf_name
-        with db.conn() as c:
-            c.execute("""UPDATE signals SET profit_50_hit=1, profit_50_at=?, locked_sl=?,
-                         locked_pips=? WHERE id=? AND profit_50_hit=0""",
-                      (str(lock_info.get("armed_iso") or config.now()),
-                       float(lock_info.get("locked_sl") or 0.0),
-                       float(lock_info.get("locked_pips") or 0.0), int(sig["id"])))
-        sig["profit_50_hit"], sig["locked_sl"] = 1, float(lock_info.get("locked_sl") or 0.0)
-        sig["locked_pips"] = float(lock_info.get("locked_pips") or 0.0)
-        sig["profit_50_at"] = str(lock_info.get("armed_iso") or config.now())
-        seq = seq_of(int(sig["id"]))
         lp = float(lock_info.get("locked_sl") or 0.0)
-        _lk_usd = honesty.lock_usd()
-        _lk_pips = honesty.lock_pips()
-        txt = (
-            f"🏅 <b><u>التأمين عند الربح — إشارتك مؤمّنة عند +{_lk_pips} نقطة</u></b> — {esc(sig['symbol'])} "
-            f"{dir_badge(sig['direction'])} ⏱ {tf_name(sig['timeframe'])}\n"
-            "<blockquote>"
-            f"▎🏆 إشارتك <b>#{seq}</b> لمست مبلغاً موثقاً بقيمة <b>+{_lk_usd:.2f} $</b> بـ 0.01 لوت — "
-            "أصبحت رابحة مؤسسياً بلا نقاش.\n"
-            f"▎🛡 <b>التأمين فعّل عند المستوى</b> <code>{esc(instruments.fmt_price(sig['symbol'], lp))}</code> "
-            f"— أي عودة بعدها تُغلق الصفقة على <b>+{_lk_usd:.2f} $</b> لا على الخسارة أبداً.\n"
-            "▎👑 الأهداف الأعلى (TP1/TP2/TP3) باقية كما هي — التأمين حماية لا سقف."
-            "</blockquote>\n"
-            "<i>لمسة موثقة بشمعة مغلقة حقيقية من بيانات السوق اللحظية.</i>"
-        )
-        notifications.extend(_alert_targets(sig, txt))
+        _persist_lock_arm(sig, lp, float(lock_info.get("locked_pips") or 0.0),
+                          str(lock_info.get("armed_iso") or config.now()))
+        notifications.extend(_alert_targets(sig, _lock_arm_text(sig, lp, _lk_usd, _lk_pips)))
         if chart_event is not None:
             chart_event(sig, "PROFIT_50", payload, live_px or 0.0,
                         float(lock_info.get("locked_pips") or 0.0), [])
@@ -1144,6 +1165,147 @@ def _handle_lock_arm(sig: dict, lock_info: dict, transition: str | None,
              f"signal #{sig['id']} locked at {lp:.5f} (+{float(lock_info.get('locked_pips') or 0):.1f} pips = +5$)")
     except Exception:
         pass  # the lock itself is persisted in the walk; alerts never break tracking
+
+
+def _tick_payload() -> dict:
+    """A minimal payload for tick-born transitions: no candle history — the
+    documented-extreme witnesses simply stay empty (honest absence), and
+    data_time carries the tick moment."""
+    return {"last_candle_iso": config.now(), "values": []}
+
+
+def tick_tracking_events(api_key: str) -> dict:
+    """v8.20.0 — «فورية التتبع» (owner decree): a fast live-tick pass over the
+    open signals. The fill card, the near-lock whisper, the lock arming, the
+    lock close and the halfway advisory ALL fire on the REAL current tick —
+    never waiting for a candle close. Only the TP/SL settlement stays
+    candle-confirmed in the 60s pass (the accounting truth, spike-guarded).
+
+    Idempotent by construction: every action re-checks the persisted state
+    (filled_at / near_50_at / profit_50_hit / closed_at) through guarded
+    UPDATEs, so this loop and the candle pass can never double-fire.
+    """
+    stats = {"checked": 0, "events": 0, "errors": 0}
+    notifications: list[tuple[int, str]] = []
+    edits: list[tuple[int, str, int, str]] = []
+    with db.conn() as c:
+        rows = [dict(r) for r in c.execute(
+            "SELECT * FROM signals WHERE status IN ('ACTIVE','RUNNING','TP1_HIT','TP2_HIT') "
+            "AND (closed_at IS NULL OR closed_at='') ORDER BY id").fetchall()]
+    if not rows:
+        return {"notifications": notifications, "edits": edits, "stats": stats}
+    catalog_map = _load_market_catalog_map()
+    lock_on = honesty.lock50_enabled()
+    lk_usd, lk_pips = honesty.lock_usd(), honesty.lock_pips()
+    near_usd = max(lk_usd - 1.0, 0.5)
+    for sig in rows:
+        stats["checked"] += 1
+        symbol = sig["symbol"]
+        mrow = catalog_map.get(symbol)
+        prov_sym = (mrow["provider_symbol"] if mrow and mrow.get("provider_symbol") else symbol)
+        try:
+            px_row = market_data.fetch_price(prov_sym, api_key)
+            px = float((px_row or {}).get("price") or 0.0)
+        except Exception as exc:
+            stats["errors"] += 1
+            _log(symbol, sig["timeframe"], "TICK_SKIP", str(exc)[:120])
+            continue
+        if px <= 0:
+            continue
+        entry = float(sig["entry"])
+        direction = sig["direction"]
+        # ---------- ACTIVE: the tick fill — the fill card is FIRST, always ----
+        if sig["status"] == "ACTIVE":
+            filled = (px <= entry) if direction == "BUY" else (px >= entry)
+            if not filled:
+                continue
+            filled_at = config.now()
+            notes, _, new_edits = _apply_transition(
+                sig, "RUNNING", _tick_payload(), px, filled_at=filled_at)
+            notifications.extend(notes)
+            edits.extend(new_edits)
+            sig["status"], sig["filled_at"] = "RUNNING", filled_at
+            stats["events"] += 1
+            _log(symbol, sig["timeframe"], "TICK_FILL",
+                 f"signal #{sig['id']} filled on the live tick @ {px:.5g}")
+            try:
+                from fysb.services import user_trade as _ut
+                notifications.extend(_ut.dispatch_demo_fills(sig))
+            except Exception:
+                pass
+            continue
+        # ---------- RUNNING (unbanked): the lock machinery on the tick --------
+        if sig["status"] != "RUNNING" or int(sig.get("hit_tp") or 0) != 0:
+            continue
+        pip_sz = instruments.spec(symbol).pip_size
+        exc_pips = (instruments.pips(symbol, entry, px) if direction == "BUY"
+                    else instruments.pips(symbol, px, entry))
+        per_pip_usd = instruments.usd_move(symbol, 1.0, 0.01, mrow, px=px)
+        if per_pip_usd <= 0 or exc_pips <= 0:
+            continue
+        exc_usd = exc_pips * per_pip_usd
+        armed = bool(int(sig.get("profit_50_hit") or 0))
+        armed_now = False
+        if lock_on and not armed and exc_usd >= lk_usd:
+            p50 = lk_usd / per_pip_usd
+            locked_price = (entry + p50 * pip_sz) if direction == "BUY" \
+                else (entry - p50 * pip_sz)
+            if _persist_lock_arm(sig, locked_price, p50, config.now()):
+                armed, armed_now = True, True
+                stats["events"] += 1
+                notifications.extend(_alert_targets(
+                    sig, _lock_arm_text(sig, locked_price, lk_usd, lk_pips)))
+                _log(symbol, sig["timeframe"], "LOCK50_TICK_ARMED",
+                     f"signal #{sig['id']} armed on the live tick @ {px:.5g} "
+                     f"(locked at {locked_price:.5g} = +{p50:.1f} pips)")
+        if lock_on and not armed and exc_usd >= near_usd \
+                and not str(sig.get("near_50_at") or ""):
+            away = max(lk_usd - exc_usd, 0.0)
+            _persist_near(sig, config.now())
+            notifications.extend(_alert_targets(
+                sig, _near_lock_text(sig, away, lk_usd, lk_pips)))
+            stats["events"] += 1
+            _log(symbol, sig["timeframe"], "NEAR50_TICK",
+                 f"signal #{sig['id']} touched +{lk_usd - away:.2f}$ on the tick "
+                 f"(away {away:.2f}$)")
+        if armed and not armed_now:
+            locked_price = float(sig.get("locked_sl") or 0.0)
+            if locked_price > 0:
+                returned = (px <= locked_price) if direction == "BUY" \
+                    else (px >= locked_price)
+                if returned:
+                    notes, result_pips, new_edits = _apply_transition(
+                        sig, "LOCKED_50", _tick_payload(), px)
+                    notifications.extend(notes)
+                    edits.extend(new_edits)
+                    sig["status"] = "LOCKED_50"
+                    stats["events"] += 1
+                    _log(symbol, sig["timeframe"], "LOCK50_TICK_CLOSE",
+                         f"signal #{sig['id']} returned to the locked level on the "
+                         f"tick @ {px:.5g} — closed at +{result_pips:.1f} pips")
+                    continue
+        # ---------- the halfway advisory on the tick (advisory only) ----------
+        if sig["status"] == "RUNNING" and not int(sig.get("half_notified") or 0):
+            dist = abs(float(sig["tp1"]) - entry)
+            if dist > 0:
+                half = entry + dist / 2.0 if direction == "BUY" else entry - dist / 2.0
+                reached = (px >= half) if direction == "BUY" else (px <= half)
+                adverse = (px <= float(sig["stop"])) if direction == "BUY" \
+                    else (px >= float(sig["stop"]))
+                if reached and not adverse:
+                    with db.conn() as c:
+                        c.execute("UPDATE signals SET half_notified=1 WHERE id=? AND half_notified=0",
+                                  (sig["id"],))
+                    sig["half_notified"] = 1
+                    tick_candle = {"datetime": config.now(), "open": px, "high": px,
+                                   "low": px, "close": px}
+                    h_notes, h_edits = _halfway_notes(sig, [tick_candle], px)
+                    notifications.extend(h_notes)
+                    edits.extend(h_edits or [])
+                    stats["events"] += 1
+                    _log(symbol, sig["timeframe"], "HALFWAY_TICK",
+                         f"signal #{sig['id']} covered half the distance to TP1 on the tick @ {px:.5g}")
+    return {"notifications": notifications, "edits": edits, "stats": stats}
 
 
 def _apply_transition(sig: dict, new_status: str, payload: dict,

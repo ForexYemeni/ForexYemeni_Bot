@@ -317,13 +317,112 @@ class TestNativeAppOpener(DBTestCase):
                     self.assertNotIn("مرخص", src, f"{dirpath}/{f}")
 
 
+
+class TestSignowFlowAdvances(DBTestCase):
+    """v8.28.1 — THE owner report: «يتم اختيار نوع التداول ولكنه لا يفتح
+    الخطوة التالية في جميع الحسابات». Root cause: the panel router wiped
+    signow_draft on EVERY text press — but in the ALL-BOTTOM world the flow's
+    own stage buttons ARE text presses, so pick_style found no draft and
+    re-opened stage 1 forever. The draft now survives the flow's own keys."""
+
+    def _press(self, uid, label, user_data):
+        replies: list = []
+
+        async def reply_text(text, reply_markup=None, **kw):
+            replies.append({"text": text, "kb": reply_markup})
+            return SimpleNamespace(message_id=len(replies))
+
+        upd = type("U", (), {
+            "effective_user": type("Usr", (), {"id": uid,
+                                               "username": f"u{uid}",
+                                               "full_name": f"U{uid}"})(),
+            "effective_message": type("Msg", (), {
+                "text": label, "reply_text": staticmethod(reply_text),
+                "chat": type("C", (), {"id": uid})()})(),
+        })()
+        ctx = type("Cx", (), {"bot": type("B", (), {})(),
+                              "user_data": user_data})()
+        ok = _run(bottom_kb.handle_panel_text(upd, ctx))
+        page = replies[-1] if replies else None
+        return ok, page, ctx
+
+    @staticmethod
+    def _labels(kb_):
+        rows = getattr(kb_, "keyboard", None) or getattr(kb_, "inline_keyboard", None) or []
+        return [b.text for r in rows for b in r]
+
+    def test_50_user_signow_advances_through_text_presses(self):
+        from fysb.services import subscriptions as subs, users as users_svc
+        _seed_user(USER)
+        users_svc.ensure_user(SimpleNamespace(id=USER, username="uu", full_name="UU"))
+        subs.grant_subscription(USER, "vip")
+        bottom_kb._scope_maps["u"].clear()
+        bottom_kb._route_loaded = False
+
+        ud: dict = {}
+        ok1, page1, _ = self._press(USER, "⚡ إشارة الآن", ud)
+        self.assertTrue(ok1)
+        self.assertIn("المرحلة 1/4", page1["text"])
+        # the stage-1 card rides the bottom keyboard: the style labels are text keys
+        style = next(l for l in self._labels(page1["kb"])
+                     if "signowstyle" in (bottom_kb._resolve_route(USER, l) or ""))
+        ok2, page2, _ = self._press(USER, style, ud)
+        self.assertTrue(ok2)
+        self.assertIn("المرحلة 2/4", page2["text"], "the flow MUST advance — not re-open stage 1")
+        self.assertEqual((ud.get("signow_draft") or {}).get("stage"), "market")
+        # one more stage for depth: the symbol press advances to the timeframe stage
+        sym = next((l for l in self._labels(page2["kb"])
+                    if "signowsym" in (bottom_kb._resolve_route(USER, l) or "")), None)
+        if sym:
+            ok3, page3, _ = self._press(USER, sym, ud)
+            self.assertTrue(ok3)
+            self.assertEqual((ud.get("signow_draft") or {}).get("stage"), "tf")
+
+    def test_51_leaving_the_flow_clears_the_draft(self):
+        from fysb.services import subscriptions as subs, users as users_svc
+        _seed_user(USER)
+        users_svc.ensure_user(SimpleNamespace(id=USER, username="uu", full_name="UU"))
+        subs.grant_subscription(USER, "vip")
+        bottom_kb._scope_maps["u"].clear()
+        bottom_kb._route_loaded = False
+
+        ud: dict = {}
+        ok1, page1, _ = self._press(USER, "⚡ إشارة الآن", ud)
+        self.assertTrue(ok1)
+        self.assertIn("signow_draft", ud)
+        ok2, _, _ = self._press(USER, "🎧 الدعم والمساعدة", ud)
+        self.assertTrue(ok2)
+        self.assertNotIn("signow_draft", ud, "any OTHER panel key abandons the guided flow")
+
+    def test_52_admin_signow_advances_the_same_way(self):
+        from fysb.services import users as users_svc
+        _seed_user(ADMIN)
+        users_svc.ensure_user(SimpleNamespace(id=ADMIN, username="aa", full_name="AA"))
+        bottom_kb._scope_maps["a"].clear()
+        bottom_kb._route_loaded = False
+
+        ud: dict = {}
+        with patch.object(config, "ADMIN_ID", ADMIN):
+            ok1, page1, _ = self._press(ADMIN, "📡 الإشارات والمحرك", ud)   # static section → hub
+            self.assertTrue(ok1)
+            self.assertIn("⚡ إشارة الآن", self._labels(page1["kb"]))
+            ok2, page2, _ = self._press(ADMIN, "⚡ إشارة الآن", ud)
+            self.assertTrue(ok2)
+            self.assertIn("المرحلة 1/4", page2["text"])
+            style = next(l for l in self._labels(page2["kb"])
+                         if "signowstyle" in (bottom_kb._resolve_route(ADMIN, l) or ""))
+            ok3, page3, _ = self._press(ADMIN, style, ud)
+            self.assertTrue(ok3)
+            self.assertIn("المرحلة 2/4", page3["text"], "the admin flow MUST advance too")
+            self.assertEqual((ud.get("signow_draft") or {}).get("stage"), "market")
+
 class TestVersionAndSettings(DBTestCase):
     """The release plumbing."""
 
     def test_40_version_bumped(self):
-        self.assertEqual(config.VERSION, "8.28.0")
+        self.assertEqual(config.VERSION, "8.28.1")
         html = open("docs/admin/index.html", encoding="utf-8").read()
-        self.assertIn("8.28.0", html)
+        self.assertIn("8.28.1", html)
 
     def test_41_scope_map_settings_seeded(self):
         self.assertEqual(db.get_setting("user_reply_routes", "?"), "")

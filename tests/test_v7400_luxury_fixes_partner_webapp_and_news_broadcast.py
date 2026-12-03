@@ -59,10 +59,8 @@ def _fire_cb(data: str, uid: int, bot: _FakeBot | None = None):
     upd = SimpleNamespace(callback_query=q, effective_user=user, effective_chat=msg.chat)
     ctx = SimpleNamespace(bot=bot or _FakeBot(), user_data={}, chat_data={}, bot_data={}, application=None)
     asyncio.run(dispatcher.buttons(upd, ctx))
-    # v8.27.0 — admin pages deliver reply keyboards: routes live in the page map
-    from fysb.handlers import bottom_kb
-    btns = list(bottom_kb.last_page_map.values())
-    return captured["text"], btns
+    from tests.helpers import buttons_of, routes_of
+    return captured["text"], routes_of(captured["kb"], uid)
 
 
 @pytest.fixture

@@ -475,11 +475,27 @@ def _partner_nav(extra_rows: list | None = None, include_home: bool = True) -> I
 
 async def render_partner_start(update: Update, p: dict) -> None:
     """Called by /start and /menu when the user is an active partner — opens
-    ONLY the Partner Command Panel (regular user account is closed)."""
+    ONLY the Partner Command Panel (regular user account is closed).
+    v8.28.0 — the partner's menu rides the COLORED client keyboard (the
+    all-bottom decree covers partners too); the panel is also registered in
+    the p: route map, and the chat's Telegram menu button follows the live
+    app URL."""
     text, markup = await _build_partner_home(p)
+    from fysb.handlers.bottom_kb import reply_markup_from_inline, sync_menu_button
+    panel = None
+    try:
+        panel = reply_markup_from_inline(markup)
+    except Exception:
+        panel = None
     await update.effective_message.reply_text(
-        text, parse_mode="HTML", reply_markup=markup, disable_web_page_preview=True
+        text, parse_mode="HTML",
+        reply_markup=panel or markup, disable_web_page_preview=True
     )
+    # v8.28.0 — the chat's Telegram menu button follows the live app URL.
+    try:
+        await sync_menu_button(update.get_bot(), update.effective_user.id, "/", "📱 فتح التطبيق")
+    except Exception:
+        pass
 
 
 async def partner_command(update: Update, context: ContextTypes.DEFAULT_TYPE):

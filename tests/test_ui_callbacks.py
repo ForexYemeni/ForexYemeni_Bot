@@ -12,7 +12,8 @@ import unittest
 import asyncio
 
 from tests.helpers import (MockBot, MockContext, MockQuery, MockMessage,
-                           FakeUser, InaccessibleMock, page_for, page_markup_for)
+                           FakeUser, InaccessibleMock, page_for, page_markup_for,
+                           labels_of, routes_of)
 from fysb import db, config
 from fysb.handlers import dispatcher, common
 from fysb.services import users as users_service
@@ -357,7 +358,7 @@ class TestRoyalFixesV691(unittest.TestCase):
         self.assertIn("TRC20", text)
         self.assertIn("BEP20", text)
         markup = page_markup_for(q, ctx)
-        datas = [b.callback_data for row in markup.inline_keyboard for b in row]
+        datas = routes_of(markup, USER)
         self.assertIn("u:usdtpay:PRO:TRC20", datas, "TRC20 fast-lane button must be on the plan page")
         self.assertIn("u:usdtpay:PRO:BEP20", datas, "BEP20 fast-lane button must be on the plan page")
 

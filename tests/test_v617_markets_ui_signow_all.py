@@ -11,6 +11,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from tests.helpers import labels_of, routes_of, buttons_of
 from fysb import config, db
 from fysb.engines import signal_engine
 from fysb.handlers import dispatcher, signal_now
@@ -138,7 +139,7 @@ class TestV617Upgrade(unittest.TestCase):
         # Tap u:markets -> renders multi-toggle buttons (u:togmarket:<SYM>)
         text, markup, _, _ = _fire(2002, "u:markets")
         self.assertIn("أسواق إشاراتي", text)
-        cbs = [b.callback_data for row in markup.inline_keyboard for b in row]
+        cbs = routes_of(markup, 2002)   # v8.28.0 — shape-agnostic routes
         self.assertIn("u:togmarket:XAUUSD", cbs)
         self.assertIn("u:togmarket:BTCUSD", cbs)
 
@@ -188,7 +189,7 @@ class TestV617Upgrade(unittest.TestCase):
         start_text, start_kw = fake_msg.sent[-1]
         self.assertIn("باقتك الحالية", start_text)
         self.assertIn("إشارة الآن", start_text)
-        start_row1 = [b.callback_data for b in start_kw["reply_markup"].inline_keyboard[0]]
+        start_row1 = routes_of(start_kw["reply_markup"], 2002)[:2]
         self.assertEqual(start_row1, ["u:signow", "u:analytics"])
 
     # --- 4. Signal Now Stage 4/4 "ALL" ('جميع المنهجيات') + Watcher ---
@@ -200,9 +201,9 @@ class TestV617Upgrade(unittest.TestCase):
         text4, markup4, ctx, _ = _fire(2002, "u:signowtf:M15", ctx)
 
         self.assertIn("جميع المنهجيات", text4)
-        first_btn = markup4.inline_keyboard[0][0]
-        self.assertEqual(first_btn.callback_data, "u:signowstrat:ALL")
-        self.assertIn("جميع المنهجيات", first_btn.text)
+        btns4, routes4 = buttons_of(markup4), routes_of(markup4, 2002)
+        self.assertEqual(routes4[0], "u:signowstrat:ALL")
+        self.assertIn("جميع المنهجيات", btns4[0].text)
 
         # Pick ALL -> generate_signal receives full allowed strategies list (not ["ALL"])
         captured = {}

@@ -113,10 +113,10 @@ async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
     text = (update.effective_message.text or "").strip()
     ud = context.user_data
 
-    # ---------- v8.27.0 «الأزرار كلها سفلية»: the panel/router resolves FIRST ----------
+    # ---------- v8.28.0 «الأزرار كلها سفلية»: the ALL-SCOPES panel router FIRST ----------
     try:
         from fysb.handlers import bottom_kb as _bottom_kb
-        if await _bottom_kb.handle_admin_section_text(update, context):
+        if await _bottom_kb.handle_panel_text(update, context):
             return
     except Exception:
         pass  # the router never breaks the text flows

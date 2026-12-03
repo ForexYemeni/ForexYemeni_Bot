@@ -25,6 +25,21 @@ NEW_USER = 990020
 OLD_USER = 990021
 
 
+def _page_routes(kb, uid):
+    """v8.28.0 — shape-agnostic page routes: callback_data when the page kept
+    its honest inline delivery; the persisted text-route map when it rides the
+    bottom keyboard."""
+    from fysb.handlers import bottom_kb
+    rows = getattr(kb, "inline_keyboard", None) or []
+    if rows:
+        return [b.callback_data for row in rows for b in row
+                if getattr(b, "callback_data", None)]
+    out = []
+    for row in (getattr(kb, "keyboard", None) or []):
+        for b in row:
+            out.append(bottom_kb._resolve_route(uid, b.text) or b.text)
+    return out
+
 def _fire(cb_data: str, uid: int):
     captured = {"text": "", "kb": None}
 
@@ -49,13 +64,7 @@ def _fire(cb_data: str, uid: int):
     upd = SimpleNamespace(callback_query=q, effective_user=q.from_user, effective_chat=SimpleNamespace(id=uid))
     ctx = SimpleNamespace(user_data={}, bot_data={}, bot=SimpleNamespace())
     asyncio.run(dispatcher.buttons(upd, ctx))
-    datas = []
-    if captured["kb"] and getattr(captured["kb"], "inline_keyboard", None):
-        for row in captured["kb"].inline_keyboard:
-            for b in row:
-                if getattr(b, "callback_data", None):
-                    datas.append(b.callback_data)
-    return captured["text"], datas
+    return captured["text"], _page_routes(captured["kb"], uid)
 
 
 class TestV6230SignalHonestySlAndIsolation(unittest.TestCase):

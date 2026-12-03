@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 import tests.helpers  # noqa: E402,F401
+from tests.helpers import routes_of, buttons_of
 
 
 @pytest.fixture
@@ -61,13 +62,14 @@ def test_active_plan_highlighted_in_green_and_hides_payment_methods(env):
     # 1) u:plans highlights ONLY the active VIP plan in green ('success') and others in blue ('primary')
     txt, mk = _fire_user(uid, "u:plans")
     assert "[✅ باقتك المفعّلة]" in txt
-    plan_btns = [b for row in mk.inline_keyboard for b in row if (b.callback_data or "").startswith("u:planview:")]
+    pairs = list(zip(buttons_of(mk), routes_of(mk, uid)))   # v8.28.0 shape-agnostic
+    plan_btns = [(b, r) for b, r in pairs if "u:planview:" in r]
     assert len(plan_btns) >= 4
-    by_code = {b.callback_data.split(":")[-1].upper(): b for b in plan_btns}
-    assert by_code["VIP"].to_dict().get("style") == "success"
+    by_code = {r.split(":")[-1].upper(): b for b, r in plan_btns}
+    assert by_code["VIP"].style == "success"
     assert "باقتك المفعّلة الآن" in by_code["VIP"].text
     for other in ("FREE", "PRO", "ROYAL"):
-        assert by_code[other].to_dict().get("style") == "primary"
+        assert by_code[other].style == "primary"
     assert "ترقية إلى" in by_code["ROYAL"].text
 
     # 2) Opening active VIP plan shows luxury Membership Card with ZERO payment methods!
@@ -75,7 +77,7 @@ def test_active_plan_highlighted_in_green_and_hides_payment_methods(env):
     assert "بطاقة العضوية المفعّلة" in v_txt
     assert "مشترك ومفعّل بالفعل الآن" in v_txt
     assert "المحافظ الموثقة" not in v_txt
-    v_datas = [b.callback_data or "" for row in v_mk.inline_keyboard for b in row]
+    v_datas = routes_of(v_mk, uid)
     assert not any(d.startswith("u:usdtpay:") for d in v_datas)
     assert not any(d.startswith("u:starspay:") for d in v_datas)
     assert not any(d.startswith("u:requestplan:") for d in v_datas)
@@ -87,7 +89,7 @@ def test_active_plan_highlighted_in_green_and_hides_payment_methods(env):
     u_txt, u_mk = _fire_user(uid, "u:planview:ROYAL")
     assert "ترقية مؤسسية" in u_txt
     assert "المحافظ الموثقة" in u_txt
-    u_datas = [b.callback_data or "" for row in u_mk.inline_keyboard for b in row]
+    u_datas = routes_of(u_mk, uid)
     assert "u:usdtpay:ROYAL:TRC20" in u_datas
     assert any(d.startswith("u:applypromo:ROYAL") for d in u_datas)
 

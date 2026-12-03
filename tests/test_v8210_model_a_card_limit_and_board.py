@@ -318,9 +318,17 @@ def test_14_start_pins_the_board_user_and_admin(env):
     asyncio.run(common.start(upd, ctx))
     assert len(msg.replies) == 2
     assert isinstance(msg.replies[0]["markup"], ReplyKeyboardMarkup)
+    # v8.28.0 — «الأزرار كلها سفلية» للمستخدم: the colored user panel replaces
+    # the v8.21.0 command rows; the home card carries the same panel.
+    from fysb.handlers.bottom_kb import sync_user_panel_keys
+    sync_user_panel_keys(None)
     labels = [b.text for row in msg.replies[0]["markup"].keyboard for b in row]
-    assert labels == ["/menu", "/ping"]
-    assert isinstance(msg.replies[1]["markup"], InlineKeyboardMarkup)
+    assert "⚡ إشارة الآن" in labels and "💎 الباقات والاشتراك" in labels
+    assert "/menu" not in labels and "/ping" not in labels
+    assert msg.replies[0]["markup"].is_persistent
+    card_labels = [b.text for row in msg.replies[1]["markup"].keyboard for b in row]
+    assert "⚡ إشارة الآن" in card_labels
+    assert not isinstance(msg.replies[1]["markup"], InlineKeyboardMarkup)
 
     # ---- admin: the board opens the session, the card is the LAST reply
     from fysb.ui import update_emblem

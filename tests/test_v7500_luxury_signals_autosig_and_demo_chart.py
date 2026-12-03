@@ -105,14 +105,15 @@ def test_user_home_autosig_green_red_toggle_and_miniapp_sync(env):
     # Initially notifications=1 -> toggle turns OFF -> GREEN button appears
     asyncio.run(dispatcher.buttons(upd, ctx))
     assert users_svc.get_user(USER_UID)["notifications"] == 0
-    b_after_off = [b for r in captured["markup"].inline_keyboard for b in r if b.callback_data == "u:autosig_toggle"][0]
-    assert b_after_off.to_dict()["style"] == "success"
+    from tests.helpers import buttons_of
+    b_after_off = [b for b in buttons_of(captured["markup"]) if "تشغيل الإشارات التلقائية" in b.text][0]
+    assert b_after_off.style == "success"
 
     # Toggle again -> turns ON -> RED button appears
     asyncio.run(dispatcher.buttons(upd, ctx))
     assert users_svc.get_user(USER_UID)["notifications"] == 1
-    b_after_on = [b for r in captured["markup"].inline_keyboard for b in r if b.callback_data == "u:autosig_toggle"][0]
-    assert b_after_on.to_dict()["style"] == "danger"
+    b_after_on = [b for b in buttons_of(captured["markup"]) if "إيقاف الإشارات التلقائية" in b.text][0]
+    assert b_after_on.style == "danger"
 
     # 3. Mini App /api/user/auto-signals syncs the exact same DB column
     hdr = {"x-telegram-init-data": _make_init_data(USER_UID, "yemen_pro", "أحمد اليماني")}

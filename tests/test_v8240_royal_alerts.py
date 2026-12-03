@@ -83,6 +83,11 @@ class TestV8240RoyalAlerts(unittest.TestCase):
         config.ADMIN_ID = ADMIN
         db.init_db()
         _seed_users()
+        # A4 (v8.25.0) — the Mecca quiet deferral has its own dedicated file;
+        # these routing tests run in market hours by decree.
+        self._quiet = patch.object(background, "_in_mecca_quiet", lambda: False)
+        self._quiet.start()
+        self.addCleanup(self._quiet.stop)
         self.bot = _Bot()
         self.app = SimpleNamespace(bot=self.bot)
 

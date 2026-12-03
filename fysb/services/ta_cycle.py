@@ -59,8 +59,8 @@ _FINISHED = ("COMPLETED", "INVALIDATED", "EXPIRED", "CANCELLED")
 # channel (the owner's flood report). A cycle analysis may now start at most
 # once per _CYCLE_MIN_GAP_S, and any chat receives at most one cycle
 # ANALYSIS per _ANALYSIS_CHAT_GAP_S (short completion notices are exempt).
-_CYCLE_MIN_GAP_S = 300.0
-_ANALYSIS_CHAT_GAP_S = 240.0
+_CYCLE_MIN_GAP_S = 900.0   # v8.25.0 — 15-minute machine floor (was 300s)
+_ANALYSIS_CHAT_GAP_S = 900.0  # v8.25.0 — 15-minute per-chat floor (was 240s)
 _LAST_CYCLE_START: dict = {"t": 0.0}
 _LAST_ANALYSIS_SEND: dict[str, float] = {}
 

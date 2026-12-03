@@ -28,15 +28,18 @@ from fysb.services import users as users_service
 from fysb.theme import esc, tf_name
 from fysb.ui import keyboards as kb
 
+# v8.25.0 (A6) — the UNIFIED style law (matches theme.style_of_tf exactly):
+# SCALP=M1/M5 · INTRADAY=M15/M30/H1/H4 · SWING=D1/W1 — H1 is «يومي» in both
+# the manual flow and the AUTO engine's derived tag. No more overlap.
 STYLE_STAGES = [
-    ("SCALP", "⚡ سكالبينج — أطر سريعة (M1-M30)"),
+    ("SCALP", "⚡ سكالبينج — أطر سريعة (M1-M5)"),
     ("INTRADAY", "📈 يومي — أطر متوسطة (M15-H4)"),
-    ("SWING", "🧭 سوينج — أطر كبرى (H1-W1)"),
+    ("SWING", "🧭 سوينج — أطر كبرى (D1-W1)"),
 ]
 STYLE_TFS = {
-    "SCALP": ["M1", "M5", "M15", "M30"],
+    "SCALP": ["M1", "M5"],
     "INTRADAY": ["M15", "M30", "H1", "H4"],
-    "SWING": ["H1", "H4", "D1", "W1"],
+    "SWING": ["D1", "W1"],
 }
 STYLE_AR = {"SCALP": "سكالبينج", "INTRADAY": "يومي", "SWING": "سوينج"}
 WATCH_PERIODS = [15, 30, 60, 180, 360]

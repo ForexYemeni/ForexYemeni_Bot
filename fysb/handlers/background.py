@@ -200,8 +200,9 @@ def _armed_scan_timeframes() -> list[str]:
                         ch_tfs.add(x)
         except Exception:
             ch_tfs = set()
-    if raw in ("", "ALL", "M15,H1"):        # v8.23.0 — legacy default upgrades to ALL
-        wanted = list(_CANON)
+    if raw in ("", "ALL"):                  # v8.25.0 (A3): the one-time migration
+        wanted = list(_CANON)               # upgrades the stored legacy default;
+                                            # an explicit M15,H1 is now SACRED
     else:
         wanted = [x.strip().upper() for x in raw.split(",") if x.strip()]
     tfs = [tf for tf in wanted if not enabled or tf in enabled]
@@ -312,6 +313,68 @@ async def _deliver_engine_signal(result: dict, sig: dict, app, bot_send) -> dict
             "auto_executed": 0, "breaker_hold": True}
 
 
+_TF_SECONDS = {"M1": 60, "M5": 300, "M15": 900, "M30": 1800,
+               "H1": 3600, "H4": 14400, "D1": 86400, "W1": 604800}
+_SCAN_BUCKETS: dict[tuple[str, str], int] = {}
+_EMIT_AT: dict[str, float] = {}
+_SCAN_PRIORITY = ("H1", "M15", "M30", "H4", "D1", "W1", "M5", "M1")
+_SCAN_MAX_PER_CYCLE = 120          # the provider budget guard per 600s cycle
+_FAST_TFS = ("M1", "M5")
+
+
+def _scan_due_sync(markets: list[dict], tfs: list[str], fast_markets: list[str]) -> list[tuple[str, str]]:
+    """v8.25.0 (A1) — «مسح إغلاق الشمعة»: a (symbol, TF) pair is due ONLY when
+    its closed-candle bucket has changed since the last scan — an M15 candle
+    closes every 15 minutes, so scanning it every 600s cycle still fires at
+    most once per closed candle. M1/M5 (the fast lane) scan ONLY the admin's
+    fast-market list (default: gold) — every other market still gets them
+    instantly via channels/watchers/Signal-Now. Ordered by the measured
+    priority (H1/M15/M30 first), capped per cycle to protect the providers."""
+    now = time.time()
+    fast_set = {m.strip().upper() for m in (fast_markets or []) if m.strip()}
+    wanted: list[tuple[str, str]] = []
+    for tf in tfs:
+        sec = _TF_SECONDS.get(tf, 900)
+        bucket = int(now // sec)
+        for m in markets:
+            sym = m["symbol"]
+            if tf in _FAST_TFS and sym.upper() not in fast_set:
+                continue
+            key = (sym, tf)
+            if _SCAN_BUCKETS.get(key) != bucket:
+                wanted.append((sym, tf))
+    wanted.sort(key=lambda p: (_SCAN_PRIORITY.index(p[1]) if p[1] in _SCAN_PRIORITY else 99, p[0]))
+    return wanted[:_SCAN_MAX_PER_CYCLE]
+
+
+def _scan_mark_done(sym: str, tf: str, ok: bool = True) -> None:
+    """Mark the (sym, tf) candle bucket consumed — an ERROR keeps the pair due
+    for the next tick (an honest retry), a scan consumes its candle forever."""
+    if not ok:
+        return
+    sec = _TF_SECONDS.get(tf, 900)
+    _SCAN_BUCKETS[(sym, tf)] = int(time.time() // sec)
+
+
+def _cross_tf_blocked(sym: str, cooldown_min: float) -> bool:
+    """v8.25.0 (A2) — one market, one story: a market that just emitted on one
+    timeframe stays silent on the others for the cooldown window (default 60
+    minutes) — no three parallel cards for the same market in one cycle."""
+    if cooldown_min <= 0:
+        return False
+    last = _EMIT_AT.get(sym, 0.0)
+    return last > 0 and (time.time() - last) < cooldown_min * 60.0
+
+
+def _mark_emit(sym: str) -> None:
+    _EMIT_AT[sym] = time.time()
+
+
+def reset_scan_state_for_tests() -> None:
+    _SCAN_BUCKETS.clear()
+    _EMIT_AT.clear()
+
+
 async def market_engine_loop(app):
     """Signal-only scanner — real data, honest rejections, never places orders.
 
@@ -367,70 +430,81 @@ async def market_engine_loop(app):
                     and await afn.run(db.get_setting, "signal_push_enabled", "1") == "1":
                 markets = await afn.run(_armed_market_rows)
                 scan_tfs = await afn.run(_armed_scan_timeframes)
+                fast_markets = [x.strip().upper() for x in
+                                (db.get_setting("engine_fast_markets", "XAUUSD") or "").split(",") if x.strip()]
+                cooldown_min = await afn.run(db.get_setting_float, "engine_cross_tf_cooldown_min", 60.0)
+                due_pairs = await afn.run(_scan_due_sync, markets, scan_tfs, fast_markets)
                 iter_results: list[dict] = []
-                for m in markets:
-                    for tf in scan_tfs:
-                        try:
-                            result = await asyncio.to_thread(generate_signal, m["symbol"], tf)
-                            iter_results.append({"symbol": m["symbol"], "tf": tf,
-                                                 "status": str(result.get("status") or "ERROR"),
-                                                 "reason": str(result.get("reason") or "")})
-                            if result["status"] == "SIGNAL_CREATED":
-                                sig = await afn.run(_signal_row_by_id, result["signal_id"])
-                                if sig:
-                                    # v8.22.0 — breaker-held signals go
-                                    # channels-only (users' feed held).
-                                    stats = await _deliver_engine_signal(result, dict(sig), app, bot_send)
-                                    log.info("auto signal #%s (%s %s) emitted: %s",
-                                             result["signal_id"], m["symbol"], tf, stats)
-                                    if await afn.run(admin_accepts_market, m["symbol"]):
-                                        try:
-                                            from fysb.engines.tracker import seq_of
-                                            from fysb.ui.cards import render_signal_card
-                                            mrow = await afn.run(_market_row, m["symbol"])
-                                            seq = await afn.run(seq_of, result["signal_id"])
-                                            card = render_signal_card(
-                                                dict(sig), user_view=False,
-                                                row=dict(mrow) if mrow else None)
-                                            card += (f"\n\n<blockquote>📡 <b>إشارة آلية جديدة #{seq}"
-                                                     f" ({m['symbol']} · {tf}) — جودة {result.get('score')}/100</b>\n"
-                                                     f"▎📤 التسليم: {stats['sent']} مستلم"
-                                                     f" · قنوات: {stats.get('channels_sent', 0)}"
-                                                     f" · تجاوز الحد: {stats.get('skipped_quota', 0)}"
-                                                     f" · فشل: {stats.get('failed', 0)}</blockquote>")
-                                            admin_msg = await app.bot.send_message(config.ADMIN_ID, card, parse_mode="HTML")
-                                            # v6.24.0 (#4): pin Admin message_id for live tracker edits!
-                                            await afn.run(_pin_admin_delivery, result["signal_id"], admin_msg)
-                                            # v6.26.0 (#13): auto zero-cost institutional signal chart PNG
-                                            from fysb.ui import charts as _charts
-                                            if await afn.run(_charts.charts_enabled):
-                                                from fysb.handlers.user_pages import _build_signal_chart_png
-                                                png_b, _ = await asyncio.to_thread(_build_signal_chart_png, dict(sig), False)
-                                                if png_b:
-                                                    import io as _io
-                                                    await app.bot.send_photo(
-                                                        chat_id=config.ADMIN_ID,
-                                                        photo=_io.BytesIO(png_b),
-                                                        caption=f"📊 شارت الإشارة الآلية #{seq} · <b>{m['symbol']}</b> {sig['direction']} ({tf})",
-                                                        parse_mode="HTML",
-                                                    )
-                                        except Exception:
-                                            pass
-                                # v6.24.0 (#6): deliver companion FREE-tier pick if one was created
-                                free_sid = result.get("free_fallback_signal_id")
-                                if free_sid:
-                                    free_sig = await afn.run(_signal_row_by_id, free_sid)
-                                    if free_sig:
-                                        f_stats = await emit_to_users(
-                                            dict(free_sig), bot_send, bot=app.bot, include_channels=False
-                                        )
-                                        log.info("free companion signal #%s (%s %s): %s",
-                                                 free_sid, m["symbol"], tf, f_stats)
-                        except Exception as e:
-                            iter_results.append({"symbol": m["symbol"], "tf": tf,
-                                                 "status": "ERROR", "reason": type(e).__name__})
-                            log.warning("engine scan failed for %s %s: %s", m["symbol"], tf, type(e).__name__)
-                        await asyncio.sleep(config.MARKET_SYMBOL_DELAY_SECONDS)
+                emitted_this_cycle: set[str] = set()
+                for sym, tf in due_pairs:
+                    if sym in emitted_this_cycle or _cross_tf_blocked(sym, cooldown_min):
+                        continue
+                    try:
+                        result = await asyncio.to_thread(generate_signal, sym, tf)
+                        ok = str(result.get("status") or "") != "ERROR"
+                        await afn.run(_scan_mark_done, sym, tf, ok)
+                        if result["status"] == "SIGNAL_CREATED":
+                            emitted_this_cycle.add(sym)
+                            await afn.run(_mark_emit, sym)
+                        iter_results.append({"symbol": sym, "tf": tf,
+                                             "status": str(result.get("status") or "ERROR"),
+                                             "reason": str(result.get("reason") or "")})
+                        if result["status"] == "SIGNAL_CREATED":
+                            sig = await afn.run(_signal_row_by_id, result["signal_id"])
+                            if sig:
+                                # v8.22.0 — breaker-held signals go
+                                # channels-only (users' feed held).
+                                stats = await _deliver_engine_signal(result, dict(sig), app, bot_send)
+                                log.info("auto signal #%s (%s %s) emitted: %s",
+                                         result["signal_id"], sym, tf, stats)
+                                if await afn.run(admin_accepts_market, sym):
+                                    try:
+                                        from fysb.engines.tracker import seq_of
+                                        from fysb.ui.cards import render_signal_card
+                                        mrow = await afn.run(_market_row, sym)
+                                        seq = await afn.run(seq_of, result["signal_id"])
+                                        card = render_signal_card(
+                                            dict(sig), user_view=False,
+                                            row=dict(mrow) if mrow else None)
+                                        card += (f"\n\n<blockquote>📡 <b>إشارة آلية جديدة #{seq}"
+                                                 f" ({sym} · {tf}) — جودة {result.get('score')}/100</b>\n"
+                                                 f"▎📤 التسليم: {stats['sent']} مستلم"
+                                                 f" · قنوات: {stats.get('channels_sent', 0)}"
+                                                 f" · تجاوز الحد: {stats.get('skipped_quota', 0)}"
+                                                 f" · فشل: {stats.get('failed', 0)}</blockquote>")
+                                        admin_msg = await app.bot.send_message(config.ADMIN_ID, card, parse_mode="HTML")
+                                        # v6.24.0 (#4): pin Admin message_id for live tracker edits!
+                                        await afn.run(_pin_admin_delivery, result["signal_id"], admin_msg)
+                                        # v6.26.0 (#13): auto zero-cost institutional signal chart PNG
+                                        from fysb.ui import charts as _charts
+                                        if await afn.run(_charts.charts_enabled):
+                                            from fysb.handlers.user_pages import _build_signal_chart_png
+                                            png_b, _ = await asyncio.to_thread(_build_signal_chart_png, dict(sig), False)
+                                            if png_b:
+                                                import io as _io
+                                                await app.bot.send_photo(
+                                                    chat_id=config.ADMIN_ID,
+                                                    photo=_io.BytesIO(png_b),
+                                                    caption=f"📊 شارت الإشارة الآلية #{seq} · <b>{sym}</b> {sig['direction']} ({tf})",
+                                                    parse_mode="HTML",
+                                                )
+                                    except Exception:
+                                        pass
+                            # v6.24.0 (#6): deliver companion FREE-tier pick if one was created
+                            free_sid = result.get("free_fallback_signal_id")
+                            if free_sid:
+                                free_sig = await afn.run(_signal_row_by_id, free_sid)
+                                if free_sig:
+                                    f_stats = await emit_to_users(
+                                        dict(free_sig), bot_send, bot=app.bot, include_channels=False
+                                    )
+                                    log.info("free companion signal #%s (%s %s): %s",
+                                             free_sid, sym, tf, f_stats)
+                    except Exception as e:
+                        iter_results.append({"symbol": sym, "tf": tf,
+                                             "status": "ERROR", "reason": type(e).__name__})
+                        log.warning("engine scan failed for %s %s: %s", sym, tf, type(e).__name__)
+                    await asyncio.sleep(config.MARKET_SYMBOL_DELAY_SECONDS)
                 # v8.11.0 (P4): end-of-cycle silence evaluation — two consecutive
                 # fully-blocked cycles raise ONE rate-limited admin card with the
                 # real gate reasons; a later productive cycle sends ONE recovery
@@ -956,6 +1030,13 @@ async def tick_alert_loop(app):
         await asyncio.sleep(20)
 
 
+def _in_mecca_quiet() -> bool:
+    """v8.25.0 (A4) — 01:00–07:59 Mecca: the alerts quiet window (the same law
+    as the channels' quiet hours)."""
+    from fysb.handlers.admin_channels import in_quiet_hours
+    return in_quiet_hours()
+
+
 def _alerts_user_ids() -> list[int]:
     with db.conn() as c:
         return [r["user_id"] for r in c.execute(
@@ -1051,8 +1132,19 @@ async def alerts_tick_once(app, *, first_pass: bool = False) -> list[str]:
             last = last.replace(tzinfo=timezone.utc)
     except ValueError:
         last = now - timedelta(minutes=1)
-    db.set_setting("alerts_last_check", now.isoformat())
+    from fysb.services import market_clock as _mclk
     events = await afn.run(_clock.due_market_events, last, now)
+    # v8.25.0 (A4) — «حترام صمت الفجر بصدق»: during the quiet window pending
+    # honours are NOT sent and the cursor HOLDS at the earliest pending event
+    # (it never skips them), so they deliver right after 07:59 Mecca with
+    # their REAL occurrence time on the card. Quiet without pending events
+    # advances the cursor normally.
+    if ((db.get_setting("alerts_respect_quiet", "1") or "1") == "1"
+            and events and await afn.run(_in_mecca_quiet)):
+        earliest = min(e["moment_utc"] for e in events)
+        db.set_setting("alerts_last_check", min(earliest, now).isoformat())
+        return []
+    db.set_setting("alerts_last_check", now.isoformat())
     for ev in events:
         if (db.get_setting(f"alert_ev_{ev['code']}", "1") or "1") != "1":
             continue
@@ -1258,6 +1350,18 @@ async def scheduled_charts_loop(app):
     from fysb.ui import keyboards as _kb
 
     last_sent_ts = 0.0
+    _chart_state: dict[int, tuple] = {}      # sig_id -> (tf_bucket, status, proof, pips_band)
+
+    def _chart_key(sig: dict, b: dict, tf: str) -> tuple:
+        """v8.25.0 — the flood killer: a periodic chart re-sends ONLY when the
+        world actually changed — a new closed candle of the signal's OWN
+        timeframe, a status/proof flip, or a real ≥15-pip drift. Identical
+        cards for a static D1 candle every 5 minutes are mechanically dead."""
+        sec = _TF_SECONDS.get((sig.get("timeframe") or "H1").upper(), 3600)
+        bucket = int(_time.time() // sec)
+        return (bucket, str(sig.get("status") or ""), bool(b.get("is_proof")),
+                int(float(b.get("pips") or 0.0) // 15))
+
     while True:
         try:
             sched_min = await afn.run(db.get_setting_int, "chart_schedule_minutes", 0)
@@ -1278,6 +1382,10 @@ async def scheduled_charts_loop(app):
                             # Auto-upgrade to proof banner if live floating profit >= +20 pips
                             if b["pips"] >= 20.0 and not b["is_proof"]:
                                 b = await asyncio.to_thread(build_signal_chart_bundle, sig, True)
+                            key = _chart_key(sig, b, sig.get("timeframe") or "H1")
+                            if _chart_state.get(sig["id"]) == key:
+                                continue          # nothing real changed — silence beats spam
+                            _chart_state[sig["id"]] = key
                             cap = (
                                 f"📊 <b><u>تحديث شارت دوري (كل {sched_min}د) — {esc(sig['symbol'])} {sig['direction']}</u></b>\n"
                                 f"▎⏱ {esc(sig['timeframe'])} · 🧠 {esc(sig['strategy'])}\n"
@@ -1492,6 +1600,18 @@ async def auto_digest_loop(app):
         await asyncio.sleep(1800)
 
 
+def _migrate_scan_tfs_one_time() -> None:
+    """v8.25.0 (A3) — the honest migration: the STORED legacy default M15,H1
+    (never admin-touched) upgrades to ALL exactly once; after that, ANY value
+    — including a deliberate M15,H1 — is respected literally. No more hijack."""
+    if (db.get_setting("scan_tf_migrated_v825", "") or "") == "1":
+        return
+    raw = (db.get_setting("engine_scan_timeframes", "ALL") or "").strip().upper()
+    if raw == "M15,H1":
+        db.set_setting("engine_scan_timeframes", "ALL")
+    db.set_setting("scan_tf_migrated_v825", "1")
+
+
 async def post_init(app):
     global _TASKS
     # v6.8.2: pre-warm the PostgreSQL pool in a worker thread so the FIRST
@@ -1502,6 +1622,10 @@ async def post_init(app):
             await asyncio.to_thread(_warm_pg)
         except Exception:
             log.warning("pg pool warm-up skipped (will self-heal on demand)")
+    try:
+        await afn.run(_migrate_scan_tfs_one_time)
+    except Exception:
+        log.exception("scan-tf migration skipped (will retry next boot)")
     from fysb.engines.crypto_ws import crypto_ws_loop
     _TASKS = [
         asyncio.create_task(market_engine_loop(app), name="fysb-market-engine"),

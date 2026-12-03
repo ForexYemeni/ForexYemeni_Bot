@@ -164,7 +164,7 @@ def main() -> int:
         app.add_handler(MessageHandler(_PRIV & (filters.VIDEO | filters.AUDIO | filters.VOICE | filters.Document.ALL), inputs.on_media))
         app.add_handler(MessageHandler(_PRIV & filters.TEXT & ~filters.COMMAND, inputs.on_text))
         app.add_error_handler(error_handler)
-        log.info("%s | %s | %s — starting (handlers registered: /start /menu /ping /update /admin /backup /btnfail /fix /probe + callbacks + guard-tripwire + text/photo)",
+        log.info("%s | %s | %s — starting (handlers registered: /start /menu /ping /update /admin /backup /btnfail /fix /probe + callbacks + guard-tripwire + text/photo + bottom-kb router)",
                  config.BRAND, config.BUILD_NAME, config.VERSION)
         # v8.14.14 — «الحرس الملكي»: allowed_updates=Update.ALL_TYPES is
         # RE-ASSERTED on every single poll. If anything ever pinned a restricted

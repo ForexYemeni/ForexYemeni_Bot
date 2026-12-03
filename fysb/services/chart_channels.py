@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import io
 import re
+from datetime import datetime, timedelta, timezone
 from typing import Iterable
 
 from fysb import config, db, instruments
@@ -248,7 +249,10 @@ def available_markets() -> list[str]:
 
 
 def matching_channels(symbol: str, *, mode: str = "schedule") -> list[dict]:
-    """Return enabled chart-only channels configured for `symbol` and `mode`."""
+    """Return enabled chart-only channels configured for `symbol` and `mode`.
+    v8.25.0 — the flood killer (2): a schedule-mode channel with a fresh
+    last_sent (≤10 min) is skipped — one chart per channel per 10 minutes,
+    machine-level, regardless of how many signals match its markets."""
     flag_map = {
         "signal": "send_on_signal",
         "tracking": "send_on_tracking",
@@ -257,10 +261,22 @@ def matching_channels(symbol: str, *, mode: str = "schedule") -> list[dict]:
     }
     flag_col = flag_map.get(mode, "send_on_schedule")
     out: list[dict] = []
+    now = datetime.now(timezone.utc)
     for ch in list_channels(only_enabled=True):
         if int(ch.get(flag_col) or 0) != 1:
             continue
         if market_matches(ch.get("markets") or "ALL", symbol):
+            if mode == "schedule":
+                try:
+                    ls = str(ch.get("last_sent") or "")
+                    if ls:
+                        last_dt = datetime.fromisoformat(ls)
+                        if last_dt.tzinfo is None:
+                            last_dt = last_dt.replace(tzinfo=timezone.utc)
+                        if now - last_dt < timedelta(minutes=10):
+                            continue
+                except Exception:
+                    pass
             out.append(ch)
     return out
 

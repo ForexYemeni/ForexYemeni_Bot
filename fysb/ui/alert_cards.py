@@ -99,8 +99,12 @@ def render_market_alert_card(*, kind: str = "open", headline: str, center: str =
     f_body_lines = _load_font(21, "reg")
     for ln in body_lines:
         for piece in _wrap(draw, ln, f_body_lines, W - 96):
+            if y > H - 130:                       # v8.25.0 (A5): never collide with the footer
+                break
             draw.text((28, y), _ar(piece), fill=TEXT_LIGHT, font=f_body_lines)
             y += 32
+        if y > H - 130:
+            break
         y += 6
 
     if footer:

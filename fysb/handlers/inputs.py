@@ -113,6 +113,14 @@ async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
     text = (update.effective_message.text or "").strip()
     ud = context.user_data
 
+    # ---------- v8.25.0 «اللوحة الملكية السفلية»: the section keys route FIRST ----------
+    try:
+        from fysb.handlers.bottom_kb import handle_admin_section_text
+        if await handle_admin_section_text(update, context):
+            return
+    except Exception:
+        pass  # the router never breaks the text flows
+
     # ---------- v7.7.2 Native Telegram Royal Auto-Bridge (User & Admin Guided Flows) ----------
     if ud.get("bridge_draft") or ud.get("admin_bridge_input"):
         from fysb.handlers import auto_bridge_bot

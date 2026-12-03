@@ -163,9 +163,19 @@ def test_scan_defaults_to_every_catalog_timeframe(env):
 
 
 def test_scan_legacy_default_upgrades_to_all(env):
+    # A3 (v8.25.0) — the honest two-phase law: the STORED v8.22 default
+    # upgrades exactly ONCE at boot; afterwards an explicit M15,H1 is SACRED.
+    from fysb.handlers.background import _migrate_scan_tfs_one_time
+    db.set_setting("scan_tf_migrated_v825", "")
     db.set_setting("engine_scan_timeframes", "M15,H1")     # the v8.22 stored default
     _enable_catalog("M1", "M5", "M30", "H4", "D1", "W1")
+    _migrate_scan_tfs_one_time()
+    assert db.get_setting("engine_scan_timeframes", "") == "ALL"
     assert _armed_scan_timeframes() == ["M1", "M5", "M15", "M30", "H1", "H4", "D1", "W1"]
+    # phase 2: after the one-time migration the admin's explicit choice is sacred
+    db.set_setting("scan_tf_migrated_v825", "1")
+    db.set_setting("engine_scan_timeframes", "M15,H1")
+    assert _armed_scan_timeframes() == ["M15", "H1"]
 
 
 def test_scan_explicit_custom_setting_still_narrows(env):

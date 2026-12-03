@@ -85,6 +85,10 @@ def _mk_q(uid: int, data: str = ""):
 def _btns(markup) -> dict[str, str]:
     if not markup:
         return {}
+    # v8.27.0 — reply-keyboard pages: routes from the page map (data → label)
+    if getattr(markup, "inline_keyboard", None) is None:
+        from fysb.handlers import bottom_kb
+        return {d: t for t, d in bottom_kb.last_page_map.items()}
     return {(b.callback_data or ""): b.text for row in markup.inline_keyboard for b in row}
 
 

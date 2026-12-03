@@ -131,37 +131,100 @@ class TestBottomKeyboard(DBTestCase):
         self.assertEqual(len(wa), 1)
         self.assertIn("فتح لوحة الإدارة", wa[0].text)
 
-    def test_03_router_consumes_section_text(self):
+    def test_03_router_rides_dispatcher_buttons(self):
+        """v8.27.0 — the panel keys carry the EXACT inline callback_data and
+        dispatch through the SAME dispatcher.buttons pipeline (receipt + armor
+        + feedback + budget) — zero special-casing."""
         _seed_admin()
+        seen = {}
 
-        async def fake_admin_stats(q, uid, context, bot):
-            fake_admin_stats.seen = uid
+        async def fake_stats(q, uid, context, bot):
+            seen["uid"] = uid
+            seen["data"] = q.data
 
         async def fake_reply(text, markup=None, **kw):
-            fake_reply.got = text
             return SimpleNamespace(message_id=55)
 
-        async def fake_send(chat_id, text, **kw):
-            return SimpleNamespace(message_id=56)
-
-        fake_admin_stats.seen = None
-        fake_reply.got = ""
-        msg = SimpleNamespace(text="📊 لوحة المعلومات", reply_text=fake_reply)
+        msg = SimpleNamespace(text="📊 لوحة المعلومات", reply_text=fake_reply,
+                              chat=SimpleNamespace(id=ADMIN))
         upd = SimpleNamespace(effective_user=SimpleNamespace(id=ADMIN), effective_message=msg)
-        ctx = SimpleNamespace(bot=SimpleNamespace(send_message=fake_send), user_data={})
+        ctx = SimpleNamespace(bot=SimpleNamespace(), user_data={})
         with patch.object(config, "ADMIN_ID", ADMIN), \
-             patch.object(dispatcher.admin_core, "admin_stats", fake_admin_stats):
+             patch.object(dispatcher.admin_core, "admin_stats", fake_stats):
             self.assertTrue(_run(bottom_kb.handle_admin_section_text(upd, ctx)))
-            self.assertEqual(fake_admin_stats.seen, ADMIN)
-        # the hub route rides the SAME builder contract (render → reply_text)
-        fake_admin_stats.seen = None
-        msg2 = SimpleNamespace(text="📡 الإشارات والمحرك", reply_text=fake_reply)
-        upd2 = SimpleNamespace(effective_user=SimpleNamespace(id=ADMIN), effective_message=msg2)
-        ctx2 = SimpleNamespace(bot=SimpleNamespace(send_message=fake_send), user_data={})
+        self.assertEqual(seen["uid"], ADMIN)
+        self.assertEqual(seen["data"], "a:stats")          # the inline twin's data
+        # the section callback_data == the inline admin_menu twins (full parity)
+        menu = kb.admin_menu()
+        inline_data = {b.callback_data for row in menu.inline_keyboard for b in row
+                       if getattr(b, "callback_data", None)}
+        for _, data, _s in bottom_kb.SECTIONS:
+            self.assertIn(data, inline_data)
+
+    def test_03b_converted_page_key_routes_identically(self):
+        """A converted hub page's label routes to the SAME callback_data the
+        inline button carried — the route map is the bridge."""
+        _seed_admin()
+        seen = {}
+
+        async def fake_reply(text, markup=None, **kw):
+            return SimpleNamespace(message_id=55)
+
+        hub = kb.admin_hub_trading()
+        conv = bottom_kb.reply_markup_from_inline(hub)
+        self.assertIsNotNone(conv)
+        # every inline callback_data is registered
+        for row in hub.inline_keyboard:
+            for b in row:
+                if getattr(b, "callback_data", None):
+                    self.assertEqual(bottom_kb._route_map.get(b.text), b.callback_data)
+        # pressing a converted label dispatches with the SAME data
+        seen.clear()
+
+        async def fake_render(q, text, markup=None, bot=None, force_new=False):
+            seen["data"] = q.data
+            return SimpleNamespace(message_id=1)
+
+        target_text = hub.inline_keyboard[2][0].text           # a real hub key
+        msg = SimpleNamespace(text=target_text, reply_text=fake_reply,
+                              chat=SimpleNamespace(id=ADMIN))
+        upd = SimpleNamespace(effective_user=SimpleNamespace(id=ADMIN), effective_message=msg)
+        ctx = SimpleNamespace(bot=SimpleNamespace(), user_data={})
         with patch.object(config, "ADMIN_ID", ADMIN), \
-             patch.object(kb, "ADMIN_HUBS", {"trading": ("TRADING HUB", lambda: kb.InlineKeyboardMarkup([]))}):
-            self.assertTrue(_run(bottom_kb.handle_admin_section_text(upd2, ctx2)))
-            self.assertIn("TRADING HUB", fake_reply.got)
+             patch.object(dispatcher, "_route_admin", fake_render):
+            self.assertTrue(_run(bottom_kb.handle_admin_section_text(upd, ctx)))
+        self.assertEqual(seen["data"], bottom_kb._route_map[target_text])
+
+    def test_03c_route_map_survives_restart(self):
+        """The persisted map reloads from the DB — the keyboard shown before a
+        restart keeps routing after it."""
+        _seed_admin()
+        bottom_kb.reply_markup_from_inline(kb.admin_hub_trading())
+        stored = db.get_setting("admin_reply_routes", "")
+        self.assertIn("⚡ إشارة الآن", stored)
+        bottom_kb._route_map.clear()
+        bottom_kb._route_loaded = False
+        bottom_kb._load_route_map_sync()
+        self.assertEqual(bottom_kb._route_map.get("⚡ إشارة الآن"), "a:signow")
+
+    def test_03d_render_converts_admin_only(self):
+        """render's conversion: a:* pages deliver the same-shape reply keyboard;
+        a:home delivers the MAIN panel (+ the update row); u:* stays inline."""
+        from fysb.handlers import common as _common
+        hub = kb.admin_hub_trading()
+        out = _common._admin_reply_conversion(SimpleNamespace(data="a:hub:trading"), hub)
+        self.assertNotIsInstance(out, kb.InlineKeyboardMarkup)
+        self.assertTrue(out.is_persistent)
+        self.assertEqual([b.text for row in out.keyboard for b in row],
+                         [b.text for row in hub.inline_keyboard for b in row])
+        home = _common._admin_reply_conversion(SimpleNamespace(data="a:home"),
+                                               kb.admin_menu("v9.9.9"))
+        self.assertNotIsInstance(home, kb.InlineKeyboardMarkup)
+        self.assertTrue(any("التحديث الآن" in b.text for row in home.keyboard for b in row))
+        self.assertTrue(any(t in bottom_kb.SECTION_TEXTS for row in home.keyboard for b in row
+                            for t in [b.text]))
+        user = _common._admin_reply_conversion(SimpleNamespace(data="u:menu"), kb.user_menu())
+        self.assertIsInstance(user, kb.InlineKeyboardMarkup)
 
     def test_04_router_boundaries(self):
         _seed_admin()
@@ -254,6 +317,12 @@ class TestBottomKeyboard(DBTestCase):
                 self.assertNotIn("/admin", texts)   # the old rows are GONE
                 self.assertNotIn("/backup", texts)
                 self.assertIn("لوحة الإدارة السفلية", msg.replies[0]["text"])
+                # the home CARD also carries the panel now (v8.27.0 — every
+                # home delivery restores the bottom keyboard)
+                card_markup = msg.replies[-1]["markup"]
+                self.assertIsNotNone(card_markup)
+                card_texts = [b.text for row in card_markup.keyboard for b in row]
+                self.assertTrue(all(t in bottom_kb.SECTION_TEXTS for t in card_texts))
 
     def test_08_start_user_board_unchanged(self):
         """Regular users keep their v8.21.0 board — the luxury panel is admin-scope."""
@@ -514,9 +583,9 @@ class TestVersionAndSettings(DBTestCase):
     """The release plumbing."""
 
     def test_80_version_bumped(self):
-        self.assertEqual(config.VERSION, "8.26.1")
+        self.assertEqual(config.VERSION, "8.27.0")
         html = open("docs/admin/index.html", encoding="utf-8").read()
-        self.assertIn("8.26.1", html)
+        self.assertIn("8.27.0", html)
 
     def test_81_new_settings_defaults(self):
         self.assertEqual(db.get_setting("engine_fast_markets", "?"), "XAUUSD")

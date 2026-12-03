@@ -210,7 +210,13 @@ def test_05_security_center_and_bybit_key_screen(env, monkeypatch):
         return "\n".join(texts), "\n".join(markups)
 
     txt, mk = asyncio.run(_render(817161, asys.admin_security))
-    assert "مركز الأمان" in txt and "sys_bbkey" in mk
+    assert "مركز الأمان" in txt
+    # v8.27.0 — the key opener rides the reply keyboard now: the LABEL text
+    # rides the keyboard (visible in the markup repr); the route map carries
+    # the callback_data.
+    from fysb.handlers import bottom_kb
+    assert "مفتاح Bybit API" in mk
+    assert any("sys_bbkey" in d for d in bottom_kb.last_page_map.values())
 
     txt, mk = asyncio.run(_render(817161, asys.admin_bybitkey))
     assert "مفتاح Bybit API" in txt

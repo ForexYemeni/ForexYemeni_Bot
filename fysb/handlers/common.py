@@ -114,6 +114,28 @@ async def _send_guarded(send_fn, text: str, markup=None):
         raise first_err
 
 
+def _admin_reply_conversion(q, markup):
+    """v8.27.0 — «الأزرار كلها سفلية بنفس الشكل»: an admin page (a:*) delivers
+    its menu as the SAME-SHAPE colored reply keyboard — same labels, same
+    Bot API 9.4 styles, same rows — and its labels register in the text-route
+    map. a:home delivers the MAIN panel (with the dynamic update row). User
+    and partner pages keep their inline keyboards untouched."""
+    data = (getattr(q, "data", "") or "")
+    if not data.startswith("a:"):
+        return markup
+    try:
+        from fysb.handlers.bottom_kb import home_panel_from_menu, reply_markup_from_inline
+        if data == "a:home":
+            panel = home_panel_from_menu(markup)
+            return panel if panel is not None else markup
+        conv = reply_markup_from_inline(markup) if markup is not None else None
+        if conv is not None:
+            return conv
+    except Exception:
+        pass
+    return markup
+
+
 async def render(q, text: str, markup=None, bot=None, force_new: bool = False):
     """Deliver callback pages reliably (v8.14.16 — «إعدام وضع التعديل المكاني»).
 
@@ -130,6 +152,8 @@ async def render(q, text: str, markup=None, bot=None, force_new: bool = False):
     can pin message_id/chat_id for live tracker edits.
     """
     t0 = time.monotonic()
+    # v8.27.0 — the ALL-BOTTOM decree: the admin menu rides the client keyboard.
+    markup = _admin_reply_conversion(q, markup)
 
     if q.message is not None and hasattr(q.message, "reply_text"):
         msg = await _send_guarded(q.message.reply_text, text, markup)
@@ -385,10 +409,11 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
         txt, emblem, new_tag = await _admin_home_delivery_parts()
         await _send_update_emblem_photo(context.bot, uid, txt, emblem)
+        from fysb.handlers.bottom_kb import home_markup_for_tag
         await _send_guarded(
             update.effective_message.reply_text,
             txt,
-            kb.admin_menu(new_tag),
+            home_markup_for_tag(new_tag),
         )
         await afn.run(audit_log.log, uid, "admin_panel_open")
         return
@@ -747,10 +772,11 @@ async def admin_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await ensure_admin_bottom_keyboard(context.bot, uid)
     except Exception:
         pass  # the keyboard never blocks the home card
+    from fysb.handlers.bottom_kb import home_markup_for_tag
     sent = await _send_guarded(
         update.effective_message.reply_text,
         txt,
-        kb.admin_menu(new_tag),
+        home_markup_for_tag(new_tag),
     )
     if sent is not None:
         register_panel(getattr(sent, "chat_id", None), getattr(sent, "message_id", None))

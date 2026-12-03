@@ -68,8 +68,20 @@ def _fire(data: str, ctx: MockContext | None = None):
     return q, ctx
 
 
+def _datas(mk) -> list[str]:
+    """v8.27.0 — admin pages deliver reply keyboards: callback_data lives in
+    the conversion's page map (inline shapes read directly)."""
+    if getattr(mk, "inline_keyboard", None):
+        return [b.callback_data for row in mk.inline_keyboard for b in row]
+    from fysb.handlers import bottom_kb
+    return list(bottom_kb.last_page_map.values())
+
 def _labels(markup) -> list[str]:
-    return [b.text for row in markup.inline_keyboard for b in row]
+    # v8.27.0 — admin pages deliver reply keyboards now (all-bottom decree):
+    # accept both shapes everywhere.
+    rows = (getattr(markup, "inline_keyboard", None)
+            or getattr(markup, "keyboard", None) or [])
+    return [b.text for row in rows for b in row]
 
 
 def _period_ctx(days: int | None) -> MockContext:

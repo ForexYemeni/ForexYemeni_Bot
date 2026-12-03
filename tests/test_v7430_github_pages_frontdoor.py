@@ -173,7 +173,10 @@ def test_admin_1tap_ghpages_button_clears_blocked_workers_dev_and_activates(tmp_
     assert db.get_setting("webapp_custom_url", "") == ""
     assert config.WEBAPP_URL == "https://trombone-blitz-chain.ngrok-free.dev"
     assert "GitHub Pages" in captured["text"]
-    first_btn = captured["markup"].inline_keyboard[0][0]
+    # v8.27.0 — the panel rides the reply keyboard; web_app keys carry over
+    _rows = (getattr(captured["markup"], "inline_keyboard", None)
+             or getattr(captured["markup"], "keyboard", None) or [])
+    first_btn = _rows[0][0]
     assert first_btn.web_app is not None
     assert first_btn.web_app.url.startswith(
         "https://forexyemeni.github.io/ForexYemeni_Bot/admin/?api=https%3A%2F%2Ftrombone-blitz-chain.ngrok-free.dev"
@@ -183,7 +186,9 @@ def test_admin_1tap_ghpages_button_clears_blocked_workers_dev_and_activates(tmp_
     asyncio.run(dispatcher.buttons(upd, ctx))
     assert db.get_setting("webapp_gh_pages_enabled", "0") == "0"
     assert config.WEBAPP_GH_PAGES_ENABLED is False
-    first_btn_direct = captured["markup"].inline_keyboard[0][0]
+    _rows2 = (getattr(captured["markup"], "inline_keyboard", None)
+              or getattr(captured["markup"], "keyboard", None) or [])
+    first_btn_direct = _rows2[0][0]
     assert first_btn_direct.web_app.url == "https://trombone-blitz-chain.ngrok-free.dev/admin"
 
 

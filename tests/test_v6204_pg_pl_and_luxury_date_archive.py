@@ -55,7 +55,14 @@ def _fire(data: str, uid: int):
     upd = SimpleNamespace(callback_query=q, effective_user=q.from_user)
     asyncio.run(dispatcher.buttons(upd, ctx))
     last = ctx._sent[-1] if ctx._sent else SimpleNamespace(text="", reply_markup=None)
-    datas = [b.callback_data for row in (last.reply_markup.inline_keyboard if last.reply_markup else []) for b in row]
+    # v8.27.0 — admin pages deliver reply keyboards (routes live in the page
+    # map); user pages stay inline (read directly).
+    from fysb.handlers import bottom_kb
+    rm = last.reply_markup
+    if rm is not None and getattr(rm, "inline_keyboard", None):
+        datas = [b.callback_data for row in rm.inline_keyboard for b in row]
+    else:
+        datas = list(bottom_kb.last_page_map.values())
     return last.text or "", datas
 
 

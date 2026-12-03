@@ -143,7 +143,13 @@ def test_backtest_page_carries_the_browser_button_and_full_codes():
     assert "18 منفذة" in page and "6 فئات" not in page or "18 منفذة" in page
     from tests.helpers import page_markup_for
     mk = page_markup_for(q, ctx)
-    datas = [b.callback_data for row in mk.inline_keyboard for b in row]
+    # v8.27.0 — the page rides the reply keyboard: its routes live in the
+    # conversion's page map.
+    from fysb.handlers import bottom_kb
+    if getattr(mk, "inline_keyboard", None):
+        datas = [b.callback_data for row in mk.inline_keyboard for b in row]
+    else:
+        datas = list(bottom_kb.last_page_map.values())
     assert any(d.startswith("a:rbtcat:") for d in datas)
     assert len(admin_royal_reports.BT_CODES) == 19      # ALL + 18 engines
     assert "SQUEEZE" in admin_royal_reports.BT_CODES and "WYCKOFF" in admin_royal_reports.BT_CODES

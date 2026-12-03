@@ -149,7 +149,7 @@ def test_picker_lists_real_distinct_values_from_db():
     ctx = MockContext()
     q, _ = _fire("a:repf:s", ctx)
     markup = page_markup_for(q, ctx)
-    labels = [b.text for row in markup.inline_keyboard for b in row]
+    labels = _labels(markup)
     for want in ("TREND", "ICT", "ICHIMOKU"):
         assert any(want in lbl for lbl in labels)
 
@@ -188,7 +188,7 @@ def test_reports_hub_carries_the_interactive_entry():
     ctx = MockContext()
     q, _ = _fire("a:reports", ctx)
     markup = page_markup_for(q, ctx)
-    labels = [b.text for row in markup.inline_keyboard for b in row]
+    labels = _labels(markup)
     assert any("التقرير التفاعلي" in t for t in labels)
 
 
@@ -220,3 +220,18 @@ def test_digest_data_carries_honest_usd_for_the_png():
     xau = instruments.usd_move("XAUUSD", 40.0, 0.01)
     btc = instruments.usd_move("BTCUSD", -500.0, 0.01)
     assert abs(float(d["net_usd_001"]) - (xau + btc)) < 0.01
+
+
+# ---- v8.27.0 — «الأزرار كلها سفلية»: admin pages deliver reply keyboards —
+# labels read from either shape; callback_data lives in the conversion's page map.
+def _labels(mk) -> list[str]:
+    rows = (getattr(mk, "inline_keyboard", None)
+            or getattr(mk, "keyboard", None) or [])
+    return [b.text for row in rows for b in row]
+
+
+def _datas(mk) -> list[str]:
+    if getattr(mk, "inline_keyboard", None):
+        return [b.callback_data for row in mk.inline_keyboard for b in row]
+    from fysb.handlers import bottom_kb
+    return list(bottom_kb.last_page_map.values())

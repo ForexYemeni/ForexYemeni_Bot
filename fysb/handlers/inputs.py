@@ -113,10 +113,10 @@ async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
     text = (update.effective_message.text or "").strip()
     ud = context.user_data
 
-    # ---------- v8.25.0 «اللوحة الملكية السفلية»: the section keys route FIRST ----------
+    # ---------- v8.27.0 «الأزرار كلها سفلية»: the panel/router resolves FIRST ----------
     try:
-        from fysb.handlers.bottom_kb import handle_admin_section_text
-        if await handle_admin_section_text(update, context):
+        from fysb.handlers import bottom_kb as _bottom_kb
+        if await _bottom_kb.handle_admin_section_text(update, context):
             return
     except Exception:
         pass  # the router never breaks the text flows
@@ -1605,6 +1605,7 @@ async def on_successful_payment(update: Update, context: ContextTypes.DEFAULT_TY
         await msg.reply_text("✅ تم استلام الدفع بنجوم تيليجرام — يرجى التواصل مع الإدارة لتأكيد الباقة.")
         return
     p = res["plan"]
+    from fysb.handlers import bottom_kb as _bkb
     await msg.reply_text(
         "👑 <b>تم تفعيل باقتك فوراً عبر نجوم تيليجرام ⭐!</b>\n"
         "━━━━━━━━━━━━━━━━━━━━━\n"
@@ -1613,7 +1614,8 @@ async def on_successful_payment(update: Update, context: ContextTypes.DEFAULT_TY
         + (f"▎🎟 خصم مطبّق: <b>{res['pct']}% ({esc(promo_code)})</b>\n" if res["pct"] else "")
         + f"▎📅 المدة: <b>{int(p.get('duration_days') or 30)} يوماً</b>\n"
         "▎🚀 جميع صلاحيات باقتك مفتوحة الآن تلقائياً!",
-        reply_markup=_kb.admin_menu() if u.id == config.ADMIN_ID else _kb.user_menu(),
+        reply_markup=(_bkb.admin_home_reply_markup() if u.id == config.ADMIN_ID
+                      else _kb.user_menu()),
         parse_mode="HTML",
     )
     if config.ADMIN_ID:

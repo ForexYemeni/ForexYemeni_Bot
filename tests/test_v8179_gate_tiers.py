@@ -225,7 +225,11 @@ def test_gate_panel_renders_tier_refs_and_mode_switch(gate_on):
     assert "fx-ref-quote" in page and "unreachable" in page
     assert "النمط الحالي" in page and "قياسي" in page
     mk = str(page_markup_for(q, ctx))
-    assert "صارم" in mk and "مفتوح" in mk and "pgatemode" in mk
+    # v8.27.0 — reply-keyboard delivery: the labels ride the keyboard (visible
+    # in the repr); the routes live in the conversion's page map.
+    from fysb.handlers import bottom_kb
+    assert "صارم" in mk and "مفتوح" in mk
+    assert any("pgatemode" in d for d in bottom_kb.last_page_map.values())
 
 
 def test_mode_switch_is_audited_and_clears_cache(gate_on):

@@ -13,9 +13,12 @@ Gracefully returns None if Pillow is unavailable — never crashes the bot.
 from __future__ import annotations
 
 import io
+import logging
 from pathlib import Path
 
 from fysb import config, db, instruments
+
+log = logging.getLogger("FOREXYEMENI")   # v8.28.2 — the recovery chain's voice
 from fysb.ui.update_emblem import (
     _ar as _ar_canon,
     _truetype_basic,

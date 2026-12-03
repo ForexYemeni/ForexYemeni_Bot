@@ -120,7 +120,7 @@ def test_news_usable_cache_keeps_serving_when_refresh_fails(isolated):
 
 def test_news_cached_within_max_age_still_blocks(isolated):
     ev = _event_in(-5)  # 5 minutes ago — still inside the ±30min buffer
-    news_guard.set_cached_events([ev], ts=time.time() - 24 * 3600)
+    news_guard.set_cached_events([ev], ts=time.time() - 23 * 3600)   # v8.28.2 — 24h sits EXACTLY on the max-age boundary: a microsecond of test runtime flips CACHED → stale (the CI flake)
     news_guard._CACHE["error"] = "FeedUnavailable"
     health = news_guard.feed_health()
     assert health["state"] == "CACHED"

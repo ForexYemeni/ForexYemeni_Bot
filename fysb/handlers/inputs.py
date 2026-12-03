@@ -278,6 +278,7 @@ async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
         aff_c = appr.get("affiliate_commission")
         if isinstance(aff_c, dict) and aff_c.get("referrer_id"):
             try:
+                from fysb.ui import keyboards as kb   # v8.28.2 — was a NameError: the referrer NEVER got his commission notice
                 ref_uid = int(aff_c["referrer_id"])
                 await update.get_bot().send_message(
                     ref_uid,

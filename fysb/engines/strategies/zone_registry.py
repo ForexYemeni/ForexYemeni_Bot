@@ -35,7 +35,7 @@ def _zone_origin(candles: list[dict], band: tuple[float, float],
             if (z_lo - tol) <= low <= z_hi and cl >= z_lo:
                 return i
         else:
-            if z_lo <= high <= (z_hi + tol) and cl <= z_hi:
+            if z_lo <= hi <= (z_hi + tol) and cl <= z_hi:   # v8.28.2 — `hi`, not `high` (the SELL branch was a NameError: the gate silently skipped every SELL limit)
                 return i
     return -1
 

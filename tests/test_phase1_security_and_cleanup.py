@@ -301,7 +301,7 @@ def test_updater_verifies_sha256_and_blocks_tampered_zip(tmp_path, monkeypatch):
         return Path(target)
 
     # 1. Wrong SHA-256 -> MUST abort without extracting anything!
-    monkeypatch.setattr(updater, "latest_release", lambda: {
+    monkeypatch.setattr(updater, "latest_release", lambda retry=False: {
         "tag": "v9.9.9", "url": "https://example.invalid/pkg.zip",
         "name": "ForexYemeni1.zip", "sha256": bad_sha,
     })
@@ -312,7 +312,7 @@ def test_updater_verifies_sha256_and_blocks_tampered_zip(tmp_path, monkeypatch):
     assert not (dest / "main.py").exists()
 
     # 2. Matching SHA-256 -> installs cleanly!
-    monkeypatch.setattr(updater, "latest_release", lambda: {
+    monkeypatch.setattr(updater, "latest_release", lambda retry=False: {
         "tag": "v9.9.9", "url": "https://example.invalid/pkg.zip",
         "name": "ForexYemeni1.zip", "sha256": good_sha,
     })

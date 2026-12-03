@@ -151,12 +151,19 @@ def admin_reply_keyboard(extra_rows: list[tuple[str, str]] = ()) -> ReplyKeyboar
     rows.append([_rbtn("💳 المدفوعات", "success"), _rbtn("🖥 حالة النظام", "success")])
     try:
         return ReplyKeyboardMarkup(rows, is_persistent=True, resize_keyboard=True,
-                                   input_field_placeholder="أوامر الإدارة…")
+                                   input_field_placeholder=_placeholder("a"))
     except Exception:
         try:
             return ReplyKeyboardMarkup(rows, resize_keyboard=True)
         except Exception:
             return None
+
+
+def _placeholder(scope: str) -> str:
+    """v8.28.2 — the input hint names the OWNER's world, not always the admin's:
+    a user typing on his phone sees «أوامر المستخدم…», a partner sees his own."""
+    return {"a": "أوامر الإدارة…", "u": "أوامر المستخدم…", "p": "أوامر الشريك…"}.get(
+        scope, "أوامر الإدارة…")
 
 
 def user_reply_keyboard(auto_on: bool | None = None) -> ReplyKeyboardMarkup | None:
@@ -183,7 +190,7 @@ def user_reply_keyboard(auto_on: bool | None = None) -> ReplyKeyboardMarkup | No
                  _rbtn("🎧 الدعم والمساعدة", "primary")])
     try:
         return ReplyKeyboardMarkup(rows, is_persistent=True, resize_keyboard=True,
-                                   input_field_placeholder="أوامر الإدارة…")
+                                   input_field_placeholder=_placeholder("u"))
     except Exception:
         return ReplyKeyboardMarkup(rows, resize_keyboard=True)
 
@@ -240,6 +247,14 @@ def reply_markup_from_inline(markup) -> ReplyKeyboardMarkup | None:
     # may carry `keyboard`) — accept both, never guess.
     src_rows = (getattr(markup, "inline_keyboard", None)
                 or getattr(markup, "keyboard", None) or [])
+    # v8.28.2 — the SIZE guard (user/partner scopes): a bottom keyboard taller
+    # than the phone screen (13+ rows) buries the input field — such pages keep
+    # their HONEST inline delivery. The ADMIN scope is exempt: the owner's dial
+    # boards (the v8.16.0 risk board, 16 deliberate rows) are a design decree.
+    _first_cb = next((getattr(b, "callback_data", "") for row in src_rows
+                      for b in row if getattr(b, "callback_data", None)), "")
+    if _scope_of(_first_cb) != "a" and len(src_rows) > 12:
+        return None
     # copy_text is an INLINE-ONLY native feature (reply keyboards cannot carry
     # it): a page whose interaction depends on copy buttons keeps its inline
     # delivery — honesty beats uniformity.
@@ -289,7 +304,7 @@ def reply_markup_from_inline(markup) -> ReplyKeyboardMarkup | None:
         _persist_route_map(_scope_of(next(iter(page_map.values()))))
     try:
         return ReplyKeyboardMarkup(rows, is_persistent=True, resize_keyboard=True,
-                                   input_field_placeholder="أوامر الإدارة…")
+                                   input_field_placeholder=_placeholder(_scope_of(next(iter(page_map.values())))))
     except Exception:
         try:
             return ReplyKeyboardMarkup(rows, resize_keyboard=True)

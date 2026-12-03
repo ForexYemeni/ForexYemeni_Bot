@@ -88,10 +88,12 @@ def _shaped_corpus() -> set[int]:
 
 
 def test_amiri_picked_first_on_every_surface():
+    # v8.25.0 — IBMPlexSansArabic is picked first (100% shaper coverage + crisp
+    # institutional geometry under Layout.BASIC), with Amiri second.
     fb = _load_font(30, "bold")
     fr = _load_font(30, "reg")
-    assert "Amiri-Bold.ttf" in getattr(fb, "path", "")
-    assert "Amiri-Regular.ttf" in getattr(fr, "path", "")
+    assert "IBMPlexSansArabic-Bold.ttf" in getattr(fb, "path", "")
+    assert "IBMPlexSansArabic-Regular.ttf" in getattr(fr, "path", "")
 
 
 def test_chosen_font_covers_every_shaper_glyph_ci_contract():

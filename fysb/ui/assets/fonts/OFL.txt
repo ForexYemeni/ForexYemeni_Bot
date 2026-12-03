@@ -1,3 +1,5 @@
+Copyright (c) 2017-2024 IBM Corp. (IBM Plex Sans Arabic — Reserved Font Name "IBM Plex")
+Copyright (c) 2010-2023 Khaled Hosny (Amiri Font Project — https://www.amirifont.org)
 Copyright 2018 Boutros International. (http://www.boutrosfonts.com)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.

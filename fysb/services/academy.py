@@ -1424,90 +1424,123 @@ def certificate_serial(user_id: int, track: str = "PAID") -> str:
 
 
 def _font(size: int, bold: bool = False):
-    paths = (
-        ["/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"]
-        if bold
-        else ["/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"]
-    )
-    for p in paths:
-        if Path(p).exists():
-            try:
-                return ImageFont.truetype(p, size)
-            except Exception:
-                pass
-    return ImageFont.load_default()
+    from fysb.ui.update_emblem import _load_font
+    return _load_font(size, "bold" if bold else "reg")
 
 
 def render_certificate_png(user_id: int, student_name: str, track: str = "PAID") -> bytes | None:
-    """100% Free Local Pillow Royal Institutional Diploma Certificate (1400x900 PNG)."""
+    """100% Free Local Pillow Institutional Diploma Certificate (1400x900 PNG)."""
     if not PIL_AVAILABLE:
         return None
+    from fysb.ui.update_emblem import (
+        _ar,
+        _strip_canvas_tofu,
+        _tint_fill,
+        build_luxury_backdrop,
+        draw_text_center,
+        fit_ar_line,
+        paste_royal_crest,
+        save_luxury_png,
+    )
+
     w, h = 1400, 900
-    bg = (11, 14, 22, 255)
-    panel = (16, 21, 34, 255)
     gold = (224, 184, 76, 255)
+    gold_soft = (246, 208, 98, 255)
     gold_dim = (130, 105, 42, 255)
     white = (242, 246, 255, 255)
     muted = (158, 170, 195, 255)
     emerald = (22, 199, 132, 255)
 
-    img = Image.new("RGBA", (w, h), bg)
+    img, draw = build_luxury_backdrop(w, h, accent_rgb=(212, 175, 55), grid_step=64)
+
+    # Double ornamental gold diploma frame + inner parchment-obsidian panel
+    draw.rounded_rectangle([32, 32, w - 33, h - 33], radius=24,
+                           fill=(13, 18, 30, 255), outline=gold, width=3)
+    draw.rounded_rectangle([48, 48, w - 49, h - 49], radius=18, outline=gold_dim, width=1)
+    for cx, cy in ((56, 56), (w - 57, 56), (56, h - 57), (w - 57, h - 57)):
+        draw.polygon([(cx, cy - 8), (cx + 8, cy), (cx, cy + 8), (cx - 8, cy)], fill=gold)
+
+    paste_royal_crest(img, w // 2, 106, size=66)
     draw = ImageDraw.Draw(img)
 
-    draw.rectangle([28, 28, w - 28, h - 28], fill=panel, outline=gold, width=4)
-    draw.rectangle([46, 46, w - 46, h - 46], outline=gold_dim, width=2)
-    for cx, cy in ((46, 46), (w - 46, 46), (46, h - 46), (w - 46, h - 46)):
-        draw.ellipse([cx - 10, cy - 10, cx + 10, cy + 10], fill=gold)
+    f_brand = _font(24, bold=True)
+    f_title_ar = _font(44, bold=True)
+    f_title_en = _font(22, bold=True)
+    f_sub = _font(22, bold=False)
+    f_name = _font(54, bold=True)
+    f_track = _font(26, bold=True)
+    f_meta = _font(19, bold=False)
+    f_meta_b = _font(20, bold=True)
 
-    f_brand = _font(28, bold=True)
-    f_title = _font(54, bold=True)
-    f_sub = _font(26, bold=False)
-    f_name = _font(58, bold=True)
-    f_track = _font(30, bold=True)
-    f_meta = _font(22, bold=False)
-
-    def _cx(text: str, font, y: int, fill):
-        bb = draw.textbbox((0, 0), text, font=font)
-        tw = bb[2] - bb[0]
-        draw.text(((w - tw) // 2, y), text, font=font, fill=fill)
-
-    safe_name = "".join(ch for ch in (student_name or f"Trader #{user_id}") if ord(ch) < 128).strip()
-    if len(safe_name) < 2:
-        safe_name = f"Trader ID #{user_id}"
+    raw_name = _strip_canvas_tofu(str(student_name or "").strip())
+    if len(raw_name) < 2:
+        raw_name = f"Trader #{user_id}"
+    has_ar_name = any(0x0600 <= ord(ch) <= 0x06FF for ch in raw_name)
+    disp_name = raw_name if has_ar_name else raw_name.upper()
+    disp_name = fit_ar_line(draw, disp_name, f_name, w - 240, rtl=has_ar_name)
 
     t_upper = (track or "PAID").upper()
-    track_label = (
-        "INSTITUTIONAL PRO MASTERY TRACK (13 STRATEGIES)"
+    track_ar = (
+        "المسار الاحترافي المتكامل للتداول المؤسسي (13 استراتيجية)"
         if t_upper == "PAID"
-        else "FOUNDATION TRADING TRACK"
+        else "المسار التأسيسي لاحتراف التداول وإدارة المخاطر"
+    )
+    track_en = (
+        "INSTITUTIONAL PRO MASTERY TRACK  ·  13 STRATEGIES"
+        if t_upper == "PAID"
+        else "FOUNDATION TRADING & RISK MANAGEMENT TRACK"
     )
     serial = certificate_serial(user_id, t_upper)
     date_str = config.mecca_chart_dt_12h()
 
-    _cx("FOREXYEMENI ROYAL TRADING ACADEMY", f_brand, 92, gold)
-    draw.line([(360, 142), (w - 360, 142)], fill=gold_dim, width=2)
-    _cx("CERTIFICATE OF COMPLETION", f_title, 175, white)
-    _cx("THIS PROUDLY CERTIFIES THAT", f_sub, 272, muted)
-    _cx(safe_name.upper(), f_name, 338, gold)
-    draw.line([(280, 422), (w - 280, 422)], fill=gold, width=3)
-    _cx("HAS SUCCESSFULLY COMPLETED THE CURRICULUM & EXAMINATIONS OF", f_sub, 458, muted)
-    _cx(track_label, f_track, 515, emerald)
-    _cx("Smart Money Concepts · ICT · Wyckoff · Silver Bullet · Risk & Psychology", f_meta, 578, white)
+    draw_text_center(draw, w / 2, 150, "FOREXYEMENI  ·  TRADING  ACADEMY",
+                     font=f_brand, fill=gold, rtl=False)
+    draw.line([(390, 190), (w - 390, 190)], fill=gold_dim, width=2)
 
-    draw.line([(120, 710), (w - 120, 710)], fill=gold_dim, width=1)
-    draw.text((130, 742), f"ISSUED: {date_str}", font=f_meta, fill=muted)
-    draw.text((130, 778), f"STUDENT UID: {user_id}", font=f_meta, fill=muted)
-    _cx("VERIFIED OFFICIAL DIPLOMA", f_meta, 756, gold)
+    draw_text_center(draw, w / 2, 206, "شهادة إتمام واجتياز معتمدة",
+                     font=f_title_ar, fill=white, rtl=True, shadow=True)
+    draw_text_center(draw, w / 2, 268, "OFFICIAL CERTIFICATE OF COMPLETION",
+                     font=f_title_en, fill=muted, rtl=False)
+
+    draw_text_center(draw, w / 2, 316, "تشهد أكاديمية فوركس يمني بأن المتداول",
+                     font=f_sub, fill=muted, rtl=True)
+    draw_text_center(draw, w / 2, 366, disp_name,
+                     font=f_name, fill=gold_soft, rtl=has_ar_name, shadow=True)
+    draw.line([(280, 448), (w - 280, 448)], fill=gold, width=2)
+
+    draw_text_center(draw, w / 2, 468, "قد أتم بنجاح المنهج التدريبي والاختبارات المعتمدة في",
+                     font=f_sub, fill=muted, rtl=True)
+
+    # Emerald institutional track badge
+    tr_sh = _ar(track_ar, rtl=True)
+    tr_w = draw.textlength(tr_sh, font=f_track)
+    bx0 = int((w - tr_w - 64) // 2)
+    draw.rounded_rectangle([bx0, 518, int(bx0 + tr_w + 64), 574], radius=14,
+                           fill=_tint_fill(emerald, 0.14), outline=emerald, width=2)
+    draw.text((bx0 + 32, 526), tr_sh, font=f_track, fill=emerald)
+
+    draw_text_center(draw, w / 2, 588, track_en, font=f_meta_b, fill=gold_soft, rtl=False)
+    draw_text_center(draw, w / 2, 626,
+                     "Smart Money Concepts  ·  ICT  ·  Wyckoff  ·  Silver Bullet  ·  Risk & Psychology",
+                     font=f_meta, fill=white, rtl=False)
+
+    draw.line([(110, 706), (w - 110, 706)], fill=gold_dim, width=1)
+    draw.text((120, 736), f"ISSUED: {date_str}", font=f_meta, fill=muted)
+    draw.text((120, 774), f"STUDENT UID: {user_id}", font=f_meta, fill=muted)
+
+    # Center verified seal
+    paste_royal_crest(img, w // 2, 766, size=48)
+    draw = ImageDraw.Draw(img)
+    draw_text_center(draw, w / 2, 800, "شهادة رسمية موثقة", font=f_meta_b, fill=gold, rtl=True)
+
     ser_txt = f"SERIAL: {serial}"
-    bb = draw.textbbox((0, 0), ser_txt, font=f_meta)
-    draw.text((w - 130 - (bb[2] - bb[0]), 742), ser_txt, font=f_meta, fill=white)
-    sig_txt = "ForexYemeni Institutional Board"
-    bb2 = draw.textbbox((0, 0), sig_txt, font=f_meta)
-    draw.text((w - 130 - (bb2[2] - bb2[0]), 778), sig_txt, font=f_meta, fill=gold)
+    sw = draw.textlength(ser_txt, font=f_meta_b)
+    draw.text((w - 120 - sw, 736), ser_txt, font=f_meta_b, fill=white)
+    sig_txt = f"ForexYemeni Institutional Board  ·  {config.BOT_SIGNATURE}"
+    sgw = draw.textlength(sig_txt, font=f_meta)
+    draw.text((w - 120 - sgw, 774), sig_txt, font=f_meta, fill=gold)
 
-    buf = io.BytesIO()
-    img.convert("RGB").save(buf, format="PNG", optimize=True)
-    return buf.getvalue()
+    return save_luxury_png(img)
 
 
 # =============================================================================

@@ -1,4 +1,4 @@
-"""v8.25.0 acceptance — «اللوحة الملكية السفلية» + إصلاحات التدقيق A1-A6 + قتل فيض الشارتات.
+"""v8.26.0 acceptance — «اللوحة الملكية السفلية» + إصلاحات التدقيق A1-A6 + قتل فيض الشارتات.
 
 Owner decrees executed on explicit order:
   * option ب — the LUXURY COLORED BOTTOM keyboard (Bot API 9.4 KeyboardButton
@@ -390,9 +390,13 @@ class TestA5CardClamp(DBTestCase):
     """A5 — the alert card body never collides with the footer."""
 
     def test_50_clamp_present(self):
+        # v8.26.0: the body clamp now lives in the REBUILT luxury body (the
+        # parallel v8.25.0 typography release) — the centered body stops
+        # above the panel bottom, which itself sits clear of the footer.
         src = open("fysb/ui/alert_cards.py", encoding="utf-8").read()
-        self.assertIn("H - 130", src)
-        self.assertIn("v8.25.0 (A5)", src)
+        self.assertIn("panel_bot - 8", src)
+        self.assertIn("panel_bot = H - 94", src)   # 20px clear of the footer bar
+        self.assertIn("foot_y = H - 74", src)
 
 
 class TestA6UnifiedStyles(DBTestCase):
@@ -446,9 +450,9 @@ class TestVersionAndSettings(DBTestCase):
     """The release plumbing."""
 
     def test_80_version_bumped(self):
-        self.assertEqual(config.VERSION, "8.25.0")
+        self.assertEqual(config.VERSION, "8.26.0")
         html = open("docs/admin/index.html", encoding="utf-8").read()
-        self.assertIn("8.25.0", html)
+        self.assertIn("8.26.0", html)
 
     def test_81_new_settings_defaults(self):
         self.assertEqual(db.get_setting("engine_fast_markets", "?"), "XAUUSD")

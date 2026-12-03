@@ -167,13 +167,15 @@ def test_arabic_shaping_is_guaranteed_by_the_vendor():
 
 
 def test_bundled_arabic_font_is_real():
-    # v8.23.0 — Amiri is the picked royal font (100% coverage of the shaper's
-    # Arabic presentation forms); Tajawal stays bundled as the fallback.
+    # v8.25.0 — IBM Plex Sans Arabic is the primary royal font (100% coverage
+    # of the shaper's Arabic presentation forms + Layout.BASIC libraqm immunity);
+    # Amiri and Tajawal stay bundled as fallbacks.
     from PIL import ImageFont
     from fysb.ui.update_emblem import _load_font
     f = _load_font(20)
-    assert "Amiri" in f.getname()[0]
+    assert any(k in f.getname()[0] for k in ("IBM Plex Sans Arabic", "Amiri"))
     assert f.getmask("ميزان").getbbox()      # real glyphs, not tofu boxes
+    assert ImageFont.truetype("fysb/ui/assets/fonts/IBMPlexSansArabic-Bold.ttf", 16)
     assert ImageFont.truetype("fysb/ui/assets/fonts/Amiri-Bold.ttf", 16)
     assert ImageFont.truetype("fysb/ui/assets/fonts/Tajawal-Bold.ttf", 16)
 

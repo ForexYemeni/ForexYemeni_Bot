@@ -923,6 +923,7 @@ DEFAULT_SETTINGS = {
     "engine_cross_tf_cooldown_min": "60",
     "scan_tf_migrated_v825": "",
     "bottom_kb_version": "",
+    "admin_reply_routes": "",
     # v8.24.0 — the royal alerts section (owner decrees): market open/close
     # alerts in Mecca time, DST-true; the admin is NEVER a simultaneous push
     # target (the routing law) unless he flips alerts_admin_copy himself.

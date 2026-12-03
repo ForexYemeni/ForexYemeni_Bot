@@ -55,12 +55,9 @@ def _fire(cb_data: str, uid: int, bot_sent: list | None = None):
     upd = SimpleNamespace(callback_query=q, effective_user=q.from_user, effective_chat=SimpleNamespace(id=uid))
     ctx = SimpleNamespace(user_data={}, bot_data={}, bot=SimpleNamespace(send_message=_send_msg))
     asyncio.run(dispatcher.buttons(upd, ctx))
-    datas = []
-    if captured["kb"] and getattr(captured["kb"], "inline_keyboard", None):
-        for row in captured["kb"].inline_keyboard:
-            for b in row:
-                if getattr(b, "callback_data", None):
-                    datas.append(b.callback_data)
+    # v8.27.0 — admin pages deliver reply keyboards: routes live in the page map
+    from fysb.handlers import bottom_kb
+    datas = list(bottom_kb.last_page_map.values())
     return captured["text"], datas
 
 

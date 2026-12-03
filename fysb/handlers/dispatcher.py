@@ -24,7 +24,7 @@ from telegram.ext import ContextTypes
 from fysb import afn, config, db
 from fysb.config import log
 from fysb.handlers import admin_channels, admin_core, admin_partners, admin_referrals, admin_reports_ui, admin_system, admin_trading, user_pages
-from fysb.handlers import callback_feedback
+from fysb.handlers import bottom_kb, callback_feedback
 from fysb.handlers.inputs import CLEAR_ON_NAV
 from fysb.services import users as users_service
 from fysb.services import audit as audit_log
@@ -199,7 +199,8 @@ async def _buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     f"الضغطة وصلت من زر حيّ حتى محرك الأزرار وعادت في <b>{(time.monotonic() - t0) * 1000:.0f}ms</b>.\n"
                     "السلسلة كلها حيّة: تلغرام ← التوزيع ← الحرس ← المحرك.\n"
                     "أي زر يموت الآن يسجّل سببه الحقيقي في «عين الأزرار» تلقائياً — ويرد عليك ببطاقة.",
-                    kb.admin_menu() if uid == config.ADMIN_ID else kb.user_menu(),
+                    (bottom_kb.admin_home_reply_markup() if uid == config.ADMIN_ID
+                     else kb.user_menu()),
                     context.bot)
                 return
             if data.startswith("u:"):
@@ -223,7 +224,8 @@ async def _buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     await render(
                         q,
                         "زر غير معروف. أرسل /start لتحديث القائمة.",
-                        kb.admin_menu() if uid == config.ADMIN_ID else kb.user_menu(),
+                        (bottom_kb.admin_home_reply_markup() if uid == config.ADMIN_ID
+                         else kb.user_menu()),
                         context.bot,
                     )
                 await afn.run(audit_log.log, uid, "unknown_callback:" + data[:40])
@@ -1121,7 +1123,8 @@ async def _route_admin(q, context, uid: int, action: str):
         await crypto_api.handle_admin_crypto_api(q, uid, act, arg, context, bot)
     else:
         from fysb.handlers.common import render
-        await render(q, "إجراء إداري غير معروف. حدّث القائمة عبر /start.", kb.admin_menu(), bot)
+        await render(q, "إجراء إداري غير معروف. حدّث القائمة عبر /start.",
+                     bottom_kb.admin_home_reply_markup(), bot)
 
 
 # ---------------------------------------------------------------- royal guard
@@ -1153,7 +1156,8 @@ async def cb_tripwire(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "🛡 <b>درع الحماية رصد إسقاطاً في بوابة التوزيع</b>\n"
             "الضغطة وصلت من تلغرام لكن البوابة الرئيسية لم تنفذها — أُثبت السبب في العين.\n"
             "أرسل <code>/fix</code> ثم أعد الضغطة، وإن تكرر أرسل <code>/btnfail</code> وستجد إثبات الإسقاط مسجلاً.",
-            kb.admin_menu() if uid == config.ADMIN_ID else kb.user_menu(),
+            (bottom_kb.admin_home_reply_markup() if uid == config.ADMIN_ID
+             else kb.user_menu()),
             context.bot)
     except Exception:
         pass  # a tripwire must never become the outage it guards against

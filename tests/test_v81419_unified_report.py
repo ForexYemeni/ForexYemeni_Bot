@@ -160,7 +160,7 @@ def test_reports_hub_is_the_unified_entry():
     assert "مركز التقارير الموحد" in page
     assert "قانون الخمسين نقطة" in page
     markup = page_markup_for(q, ctx)
-    labels = [b.text for row in markup.inline_keyboard for b in row]
+    labels = _labels(markup)
     assert any("التقرير الشامل التفاعلي" in t for t in labels)
 
 
@@ -170,7 +170,7 @@ def test_generated_report_page_carries_detail_and_broadcast():
     _fire("a:repf:m:XAUUSD", ctx)
     q, _ = _fire("a:repf:run", ctx)
     markup = page_markup_for(q, ctx)
-    labels = [b.text for row in markup.inline_keyboard for b in row]
+    labels = _labels(markup)
     assert any("تفاصيل الصفقات المغلقة" in t for t in labels)
     assert any("بث هذا التقرير للقنوات" in t for t in labels)
 
@@ -242,3 +242,18 @@ def test_broadcast_cancel_sends_nothing():
     q, _ = _fire("a:repfb:cancel", ctx)
     assert sent == []
     assert ctx.user_data.get("repf_broadcast_text") is None
+
+
+# ---- v8.27.0 — «الأزرار كلها سفلية»: admin pages deliver reply keyboards —
+# labels read from either shape; callback_data lives in the conversion's page map.
+def _labels(mk) -> list[str]:
+    rows = (getattr(mk, "inline_keyboard", None)
+            or getattr(mk, "keyboard", None) or [])
+    return [b.text for row in rows for b in row]
+
+
+def _datas(mk) -> list[str]:
+    if getattr(mk, "inline_keyboard", None):
+        return [b.callback_data for row in mk.inline_keyboard for b in row]
+    from fysb.handlers import bottom_kb
+    return list(bottom_kb.last_page_map.values())

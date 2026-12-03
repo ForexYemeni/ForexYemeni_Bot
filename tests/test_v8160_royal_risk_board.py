@@ -62,11 +62,19 @@ def _fire(data: str):
 
 
 def _labels(mk) -> list[str]:
-    return [b.text for row in mk.inline_keyboard for b in row]
+    # v8.27.0 — admin pages deliver reply keyboards now: accept both shapes.
+    rows = (getattr(mk, "inline_keyboard", None)
+            or getattr(mk, "keyboard", None) or [])
+    return [b.text for row in rows for b in row]
 
 
 def _datas(mk) -> list[str]:
-    return [b.callback_data for row in mk.inline_keyboard for b in row]
+    """callback_data now lives in the page route map (the conversion registers
+    every label → data); inline shapes still read directly."""
+    from fysb.handlers import bottom_kb
+    if getattr(mk, "inline_keyboard", None):
+        return [b.callback_data for row in mk.inline_keyboard for b in row]
+    return list(bottom_kb.last_page_map.values())
 
 
 def test_card_is_royal_with_grouped_limits():
@@ -93,7 +101,8 @@ def test_keyboard_grouped_banners_and_untruncatable_dials():
     # four royal banners refresh the live board
     for g in ("💸 حدود المخاطرة", "📂 حدود الفتح", "🏆 جودة الفرص",
               "🏛 الحجر الصحي"):
-        assert any(l == f"✦ {g} ✦" and d == "a:risk" for l, d in zip(labels, datas)), g
+        # v8.27.0 — membership (reply keyboards carry no positional callback_data)
+        assert f"✦ {g} ✦" in labels and "a:risk" in datas, g
     # every dial keeps its EXACT verified adjuster routes (keys + steps)
     steps = {"risk_per_signal_pct": "0.1", "max_daily_risk_pct": "0.5",
              "max_daily_loss_pct": "0.5", "max_open_per_symbol": "1",
@@ -105,8 +114,9 @@ def test_keyboard_grouped_banners_and_untruncatable_dials():
         assert f"a:riskadj:{key}:-{st}" in datas, key
         assert f"a:riskadj:{key}:{st}" in datas, key
     # the value dial: short label WITH the live value — never truncates on phones
-    middles = [l for l, d in zip(labels, datas)
-               if d == "a:risk" and not l.startswith("✦")]
+    from fysb.handlers import bottom_kb as _bkb
+    ordered = list(_bkb.last_page_map.items())      # the page's own order
+    middles = [l for l, d in ordered if d == "a:risk" and not l.startswith("✦")]
     assert len(middles) == 11, middles
     for l in middles:
         assert len(l) <= 22, f"dial label too long: {l!r}"

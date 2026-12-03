@@ -177,7 +177,10 @@ def test_settings_page_shows_editable_threshold():
     # find the button row through the delivered page markup
     from tests.helpers import page_markup_for
     markup = page_markup_for(q, ctx)
-    labels = [b.text for row in markup.inline_keyboard for b in row]
+    # v8.27.0 — admin pages deliver reply keyboards: read both shapes
+    rows = (getattr(markup, "inline_keyboard", None)
+            or getattr(markup, "keyboard", None) or [])
+    labels = [b.text for row in rows for b in row]
     assert any("عتبة التأمين: 70" in t for t in labels)
 
 

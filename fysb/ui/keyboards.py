@@ -12,7 +12,8 @@ IMPORTANT (root-cause fix preserved): callback tuples already carry their
 prefix (u:/a:) — the builder NEVER adds a second prefix.
 """
 import inspect
-from telegram import InlineKeyboardButton, InlineKeyboardMarkup, ReplyKeyboardMarkup
+from telegram import (InlineKeyboardButton, InlineKeyboardMarkup,
+                      KeyboardButton as _KB, ReplyKeyboardMarkup, WebAppInfo)
 
 try:
     from telegram import CopyTextButton
@@ -149,8 +150,34 @@ def url_btn(text: str, url: str, style: str | None = None) -> InlineKeyboardButt
 def strip_button_styles(markup: InlineKeyboardMarkup | None) -> InlineKeyboardMarkup | None:
     """Return an equivalent keyboard with Bot API 9.4 `style` removed (fallback
     if any Telegram server/client rejects styled buttons with BadRequest)."""
-    if markup is None or not hasattr(markup, "inline_keyboard"):
-        return markup
+    if markup is None:
+        return None
+    # v8.27.0 — reply keyboards degrade too: rebuild WITHOUT styles (the
+    # labels/web_app keys survive; the colors drop — honest fallback beats a
+    # dead page).
+    if not hasattr(markup, "inline_keyboard"):
+        kb_rows = getattr(markup, "keyboard", None) or []
+        plain_rows = []
+        for row in kb_rows:
+            plain_row = []
+            for b in row:
+                wa = getattr(b, "web_app", None)
+                if wa is not None and WebAppInfo is not None:
+                    try:
+                        plain_row.append(_KB(b.text, web_app=wa))
+                        continue
+                    except Exception:
+                        pass
+                plain_row.append(_KB(b.text))
+            plain_rows.append(plain_row)
+        try:
+            return ReplyKeyboardMarkup(
+                plain_rows,
+                is_persistent=getattr(markup, "is_persistent", True),
+                resize_keyboard=getattr(markup, "resize_keyboard", True),
+                input_field_placeholder=getattr(markup, "input_field_placeholder", None))
+        except Exception:
+            return ReplyKeyboardMarkup(plain_rows, resize_keyboard=True)
     new_rows = []
     for row in markup.inline_keyboard:
         new_row = []

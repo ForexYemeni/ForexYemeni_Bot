@@ -315,15 +315,29 @@ async def _scenario(data: str, suite=None, card_png=None, fail=None):
     return q, ctx
 
 
+def _datas(mk) -> list[str]:
+    """v8.27.0 — admin pages deliver reply keyboards: callback_data lives in
+    the conversion's page map (inline shapes read directly)."""
+    if getattr(mk, "inline_keyboard", None):
+        return [b.callback_data for row in mk.inline_keyboard for b in row]
+    from fysb.handlers import bottom_kb
+    return list(bottom_kb.last_page_map.values())
+
+
+def _labels(mk) -> list[str]:
+    rows = (getattr(mk, "inline_keyboard", None)
+            or getattr(mk, "keyboard", None) or [])
+    return [b.text for row in rows for b in row]
+
 def test_backtest_page_royal_and_exact_routes():
     q, ctx = _fire("a:rbt")
     page = page_for(q, ctx)
     assert "الباك-تست الحقيقي" in page and "لا اختلاق" in page
     mk = page_markup_for(q, ctx)
-    datas = [b.callback_data for row in mk.inline_keyboard for b in row]
+    datas = _datas(mk)
     for act in ("a:rbtrun", "a:rbtsched", "a:paper"):
         assert any(d.startswith(act) for d in datas), act
-    labels = [b.text for row in mk.inline_keyboard for b in row]
+    labels = _labels(mk)
     assert any("شغّل الباك-تست الآن" in l for l in labels)
 
 
@@ -343,7 +357,7 @@ def test_bt_run_instant_ack_then_png_delivery():
               if str(m.get("chat_id")) == str(ADMIN) and "اكتمل الباك-تست" in str(m.get("text", ""))]
     assert follow, "the completion follow-up with share buttons must arrive"
     mk = follow[-1].get("reply_markup")
-    datas = [b.callback_data for row in mk.inline_keyboard for b in row]
+    datas = _datas(mk)
     assert "a:rbtshare:ch:XAUUSD:H1:ALL:90" in datas
     assert "a:rbtshare:all:XAUUSD:H1:ALL:90" in datas
     assert db.get_setting("bt_last_sym") == "XAUUSD"
@@ -543,8 +557,8 @@ def test_trading_hub_carries_royal_reports():
     the Trading & Engine hub where they belong."""
     from fysb.ui import keyboards as kb
     hub = kb.admin_hub_trading()
-    datas = [b.callback_data for row in hub.inline_keyboard for b in row]
+    datas = _datas(hub)
     assert "a:rbt" in datas and "a:paper" in datas
     home = kb.admin_menu()
-    home_datas = [b.callback_data for row in home.inline_keyboard for b in row]
+    home_datas = _datas(home)
     assert "a:rbt" not in home_datas and "a:paper" not in home_datas

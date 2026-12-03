@@ -24,6 +24,22 @@ from fysb.handlers import dispatcher
 from fysb.services import users as users_service
 
 
+def _labels(mk) -> list[str]:
+    """v8.27.0 — admin pages deliver reply keyboards (all-bottom decree):
+    accept both shapes everywhere."""
+    rows = (getattr(mk, "inline_keyboard", None)
+            or getattr(mk, "keyboard", None) or [])
+    return [b.text for row in rows for b in row]
+
+
+def _datas(mk) -> list[str]:
+    """callback_data of an admin page lives in the conversion's page map."""
+    if getattr(mk, "inline_keyboard", None):
+        return [b.callback_data for row in mk.inline_keyboard for b in row]
+    from fysb.handlers import bottom_kb
+    return list(bottom_kb.last_page_map.values())
+
+
 def run(coro):
     return asyncio.run(coro)
 
@@ -126,11 +142,11 @@ class TestStatisticsPages(_Base):
     def test_navigation_buttons_present(self):
         q, ctx = fire("a:statistics:0", ADMIN)
         mk = page_markup_for(q, ctx)
-        datas = [b.callback_data for row in mk.inline_keyboard for b in row]
+        datas = _datas(mk)
         self.assertIn("a:statistics:1", datas)
         q2, _ = fire("a:statistics:1", ADMIN)
         mk2 = page_markup_for(q2, ctx)
-        datas2 = [b.callback_data for row in mk2.inline_keyboard for b in row]
+        datas2 = _datas(mk2)
         self.assertIn("a:statistics:0", datas2)
 
 
@@ -286,7 +302,7 @@ class TestLuxuryPlans(_Base):
         q = MockQuery("a:plans", ADMIN)
         run(_plan_reply_current(q, ADMIN, ctx, ctx.bot, ctx.user_data["plan_draft"], "test"))
         mk = page_markup_for(q, ctx)
-        datas = [b.callback_data for row in mk.inline_keyboard for b in row]
+        datas = _datas(mk)
         live = {r["symbol"] for r in db.conn().execute("SELECT symbol FROM market_catalog WHERE enabled=1 AND verified=1").fetchall()}
         mkt_datas = [d.split(":", 2)[2] for d in datas if d.startswith("a:planmkt:")]
         for s in mkt_datas:
@@ -295,7 +311,7 @@ class TestLuxuryPlans(_Base):
         q2 = MockQuery("a:plans", ADMIN)
         run(_plan_reply_current(q2, ADMIN, ctx, ctx.bot, ctx.user_data["plan_draft"], "test"))
         mk2 = page_markup_for(q2, ctx)
-        strat_datas = [d.split(":", 2)[2] for d in [b.callback_data for row in mk2.inline_keyboard for b in row] if d.startswith("a:planstrat:")]
+        strat_datas = [d.split(":", 2)[2] for d in _datas(mk2) if d.startswith("a:planstrat:")]
         from fysb.engines.strategies import REGISTRY
         for s in strat_datas:
             self.assertIsNotNone(REGISTRY.get(s), f"{s} must be an IMPLEMENTED engine")
@@ -320,12 +336,12 @@ class TestSignalsCenter(_Base):
         text = page_for(q, ctx)
         self.assertIn("بانتظار التنفيذ", text)
         mk = page_markup_for(q, ctx)
-        datas = [b.callback_data for row in mk.inline_keyboard for b in row]
+        datas = _datas(mk)
         self.assertIn(f"a:signalview:{sid_p}", datas)
         self.assertNotIn(f"a:signalview:{sid_sl}", datas)
         q2, ctx2 = fire("a:sigcat:sl:0", ADMIN)
         mk2 = page_markup_for(q2, ctx2)
-        datas2 = [b.callback_data for row in mk2.inline_keyboard for b in row]
+        datas2 = _datas(mk2)
         self.assertIn(f"a:signalview:{sid_sl}", datas2)
         self.assertNotIn(f"a:signalview:{sid_p}", datas2)
 
@@ -341,7 +357,7 @@ class TestSignalsCenter(_Base):
     def test_center_has_signow_and_pl_buttons(self):
         q, ctx = fire("a:signals", ADMIN)
         mk = page_markup_for(q, ctx)
-        datas = [b.callback_data for row in mk.inline_keyboard for b in row]
+        datas = _datas(mk)
         self.assertIn("a:signow", datas)
         self.assertIn("a:sigpl", datas)
 
@@ -527,7 +543,7 @@ class TestStrategyInfo(_Base):
         text = page_for(q, ctx)
         self.assertIn("الاستراتيجيات داخل هذه الباقة", text)
         mk = page_markup_for(q, ctx)
-        datas = [b.callback_data for row in mk.inline_keyboard for b in row]
+        datas = _datas(mk)
         self.assertIn("u:stratinfo:PRICE_ACTION:PRO", datas)
         self.assertIn("u:stratinfo:FIBONACCI:PRO", datas)
 
@@ -546,13 +562,13 @@ class TestStrategyInfo(_Base):
     def test_admin_board_buttons_and_info_page(self):
         q, ctx = fire("a:strategies:0", ADMIN)
         mk = page_markup_for(q, ctx)
-        datas = [b.callback_data for row in mk.inline_keyboard for b in row]
+        datas = _datas(mk)
         self.assertTrue(any(d.startswith("a:strategyinfo:") for d in datas))
         q2, ctx2 = fire("a:strategyinfo:ICT:0", ADMIN)
         text2 = page_for(q2, ctx2)
         self.assertIn("ICT", text2)
         mk2 = page_markup_for(q2, ctx2)
-        datas2 = [b.callback_data for row in mk2.inline_keyboard for b in row]
+        datas2 = _datas(mk2)
         self.assertIn("a:strategy_toggle:ICT:0", datas2)
 
     def test_verify_button_exists_for_verifiable(self):
@@ -560,7 +576,7 @@ class TestStrategyInfo(_Base):
             c.execute("UPDATE strategy_catalog SET verified=0, enabled=0 WHERE code='CRT'")
         q, ctx = fire("a:strategyinfo:CRT:0", ADMIN)
         mk = page_markup_for(q, ctx)
-        datas = [b.callback_data for row in mk.inline_keyboard for b in row]
+        datas = _datas(mk)
         self.assertIn("a:strategy_verify:CRT:0", datas)
         with db.conn() as c:
             c.execute("UPDATE strategy_catalog SET verified=1, enabled=1 WHERE code='CRT'")

@@ -84,15 +84,19 @@ def test_admin_command_center_compact_hubs_and_all_routes_alive(ui_env):
         assert text and "غير معروف" not in text
         hub_markup = page_markup_for(q, ctx)
         assert hub_markup is not None
-        # Every button inside every hub must route to a real section (no dead callbacks!)
-        for row in hub_markup.inline_keyboard:
-            for b in row:
-                if not b.callback_data:
-                    continue
-                q2, ctx2 = _fire(b.callback_data, ADMIN)
+        # Every button inside every hub must route to a real section (no dead
+        # callbacks!) — v8.27.0: reply-keyboard pages ride the page map.
+        from fysb.handlers import bottom_kb
+        if getattr(hub_markup, "inline_keyboard", None) is not None:
+            hub_datas = [b.callback_data for row in hub_markup.inline_keyboard
+                         for b in row if b.callback_data]
+        else:
+            hub_datas = list(bottom_kb.last_page_map.values())
+        for cb in hub_datas:
+                q2, ctx2 = _fire(cb, ADMIN)
                 t2 = page_for(q2, ctx2)
-                assert t2, f"hub {hub_key} button {b.callback_data} rendered nothing"
-                assert "غير معروف" not in t2, f"dead button in hub {hub_key}: {b.callback_data}"
+                assert t2, f"hub {hub_key} button {cb} rendered nothing"
+                assert "غير معروف" not in t2, f"dead button in hub {hub_key}: {cb}"
                 assert "غير متاح" not in t2, f"unreachable button in hub {hub_key}: {b.callback_data}"
 
 
@@ -145,17 +149,25 @@ def test_smart_render_fresh_by_default_and_badrequest_fallback(ui_env):
     assert "وضع التنقل" not in page_txt
     assert "التعديل المكاني" not in page_txt
     mk = page_markup_for(q, ctx)
-    assert not any(
-        getattr(b, "callback_data", None) == "a:toggleuimode"
-        for row in mk.inline_keyboard for b in row
-    )
+    # v8.27.0 — reply-keyboard pages: routes live in the page map
+    from fysb.handlers import bottom_kb
+    if getattr(mk, "inline_keyboard", None) is not None:
+        assert not any(
+            getattr(b, "callback_data", None) == "a:toggleuimode"
+            for row in mk.inline_keyboard for b in row
+        )
+    else:
+        assert "a:toggleuimode" not in bottom_kb.last_page_map.values()
 
     # 2. If Telegram ever rejects styled buttons with BadRequest, _send_guarded
     # automatically strips styles and retries cleanly so NO button can ever die!
     class StyleRejectMsg(MockMessage):
         async def reply_text(self, text, reply_markup=None, parse_mode=None, **kw):
+            _rows = (getattr(reply_markup, "inline_keyboard", None)
+                     or getattr(reply_markup, "keyboard", None) or [])
             if reply_markup and any(
-                b.to_dict().get("style") for row in reply_markup.inline_keyboard for b in row
+                getattr(b, "style", None) or b.to_dict().get("style")
+                for row in _rows for b in row
             ):
                 raise BadRequest("Unsupported button style")
             return await super().reply_text(text, reply_markup=reply_markup, parse_mode=parse_mode, **kw)

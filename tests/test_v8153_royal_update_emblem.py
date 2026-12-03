@@ -90,7 +90,7 @@ def test_new_release_shows_emblem_photo_banner_and_button():
     page = page_for(q, ctx)
     assert "لديك إصدار جديد" in page
     markup = q.message.replies[-1]["markup"]
-    labels = [b.text for row in markup.inline_keyboard for b in row]
+    labels = _labels(markup)
     assert any("التحديث الآن" in l and "v9.0.0" in l for l in labels), \
         "the one-tap «⚡ التحديث الآن» button must be the first row"
 
@@ -106,7 +106,7 @@ def test_up_to_date_home_has_zero_visual_change():
     page = page_for(q, ctx)
     assert "لديك إصدار جديد" not in page
     markup = q.message.replies[-1]["markup"]
-    labels = [b.text for row in markup.inline_keyboard for b in row]
+    labels = _labels(markup)
     assert not any("التحديث الآن" in l for l in labels)
 
 
@@ -189,7 +189,7 @@ def test_start_admin_photo_first_never_tuple_and_button():
     text, mk = msg.replies[-1]["text"], msg.replies[-1]["markup"]
     assert isinstance(text, str), "the (text, emblem) tuple must NEVER leak as text"
     assert "SUPER ADMIN" in text and "لديك إصدار جديد" in text and "v9.0.0" in text
-    labels = [b.text for row in mk.inline_keyboard for b in row]
+    labels = _labels(mk)
     assert any("التحديث الآن" in l and "v9.0.0" in l for l in labels)
 
 
@@ -212,7 +212,7 @@ def test_panel_command_photo_first_never_tuple_and_photo_failure_safe():
     text, mk = msg.replies[-1]["text"], msg.replies[-1]["markup"]
     assert isinstance(text, str), "card delivered even when the photo explodes"
     assert "SUPER ADMIN" in text and "لديك إصدار جديد" in text
-    labels = [b.text for row in mk.inline_keyboard for b in row]
+    labels = _labels(mk)
     assert any("التحديث الآن" in l and "v9.0.0" in l for l in labels)
 
 
@@ -233,5 +233,12 @@ def test_start_admin_up_to_date_zero_visual_change():
     text, mk = msg.replies[-1]["text"], msg.replies[-1]["markup"]
     assert isinstance(text, str)
     assert "SUPER ADMIN" in text and "لديك إصدار جديد" not in text
-    labels = [b.text for row in mk.inline_keyboard for b in row]
+    labels = _labels(mk)
     assert not any("التحديث الآن" in l for l in labels)
+
+
+def _labels(mk) -> list[str]:
+    """v8.27.0 — admin home rides the reply keyboard now: read both shapes."""
+    rows = (getattr(mk, "inline_keyboard", None)
+            or getattr(mk, "keyboard", None) or [])
+    return [b.text for row in rows for b in row]

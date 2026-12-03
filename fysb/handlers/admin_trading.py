@@ -2174,10 +2174,13 @@ async def admin_risk(q, uid, context, bot):
         rows_kb.append([kb.btn(f"✦ {gtitle} ✦", "a:risk", style="primary")])
         for key, _full, short, step in items:
             val = await afn.run(db.get_setting_float, key, 0)
+            # v8.27.0 — the dial buttons carry the dial's short name: unique
+            # labels per page (the all-bottom text router requires them) and a
+            # clearer touch target on phones.
             rows_kb.append([
-                kb.btn("➖", f"a:riskadj:{key}:-{step}", style="danger"),
+                kb.btn(f"➖ {short}", f"a:riskadj:{key}:-{step}", style="danger"),
                 kb.btn(f"{short} {val:g}", "a:risk", style="primary"),
-                kb.btn("➕", f"a:riskadj:{key}:{step}", style="success"),
+                kb.btn(f"➕ {short}", f"a:riskadj:{key}:{step}", style="success"),
             ])
     rows_kb.append([kb.btn(f"🌙 إغلاق يوم التداول الآن ({eod_t} UTC)", "a:eodclosenow", style="success")])
     rows_kb.append([kb.btn("🔒 الخروج الكامل TP1→تعادل ✓" if be_on else "🔓 الخروج الكامل TP1→تعادل", "a:tp1be", style="primary"),

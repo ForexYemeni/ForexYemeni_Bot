@@ -345,5 +345,9 @@ def test_14_start_pins_the_board_user_and_admin(env):
     assert all(getattr(b, "style", None) in VALID_STYLES for b in admin_btns)
     assert msg2.replies[0]["markup"].is_persistent
     assert "/admin" not in admin_labels and "/backup" not in admin_labels
-    assert isinstance(msg2.replies[1]["markup"], InlineKeyboardMarkup)
+    # v8.27.0 — the home CARD carries the panel too (every home delivery
+    # restores the bottom keyboard; no inline rows under the card anymore)
+    assert isinstance(msg2.replies[1]["markup"], ReplyKeyboardMarkup)
+    card_labels = [b.text for row in msg2.replies[1]["markup"].keyboard for b in row]
+    assert all(t in SECTION_TEXTS for t in card_labels)
     assert "SUPER ADMIN" in msg2.replies[1]["text"]

@@ -307,3 +307,22 @@ class MockContext:
     def __init__(self, bot=None):
         self.bot = bot or MockBot()
         self.user_data = {}
+
+
+# ---- v8.27.0 — «الأزرار كلها سفلية» -------------------------------------
+# Admin pages deliver reply keyboards now; these read BOTH shapes and the
+# conversion's page-scoped callback_data map.
+def rows_of(mk):
+    return (getattr(mk, "inline_keyboard", None)
+            or getattr(mk, "keyboard", None) or [])
+
+
+def labels_of(mk) -> list[str]:
+    return [b.text for row in rows_of(mk) for b in row]
+
+
+def datas_of(mk) -> list[str]:
+    if getattr(mk, "inline_keyboard", None):
+        return [b.callback_data for row in mk.inline_keyboard for b in row]
+    from fysb.handlers import bottom_kb
+    return list(bottom_kb.last_page_map.values())

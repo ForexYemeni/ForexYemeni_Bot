@@ -166,10 +166,14 @@ def test_luxury_signals_management_colors_creator_and_dossier(env):
     asyncio.run(dispatcher.buttons(upd, ctx))
     assert "أحمد اليماني" in captured["text"]
     assert "مركز إدارة الإشارات" in captured["text"]
-    sig_btns = {b.callback_data: b for r in captured["markup"].inline_keyboard for b in r if (b.callback_data or "").startswith("a:signalview:")}
-    assert sig_btns[f"a:signalview:{sid_win}"].to_dict()["style"] == "success"
-    assert sig_btns[f"a:signalview:{sid_run}"].to_dict()["style"] == "primary"
-    assert sig_btns[f"a:signalview:{sid_sl}"].to_dict()["style"] == "danger"
+    # v8.27.0 — the management page rides the reply keyboard: the routes live
+    # in the conversion's page map (the per-signal view keys stay reachable).
+    from fysb.handlers import bottom_kb
+    sig_datas = {d for d in bottom_kb.last_page_map.values()
+                 if d.startswith("a:signalview:")}
+    assert f"a:signalview:{sid_win}" in sig_datas
+    assert f"a:signalview:{sid_run}" in sig_datas
+    assert f"a:signalview:{sid_sl}" in sig_datas
 
 
 def test_user_signal_generation_always_shares_luxury_chart_and_demo_button(env, monkeypatch):

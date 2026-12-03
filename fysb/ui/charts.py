@@ -16,6 +16,16 @@ import io
 from pathlib import Path
 
 from fysb import config, db, instruments
+from fysb.ui.update_emblem import (
+    _ar as _ar_canon,
+    _truetype_basic,
+    build_luxury_backdrop,
+    draw_text_center,
+    draw_text_rtl,
+    fit_ar_line,
+    paste_royal_crest,
+    save_luxury_png,
+)
 
 try:
     from PIL import Image, ImageDraw, ImageFont
@@ -48,15 +58,16 @@ _ASSETS_FONTS = Path(__file__).resolve().parent / "assets" / "fonts"
 # presentation forms — Tajawal misses 41/134, see update_emblem._ar).
 # MONO stays DejaVu — it serves Latin digits/labels only.
 _FONT_CANDIDATES_BOLD = (
+    str(_ASSETS_FONTS / "IBMPlexSansArabic-Bold.ttf"),
     str(_ASSETS_FONTS / "Amiri-Bold.ttf"),
-    str(_ASSETS_FONTS / "Amiri-Regular.ttf"),
+    str(_ASSETS_FONTS / "IBMPlexSansArabic-SemiBold.ttf"),
     str(_ASSETS_FONTS / "Tajawal-Bold.ttf"),
-    str(_ASSETS_FONTS / "Tajawal-Regular.ttf"),
     "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
     "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
     "/system/fonts/Roboto-Bold.ttf",
 )
 _FONT_CANDIDATES_REG = (
+    str(_ASSETS_FONTS / "IBMPlexSansArabic-Regular.ttf"),
     str(_ASSETS_FONTS / "Amiri-Regular.ttf"),
     str(_ASSETS_FONTS / "Tajawal-Regular.ttf"),
     "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
@@ -157,7 +168,7 @@ def _load_font(size: int, kind: str = "bold"):
     for p in cands:
         if Path(p).exists():
             try:
-                return ImageFont.truetype(p, size)
+                return _truetype_basic(p, size)
             except Exception:
                 continue
     return ImageFont.load_default()
@@ -215,7 +226,7 @@ def _render_board(sig: dict, candles: list[dict], row=None, proof_mode: bool = F
     symbol = str(sig.get("symbol") or "XAUUSD").upper()
     direction = str(sig.get("direction") or "BUY").upper()
     tf = str(sig.get("timeframe") or "M15").upper()
-    strat = str(sig.get("strategy") or "INSTITUTIONAL").upper()
+    strat = _ar(str(sig.get("strategy") or "INSTITUTIONAL").upper())
     score = int(sig.get("score") or 0)
     rr = float(sig.get("rr") or 0.0)
     entry = float(sig.get("entry") or 0.0)
@@ -1067,13 +1078,13 @@ def render_analysis_chart(an: dict, market_row=None) -> bytes | None:
     draw.text((418, 68), f"LIVE  {price_str}", fill=GOLD_SOFT, font=f_price_big)
 
     dir_cfg = {
-        "BUY": ("▲ BULLISH BIAS", BULL_COLOR, OBSIDIAN),
-        "SELL": ("▼ BEARISH BIAS", BEAR_COLOR, TEXT_LIGHT),
-    }.get(direction, ("◆ NEUTRAL / WAIT", BORDER_GOLD, OBSIDIAN))
+        "BUY": ("↑ BULLISH BIAS", BULL_COLOR, OBSIDIAN),
+        "SELL": ("↓ BEARISH BIAS", BEAR_COLOR, TEXT_LIGHT),
+    }.get(direction, ("• NEUTRAL / WAIT", BORDER_GOLD, OBSIDIAN))
     px_cur = 770
     w_dir = _draw_pill(draw, px_cur, 30, dir_cfg[0], dir_cfg[1], dir_cfg[2], f_badge, pad_x=14, pad_y=6)
     px_cur += w_dir + 10
-    w_st = _draw_pill(draw, px_cur, 30, strat_code[:20], (30, 41, 64, 255), GOLD_SOFT, f_badge, pad_x=12, pad_y=6)
+    w_st = _draw_pill(draw, px_cur, 30, _ar(strat_code[:20]), (30, 41, 64, 255), GOLD_SOFT, f_badge, pad_x=12, pad_y=6)
     px_cur += w_st + 10
     if kz_raw:
         _draw_pill(draw, px_cur, 30, f"{kz_raw} KZ", (44, 34, 68, 255), (216, 180, 254, 255), f_small_b, pad_x=10, pad_y=7)
@@ -1084,7 +1095,7 @@ def render_analysis_chart(an: dict, market_row=None) -> bytes | None:
     if len(tf_votes) > 1:
         for t_code, t_dir in tf_votes[:4]:
             t_col = BULL_COLOR if t_dir == "BUY" else (BEAR_COLOR if t_dir == "SELL" else TEXT_MUTED)
-            sym_arrow = "▲" if t_dir == "BUY" else ("▼" if t_dir == "SELL" else "◆")
+            sym_arrow = "↑" if t_dir == "BUY" else ("↓" if t_dir == "SELL" else "•")
             tw = _draw_pill(draw, sub_x, 74, f"{t_code} {sym_arrow}", (22, 29, 44, 255), t_col, f_small_b, pad_x=9, pad_y=4)
             sub_x += tw + 8
     else:
@@ -1513,7 +1524,6 @@ def _ar(txt: str) -> str:
     """
     # v8.17.8 — delegate to the ONE style source: shaping is vendored in the
     # repo (fysb/ui/vendor) so Arabic NEVER renders mirrored/unshaped again.
-    from fysb.ui.update_emblem import _ar as _ar_canon
     return _ar_canon(txt)
 
 
@@ -1565,33 +1575,36 @@ def render_scale_board(res: dict, candles: list[dict], *,
     tf = str(res.get("timeframe") or "M15").upper()
 
     W, H = 1200, 680
-    img = Image.new("RGBA", (W, H), BG_DARK)
-    draw = ImageDraw.Draw(img)
+    img, draw = build_luxury_backdrop(W, H, accent_rgb=(212, 175, 55))
 
-    f_brand = _load_font(22, "bold")
-    f_title = _load_font(26, "bold")
-    f_sub = _load_font(14, "reg")
+    f_brand = _load_font(20, "bold")
+    f_title = _load_font(24, "bold")
+    f_sub = _load_font(13, "reg")
     f_mono = _load_font(14, "mono")
     f_badge = _load_font(15, "bold")
-    f_stat_lbl = _load_font(14, "reg")
+    f_stat_lbl = _load_font(13, "reg")
     f_stat_val = _load_font(24, "bold")
     f_wm = _load_font(54, "bold")
 
-    # Outer luxury double-accent gold frame + header band (house style)
-    draw.rounded_rectangle([6, 6, W - 7, H - 7], radius=18, outline=(46, 56, 80, 255), width=2)
-    draw.rounded_rectangle([10, 10, W - 11, H - 11], radius=15, outline=(212, 175, 55, 70), width=1)
-    draw.rectangle([12, 12, W - 13, 94], fill=HEADER_BG)
-    draw.line([(12, 12), (260, 12)], fill=BORDER_GOLD, width=3)
-    draw.line([(W - 260, 12), (W - 13, 12)], fill=BORDER_GOLD, width=3)
-    draw.line([(12, 94), (W - 13, 94)], fill=BORDER_GOLD, width=2)
+    # Header band inside luxury frame
+    draw.rounded_rectangle([16, 16, W - 17, 94], radius=14, fill=HEADER_BG)
+    draw.line([(26, 16), (290, 16)], fill=BORDER_GOLD, width=3)
+    draw.line([(W - 290, 16), (W - 26, 16)], fill=BORDER_GOLD, width=3)
+    draw.line([(16, 94), (W - 17, 94)], fill=BORDER_GOLD, width=2)
 
-    draw.text((28, 18), "FOREXYENI  SCALE", fill=BORDER_GOLD, font=f_brand)
-    draw.text((28, 49), _ar(f"ميزان ForexYemeni — {symbol} · {tf}"), fill=TEXT_LIGHT, font=f_title)
+    paste_royal_crest(img, 50, 55, size=42)
+    draw = ImageDraw.Draw(img)
 
-    px = 580
-    px += _draw_pill(draw, px, 49, f"BARS {bars_tested}", (36, 46, 70, 255), GOLD_SOFT, f_badge, 10, 4) + 10
-    px += _draw_pill(draw, px, 49, "DEEP" if deep else "STD", (30, 42, 62, 255), TEXT_LIGHT, f_badge, 10, 4) + 10
-    _draw_pill(draw, px, 49, f"TIME {elapsed:.0f}s", (30, 42, 62, 255), TP_COLOR, f_badge, 10, 4)
+    draw.text((84, 24), "FOREXYEMENI  ·  SCALE", fill=BORDER_GOLD, font=f_brand)
+    draw.text((85, 52), f"{symbol}  ·  {tf}", fill=TEXT_LIGHT, font=f_title)
+
+    px = 340
+    px += _draw_pill(draw, px, 50, f"BARS {bars_tested}", (36, 46, 70, 255), GOLD_SOFT, f_badge, 10, 4) + 10
+    px += _draw_pill(draw, px, 50, "DEEP" if deep else "STD", (30, 42, 62, 255), TEXT_LIGHT, f_badge, 10, 4) + 10
+    _draw_pill(draw, px, 50, f"TIME {elapsed:.0f}s", (30, 42, 62, 255), TP_COLOR, f_badge, 10, 4)
+
+    draw_text_rtl(draw, W - 36, 42, f"ميزان ForexYemeni — {symbol} · {tf}",
+                  font=f_title, fill=GOLD_SOFT, rtl=True)
 
     # ---- plot geometry ----
     plot_l, plot_t, plot_r, plot_b = 44, 112, W - 78, H - 208
@@ -1648,40 +1661,49 @@ def render_scale_board(res: dict, candles: list[dict], *,
     draw.text((plot_l + 6, plot_t + 6), "EMA20", fill=GOLD_SOFT, font=f_mono)
     draw.text((plot_l + 62, plot_t + 6), "EMA50", fill=(56, 189, 248, 255), font=f_mono)
 
-    # watermark
-    draw.text((plot_l + plot_w // 2 - 220, plot_t + plot_h // 2 - 30),
-              "FOREXYEMENI", fill=WATERMARK_COLOR, font=f_wm)
+    # watermark (alpha-composited so translucent gold stays subtle)
+    wm_layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    ImageDraw.Draw(wm_layer).text(
+        (plot_l + plot_w // 2 - 220, plot_t + plot_h // 2 - 30),
+        "FOREXYEMENI", fill=WATERMARK_COLOR, font=f_wm,
+    )
+    img.alpha_composite(wm_layer)
+    draw = ImageDraw.Draw(img)
 
     # ---- measured stats band (real numbers from the scale result only) ----
-    band_t, band_b = H - 196, H - 58
-    draw.rectangle([12, band_t, W - 13, band_b], fill=PANEL_BG)
-    draw.line([(12, band_t), (W - 13, band_t)], fill=BORDER_GOLD, width=2)
-    draw.line([(12, band_t + 1), (150, band_t + 1)], fill=BORDER_GOLD, width=3)
-    draw.line([(W - 150, band_t + 1), (W - 13, band_t + 1)], fill=BORDER_GOLD, width=3)
+    band_t, band_b = H - 198, H - 58
+    draw.rounded_rectangle([18, band_t, W - 19, band_b], radius=12, fill=PANEL_BG,
+                           outline=(46, 58, 84, 255), width=1)
+    draw.line([(28, band_t), (W - 29, band_t)], fill=BORDER_GOLD, width=2)
 
     stats = [
-        (_ar("الأرضية الصادقة (TP1 قبل أي وقف)"), f"{floor:.1f}%", BORDER_GOLD),
-        (_ar("صفقات مقاسة"), str(n), TEXT_LIGHT),
-        (_ar("نسبة النجاح المقاسة"), f"{wr:.1f}%", TP_COLOR),
-        (_ar("عامل الربح"), pf_txt, TP_COLOR),
-        (_ar("الحجر أسقط أنظمة"), str(nd), SL_COLOR),
-        (_ar("أقصى تراجع"), f"{max_dd:.1f}R", TEXT_MUTED),
+        ("الأرضية الصادقة (TP1)", f"{floor:.1f}%", BORDER_GOLD),
+        ("صفقات مقاسة", str(n), TEXT_LIGHT),
+        ("نسبة النجاح المقاسة", f"{wr:.1f}%", TP_COLOR),
+        ("عامل الربح", pf_txt, TP_COLOR),
+        ("الحجر أسقط أنظمة", str(nd), SL_COLOR),
+        ("أقصى تراجع", f"{max_dd:.1f}R", TEXT_MUTED),
     ]
-    cell_w = (W - 24) / len(stats)
-    for idx, (lbl, val, col) in enumerate(stats):
-        cx0 = 12 + idx * cell_w
-        draw.text((cx0 + 14, band_t + 16), lbl[:28], fill=TEXT_MUTED, font=f_stat_lbl)
-        draw.text((cx0 + 14, band_t + 42), str(val)[:12], fill=col, font=f_stat_val)
-    draw.text((28, band_t + 78),
-              _ar("قيس قبل الثقة — الميزان يفحص التاريخ شمعة بشمعة ببوابات الإنتاج الحقيقية"),
-              fill=TEXT_MUTED, font=f_sub)
+    cell_w = (W - 44) / len(stats)
+    for idx, (lbl_raw, val, col) in enumerate(stats):
+        rtl_idx = (len(stats) - 1) - idx
+        cx0 = 22 + rtl_idx * cell_w
+        cx_mid = cx0 + cell_w / 2.0
+        lbl_fit = fit_ar_line(draw, lbl_raw, f_stat_lbl, cell_w - 12, rtl=True)
+        draw_text_center(draw, cx_mid, band_t + 14, lbl_fit, font=f_stat_lbl, fill=TEXT_MUTED, rtl=True)
+        draw_text_center(draw, cx_mid, band_t + 42, str(val)[:12], font=f_stat_val, fill=col, rtl=False)
+    draw_text_rtl(
+        draw, W - 36, band_t + 94,
+        "قيس قبل الثقة — الميزان يفحص التاريخ شمعة بشمعة ببوابات الإنتاج الحقيقية",
+        font=f_sub, fill=TEXT_MUTED, rtl=True,
+    )
 
     # footer — the honesty line (numbers are samples, nothing is guaranteed)
-    draw.text((34, H - 40),
-              _ar("أرقام نموذجية على التاريخ — لا ضمان ربح ولا رقم نسبة مضمون · الدرجة استيفاء شروط وليست احتمال فوز"),
-              fill=TEXT_MUTED, font=f_sub)
-    draw.text((W - 330, H - 40), "FOREXYENI · SCALE", fill=BORDER_GOLD, font=f_sub)
+    draw.text((34, H - 40), "FOREXYEMENI  ·  SCALE", fill=BORDER_GOLD, font=_load_font(14, "bold"))
+    draw_text_rtl(
+        draw, W - 34, H - 41,
+        "أرقام نموذجية على التاريخ — لا ضمان ربح ولا رقم نسبة مضمون · الدرجة استيفاء شروط وليست احتمال فوز",
+        font=f_sub, fill=TEXT_MUTED, rtl=True,
+    )
 
-    out = io.BytesIO()
-    img.convert("RGB").save(out, format="PNG", optimize=True)
-    return out.getvalue()
+    return save_luxury_png(img)

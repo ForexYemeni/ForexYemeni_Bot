@@ -20,7 +20,14 @@ from fysb.ui.charts import live_signal_metrics
 # (strategy names, slice labels, owner-edited attributions) — every
 # variable-driven string is shaped before it touches a PNG board. The
 # idempotence guard inside _ar makes double-shaping impossible.
-from fysb.ui.update_emblem import _ar
+from fysb.ui.update_emblem import (
+    _ar,
+    _load_font,
+    _tint_fill,
+    paste_royal_crest,
+    paste_vector_icon,
+    save_luxury_png,
+)
 
 try:
     from PIL import Image, ImageDraw, ImageFont
@@ -50,32 +57,35 @@ _ASSETS_FONTS = Path(__file__).resolve().parent / "assets" / "fonts"
 # DejaVu/Liberation/Roboto have NO Arabic glyphs — Arabic on the share &
 # digest cards rendered as tofu boxes or reversed. Bundled = correct everywhere.
 _BOLD_FONTS = (
+    str(_ASSETS_FONTS / "IBMPlexSansArabic-Bold.ttf"),
+    str(_ASSETS_FONTS / "Amiri-Bold.ttf"),
     str(_ASSETS_FONTS / "Tajawal-Bold.ttf"),
-    str(_ASSETS_FONTS / "Tajawal-Regular.ttf"),
     "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
     "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
     "/system/fonts/Roboto-Bold.ttf",
 )
 _REG_FONTS = (
+    str(_ASSETS_FONTS / "IBMPlexSansArabic-Regular.ttf"),
+    str(_ASSETS_FONTS / "Amiri-Regular.ttf"),
     str(_ASSETS_FONTS / "Tajawal-Regular.ttf"),
     "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
     "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
     "/system/fonts/Roboto-Regular.ttf",
 )
 _MONO_FONTS = (
+    str(_ASSETS_FONTS / "IBMPlexSansArabic-SemiBold.ttf"),
     "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf",
     "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
 )
 
 
 def _font(size: int, style: str = "bold"):
-    cands = _BOLD_FONTS if style == "bold" else (_MONO_FONTS if style == "mono" else _REG_FONTS)
-    for path in cands:
-        try:
-            return ImageFont.truetype(path, size)
-        except Exception:
-            continue
-    return ImageFont.load_default()
+    # v8.25.0 — delegate through `_load_font` (`Layout.BASIC` + IBMPlexSansArabic)
+    # so libraqm never double-reverses Arabic and `mono` rows can still render
+    # mixed Arabic strategy/slice names with zero tofu.
+    if style == "mono":
+        return _load_font(size, "semi")
+    return _load_font(size, "bold" if style == "bold" else "reg")
 
 
 def _vertical_gradient(w: int, h: int, top: tuple, bot: tuple) -> "Image.Image":
@@ -249,16 +259,21 @@ def render_pnl_share_card(payload: dict) -> bytes | None:
     badge_txt = "VERIFIED SIGNAL RESULT" if kind == "signal" else "VERIFIED DEMO TRADE"
     ts_str = config.mecca_chart_dt_12h(payload.get("timestamp") or None)
 
-    draw.text((54, 46), f"{brand}  ROYAL", font=f_brand, fill=GOLD_BRIGHT)
-    draw.text((54, 82), f"INSTITUTIONAL TRADING INTELLIGENCE  •  v{config.VERSION}", font=f_sub, fill=TEXT_MUTED)
+    paste_royal_crest(img, 74, 72, size=44)
+    draw = ImageDraw.Draw(img)
+    draw.text((108, 44), f"{brand}  ROYAL", font=f_brand, fill=GOLD_BRIGHT)
+    draw.text((108, 82), f"INSTITUTIONAL TRADING INTELLIGENCE  •  v{config.VERSION}", font=f_sub, fill=TEXT_MUTED)
 
-    # Top-right verified pill
-    draw.rounded_rectangle([W - 350, 46, W - 54, 88], radius=21, fill=(22, 199, 132, 32), outline=EMERALD, width=2)
-    draw.text((W - 324, 57), f"★  {badge_txt}", font=f_pill, fill=EMERALD)
-    draw.text((W - 230, 96), ts_str, font=f_sub, fill=TEXT_MUTED)
+    # Top-right verified pill (zero dingbat tofu — crisp vector diamond + ✓)
+    draw.rounded_rectangle([W - 356, 46, W - 54, 88], radius=21,
+                           fill=_tint_fill(EMERALD, 0.14), outline=EMERALD, width=2)
+    paste_vector_icon(img, "diamond", W - 332, 67, size=14, color=EMERALD)
+    draw = ImageDraw.Draw(img)
+    draw.text((W - 314, 54), _ar(badge_txt), font=f_pill, fill=EMERALD)
+    draw.text((W - 236, 96), ts_str, font=f_sub, fill=TEXT_MUTED)
 
     # Divider line
-    draw.line([(54, 126), (W - 54, 126)], fill=(212, 175, 55, 90), width=1)
+    draw.line([(54, 126), (W - 54, 126)], fill=(126, 101, 36, 255), width=1)
 
     # Center Hero Left: Symbol + Direction + Strategy
     sym = str(payload.get("symbol") or "XAUUSD").upper()
@@ -266,20 +281,23 @@ def render_pnl_share_card(payload: dict) -> bytes | None:
     is_buy = direction in ("BUY", "LONG")
     dir_col = EMERALD if is_buy else CRIMSON
     dir_bg = EMERALD_SOFT if is_buy else CRIMSON_SOFT
-    # v8.17.27 — payload fields may carry Arabic (manual studio strategies,
-    # owner-edited labels): shaped here, tofu-free Tajawal draws them right.
     strat = _ar(str(payload.get("strategy") or "ROYAL").upper())
     tf = str(payload.get("timeframe") or "M15").upper()
 
-    draw.text((56, 152), sym, font=f_sym, fill=TEXT_MAIN)
+    draw.text((56, 148), sym, font=f_sym, fill=TEXT_MAIN)
 
-    # Direction & strategy pills under symbol
+    # Direction & strategy pills under symbol (crisp vector arrow polygon, zero ▲/▼ tofu)
     pill_y = 236
-    draw.rounded_rectangle([56, pill_y, 232, pill_y + 42], radius=12, fill=dir_bg, outline=dir_col, width=2)
-    draw.text((84, pill_y + 10), "▲ BUY LONG" if is_buy else "▼ SELL SHORT", font=f_pill, fill=dir_col)
+    draw.rounded_rectangle([56, pill_y, 236, pill_y + 42], radius=12, fill=dir_bg, outline=dir_col, width=2)
+    ay = pill_y + 21
+    if is_buy:
+        draw.polygon([(76, ay - 7), (84, ay + 6), (68, ay + 6)], fill=dir_col)
+    else:
+        draw.polygon([(68, ay - 6), (84, ay - 6), (76, ay + 7)], fill=dir_col)
+    draw.text((92, pill_y + 8), "BUY LONG" if is_buy else "SELL SHORT", font=f_pill, fill=dir_col)
 
-    draw.rounded_rectangle([246, pill_y, 495, pill_y + 42], radius=12, fill=CARD_ALT, outline=(212, 175, 55, 110), width=1)
-    draw.text((266, pill_y + 10), f"{strat}  •  {tf}", font=f_pill, fill=GOLD_BRIGHT)
+    draw.rounded_rectangle([250, pill_y, 510, pill_y + 42], radius=12, fill=CARD_ALT, outline=GOLD_DIM, width=1)
+    draw.text((270, pill_y + 8), f"{strat}  •  {tf}", font=f_pill, fill=GOLD_BRIGHT)
 
     # Center Hero Right: Big Luminous Profit Metric
     pips = float(payload.get("pips") or 0.0)
@@ -299,9 +317,9 @@ def render_pnl_share_card(payload: dict) -> bytes | None:
         sub_num = f"SCORE {sc_val}/100  •  R:R 1:{rr_val:.1f}" if rr_val > 0 else f"ROYAL VERIFIED SCORE {sc_val}/100"
 
     # Right-aligned luminous box
-    draw.rounded_rectangle([560, 148, W - 54, 304], radius=22, fill=(14, 21, 34, 235), outline=accent, width=2)
-    draw.text((592, 168), main_num, font=f_hero, fill=accent)
-    draw.text((594, 256), sub_num, font=f_hero_sub, fill=GOLD_BRIGHT)
+    draw.rounded_rectangle([560, 148, W - 54, 304], radius=22, fill=(14, 21, 34, 255), outline=accent, width=2)
+    draw.text((592, 162), main_num, font=f_hero, fill=accent)
+    draw.text((594, 254), sub_num, font=f_hero_sub, fill=GOLD_BRIGHT)
 
     # 4 Glass Metric Cards Row
     entry_str = _fmt_px(payload.get("entry"))
@@ -323,24 +341,22 @@ def render_pnl_share_card(payload: dict) -> bytes | None:
         x0 = start_x + idx * (cw + gap)
         x1 = x0 + cw
         draw.rounded_rectangle([x0, cy_top, x1, cy_top + 118], radius=18, fill=CARD_BG, outline=LINE_SUB, width=1)
-        draw.line([(x0 + 18, cy_top + 2), (x1 - 18, cy_top + 2)], fill=(col[0], col[1], col[2], 150), width=2)
+        draw.line([(x0 + 18, cy_top + 2), (x1 - 18, cy_top + 2)], fill=col, width=2)
         draw.text((x0 + 20, cy_top + 20), lbl, font=f_k_lbl, fill=TEXT_MUTED)
-        draw.text((x0 + 20, cy_top + 56), val, font=f_k_val, fill=col)
+        draw.text((x0 + 20, cy_top + 54), val, font=f_k_val, fill=col)
 
     # Bottom Royal Attribution & Referral Strip
     fy0 = 498
-    draw.rounded_rectangle([54, fy0, W - 54, H - 46], radius=20, fill=(12, 17, 28, 240), outline=(212, 175, 55, 130), width=1)
+    draw.rounded_rectangle([54, fy0, W - 54, H - 46], radius=20, fill=(12, 17, 28, 255), outline=GOLD_DIM, width=1)
     ref_link = str(payload.get("ref_link") or f"t.me/{brand}Bot").strip()
     ref_label = _ar(str(payload.get("ref_label") or "JOIN THE ROYAL INSTITUTIONAL TRADING DESK").strip())
 
     _draw_ref_matrix(draw, 80, fy0 + 24, 88, ref_link)
-    draw.text((196, fy0 + 26), ref_label, font=f_pill, fill=GOLD_BRIGHT)
-    draw.text((196, fy0 + 58), ref_link, font=f_foot, fill=TEXT_MAIN)
-    draw.text((196, fy0 + 94), "Real-Time Market Engine  •  Verified Price Tracking  •  Zero Fake Signals", font=f_sub, fill=TEXT_MUTED)
+    draw.text((196, fy0 + 24), ref_label, font=f_pill, fill=GOLD_BRIGHT)
+    draw.text((196, fy0 + 56), ref_link, font=f_foot, fill=TEXT_MAIN)
+    draw.text((196, fy0 + 92), "Real-Time Market Engine  •  Verified Price Tracking  •  Zero Fake Signals", font=f_sub, fill=TEXT_MUTED)
 
-    buf = io.BytesIO()
-    img.convert("RGB").save(buf, format="PNG", optimize=True)
-    return buf.getvalue()
+    return save_luxury_png(img)
 
 
 def render_performance_digest_card(digest: dict) -> bytes | None:
@@ -386,12 +402,15 @@ def render_performance_digest_card(digest: dict) -> bytes | None:
     if slice_raw and slice_raw != "كل الأبعاد":
         audit_line = f"SLICE: {slice_en}  •  {audit_line}"
 
-    draw.text((54, 44), f"{brand}  EXECUTIVE DIGEST", font=f_title, fill=GOLD_BRIGHT)
-    draw.text((54, 86), audit_line, font=f_sub, fill=TEXT_MUTED)
-    draw.rounded_rectangle([W - 380, 46, W - 54, 90], radius=22, fill=(212, 175, 55, 32), outline=GOLD, width=2)
-    draw.text((W - 354, 58), period_en, font=f_pill, fill=GOLD_BRIGHT)  # v8.14.22: no emoji glyphs the font lacks (tofu box)
+    paste_royal_crest(img, 74, 68, size=42)
+    draw = ImageDraw.Draw(img)
+    draw.text((108, 40), f"{brand}  EXECUTIVE DIGEST", font=f_title, fill=GOLD_BRIGHT)
+    draw.text((108, 84), audit_line, font=f_sub, fill=TEXT_MUTED)
+    draw.rounded_rectangle([W - 380, 46, W - 54, 90], radius=22,
+                           fill=_tint_fill(GOLD, 0.14), outline=GOLD, width=2)
+    draw.text((W - 354, 56), period_en, font=f_pill, fill=GOLD_BRIGHT)  # v8.14.22: no emoji glyphs the font lacks (tofu box)
 
-    draw.line([(54, 126), (W - 54, 126)], fill=(212, 175, 55, 90), width=1)
+    draw.line([(54, 126), (W - 54, 126)], fill=GOLD_DIM, width=1)
 
     total = int(digest.get("total") or 0)
     decided = int(digest.get("decided") or (int(digest.get("wins") or 0) + int(digest.get("losses") or 0)))
@@ -412,9 +431,9 @@ def render_performance_digest_card(digest: dict) -> bytes | None:
         x0 = sx + i * (cw + gap)
         x1 = x0 + cw
         draw.rounded_rectangle([x0, ky, x1, ky + 124], radius=18, fill=CARD_BG, outline=LINE_SUB, width=1)
-        draw.line([(x0 + 18, ky + 2), (x1 - 18, ky + 2)], fill=(col[0], col[1], col[2], 170), width=3)
+        draw.line([(x0 + 18, ky + 2), (x1 - 18, ky + 2)], fill=col, width=3)
         draw.text((x0 + 20, ky + 20), lbl, font=f_kpi_lbl, fill=TEXT_MUTED)
-        draw.text((x0 + 20, ky + 56), val, font=f_kpi_val, fill=col)
+        draw.text((x0 + 20, ky + 54), val, font=f_kpi_val, fill=col)
 
     # Left panel: Strategy Performance Matrix (ranked by true Net R!)
     lx0, ly0, lx1, ly1 = 54, 302, 740, 650
@@ -464,7 +483,7 @@ def render_performance_digest_card(digest: dict) -> bytes | None:
             draw.text((rx0 + 165, sy + 15), f"{sr:+.1f}R · {sp:+.0f}p ({scnt})", font=f_mono, fill=EMERALD if sr >= 0 else CRIMSON)
 
     # Bottom footer
-    draw.rounded_rectangle([54, 672, W - 54, H - 36], radius=16, fill=(12, 17, 28, 240), outline=(212, 175, 55, 110), width=1)
+    draw.rounded_rectangle([54, 672, W - 54, H - 36], radius=16, fill=(12, 17, 28, 255), outline=GOLD_DIM, width=1)
     wins = int(digest.get("wins") or 0)
     losses = int(digest.get("losses") or 0)
     open_c = int(digest.get("open") or 0)
@@ -472,12 +491,10 @@ def render_performance_digest_card(digest: dict) -> bytes | None:
     tp2 = int(digest.get("tp2_hits") or 0)
     tp1 = int(digest.get("tp1_hits") or 0)
     draw.text(
-        (74, 690),
+        (74, 688),
         f"SIGNALS: {total} (CLOSED {decided})  •  TP3:{tp3} TP2:{tp2} TP1:{tp1} SL:{losses} OPEN:{open_c}  •  0.01 LOT: {usd_001:+,.2f}$",
         font=f_mono,
         fill=GOLD_BRIGHT,
     )
 
-    buf = io.BytesIO()
-    img.convert("RGB").save(buf, format="PNG", optimize=True)
-    return buf.getvalue()
+    return save_luxury_png(img)

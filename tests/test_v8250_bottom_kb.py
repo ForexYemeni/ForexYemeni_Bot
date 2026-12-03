@@ -89,6 +89,18 @@ def _run(coro):
     return asyncio.run(coro)
 
 
+def _seed_users_user(uid: int) -> None:
+    with db.conn() as c:
+        c.execute("INSERT OR IGNORE INTO users(user_id, username, full_name, joined_at, "
+                  "is_blocked, notifications) VALUES(?,?,?,?,'0','1')",
+                  (uid, f"u{uid}", f"User {uid}", config.now()))
+
+
+def _common_start(upd, ctx):
+    from fysb.handlers import common as _common
+    return _common.start(upd, ctx)
+
+
 @unittest.skipUnless(_PTB, "telegram unavailable")
 class TestBottomKeyboard(DBTestCase):
     """The luxury colored bottom keyboard — option ب."""
@@ -203,6 +215,58 @@ class TestBottomKeyboard(DBTestCase):
         i_bridge = src.find('if ud.get("bridge_draft") or ud.get("admin_bridge_input")')
         self.assertGreater(i_router, 0)
         self.assertLess(i_router, i_bridge)          # the router runs FIRST
+
+    def _mk_update(self, uid: int, text: str):
+        """The official v8210 /start mock shape (user fields + private chat)."""
+        from tests.helpers import MockMessage
+        upd = type("Update", (), {})()
+        upd.effective_user = type("U", (), {"id": uid, "username": "tester",
+                                            "full_name": "tester"})()
+        msg = MockMessage(chat_id=uid)
+        msg.text = text
+        upd.effective_message = msg
+        upd.effective_chat = type("C", (), {"type": "private"})()
+        return upd, msg
+
+    def test_07_start_restores_panel_after_chat_delete(self):
+        """The owner's bug: deleting the chat + /start restored the OLD command
+        rows (kb.reply_menu(True) from v8.21.0) instead of the luxury panel.
+        The law: /start for the ADMIN carries the colored panel EVERY time —
+        the restore path is never throttled by the once-per-version gate."""
+        _seed_admin()
+        from fysb.ui import update_emblem
+        with patch.object(config, "ADMIN_ID", ADMIN), \
+             patch.object(update_emblem, "latest_remote_release", return_value=None):
+            from fysb.handlers import common as _common
+            for _ in range(2):                      # twice — restore never throttles
+                upd, msg = self._mk_update(ADMIN, "/start")
+                ctx = SimpleNamespace(bot=SimpleNamespace(), args=[], user_data={})
+                _run(_common.start(upd, ctx))
+                self.assertGreaterEqual(len(msg.replies), 1)
+                m = msg.replies[0]["markup"]
+                self.assertIsNotNone(m)
+                btns = [b for row in m.keyboard for b in row]
+                texts = [b.text for b in btns]
+                self.assertEqual(len(texts), 8)
+                self.assertTrue(all(t in bottom_kb.SECTION_TEXTS for t in texts))
+                self.assertTrue(all(getattr(b, "style", None) in kb.VALID_STYLES for b in btns))
+                self.assertTrue(m.is_persistent)
+                self.assertNotIn("/admin", texts)   # the old rows are GONE
+                self.assertNotIn("/backup", texts)
+                self.assertIn("لوحة الإدارة السفلية", msg.replies[0]["text"])
+
+    def test_08_start_user_board_unchanged(self):
+        """Regular users keep their v8.21.0 board — the luxury panel is admin-scope."""
+        from fysb.ui import update_emblem
+        uid = 990102
+        _seed_users_user(uid)
+        with patch.object(config, "ADMIN_ID", ADMIN), \
+             patch.object(update_emblem, "latest_remote_release", return_value=None):
+            upd, msg = self._mk_update(uid, "/start")
+            ctx = SimpleNamespace(bot=SimpleNamespace(), args=[], user_data={})
+            _run(_common_start(upd, ctx))
+        labels = [b.text for row in msg.replies[0]["markup"].keyboard for b in row]
+        self.assertEqual(labels, ["/menu", "/ping"])
 
     def test_07_admin_home_ships_keyboard(self):
         src = open("fysb/handlers/common.py", encoding="utf-8").read()
@@ -450,9 +514,9 @@ class TestVersionAndSettings(DBTestCase):
     """The release plumbing."""
 
     def test_80_version_bumped(self):
-        self.assertEqual(config.VERSION, "8.26.0")
+        self.assertEqual(config.VERSION, "8.26.1")
         html = open("docs/admin/index.html", encoding="utf-8").read()
-        self.assertIn("8.26.0", html)
+        self.assertIn("8.26.1", html)
 
     def test_81_new_settings_defaults(self):
         self.assertEqual(db.get_setting("engine_fast_markets", "?"), "XAUUSD")

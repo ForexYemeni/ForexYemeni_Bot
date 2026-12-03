@@ -367,13 +367,21 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         except Exception:
             log.exception("referral capture failed")
     if uid == config.ADMIN_ID:
-        # v8.21.0 — the pinned board opens the royal session FIRST (the emblem
-        # photo + the card follow — the photo-first contract order is intact
-        # and the card remains the LAST reply on the message).
+        # v8.26.1 — the luxury bottom panel IS the admin's pinned board: /start
+        # (including after the chat was deleted and history reset) RESTORES the
+        # luxury colored panel — never the v8.21.0 command rows. The markup rides
+        # the welcome card silently: NO once-per-version throttle on the restore
+        # path (a deleted chat loses the client keyboard; restoring must never
+        # be gated). The old commands remain the typed rollback (/admin /menu…).
+        try:
+            from fysb.handlers.bottom_kb import admin_reply_keyboard
+            start_kb = admin_reply_keyboard() or kb.reply_menu(True)
+        except Exception:
+            start_kb = kb.reply_menu(True)
         await _send_guarded(
             update.effective_message.reply_text,
-            "⚙️ <b>اللوحة المثبتة جاهزة</b> — اختصاراتك السريعة أسفل شاشة الدردشة دائماً.",
-            kb.reply_menu(True),
+            "👑 <b>لوحة الإدارة السفلية جاهزة</b> — أقسام الإدارة بألوانها أسفل شاشة الدردشة دائماً.",
+            start_kb,
         )
         txt, emblem, new_tag = await _admin_home_delivery_parts()
         await _send_update_emblem_photo(context.bot, uid, txt, emblem)

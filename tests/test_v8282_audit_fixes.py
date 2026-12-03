@@ -268,10 +268,15 @@ class TestUpdateNetworkResilience(unittest.TestCase):
         self.assertIn("أعِد المحاولة", ar)
         timeout_ar = updater._ar_net_reason(urllib.error.URLError(socket.timeout("timed out")))
         self.assertIn("مهلة", timeout_ar)
-        # the card the owner sees comes from self_update's detail — Arabic only
+        # the card the owner sees comes from self_update's detail — Arabic only.
+        # v8.28.2 CI-fix: the ATOM-feed fallback must be hermetic too — on an
+        # open-network runner the real feed answers and the card would lie
+        # with «no_update» instead of the honest Arabic outage.
         def _boom(*a, **k):
             raise reset
         with patch.object(updater, "_get_json_once", _boom), \
+             patch.object(updater, "latest_tag_from_feed", _boom), \
+             patch.object(updater, "asset_exists", lambda url: False), \
              patch.object(updater, "_config", lambda: ("ForexYemeni", "ForexYemeni_Bot", "ForexYemeni1.zip")), \
              patch.object(updater.time, "sleep", lambda s: None):
             res = updater.self_update()

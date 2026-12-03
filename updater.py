@@ -288,12 +288,17 @@ def _parse_release_payload(data: dict, asset_name: str):
 
 # --- GitHub Releases ---------------------------------------------------------
 
-def tags_from_feed(owner, repo, limit: int = 10) -> list[str]:
-    """قائمة التاغات من تغذية releases.atom — بلا حدود طلبات API."""
+def tags_from_feed(owner, repo, limit: int = 10, retry: bool = False) -> list[str]:
+    """قائمة التاغات من تغذية releases.atom — بلا حدود طلبات API.
+    v8.28.2 — مسار التثبيت المطلوب من المالك يعيد المحاولة على العابرة."""
     url = f"https://github.com/{owner}/{repo}/releases.atom"
-    req = urllib.request.Request(url, headers={"User-Agent": _headers()["User-Agent"]})
-    with urllib.request.urlopen(req, timeout=TIMEOUT_JSON, context=_ssl_context()) as resp:
-        text = resp.read().decode("utf-8", errors="replace")
+
+    def _fetch():
+        req = urllib.request.Request(url, headers={"User-Agent": _headers()["User-Agent"]})
+        with urllib.request.urlopen(req, timeout=TIMEOUT_JSON, context=_ssl_context()) as resp:
+            return resp.read().decode("utf-8", errors="replace")
+
+    text = _retry_net(_fetch) if retry else _fetch()
     seen = []
     for m in re.finditer(r"releases/tag/([^\"<>]+)\"", text):
         t = m.group(1).strip()
@@ -304,9 +309,9 @@ def tags_from_feed(owner, repo, limit: int = 10) -> list[str]:
     return seen
 
 
-def latest_tag_from_feed(owner, repo):
+def latest_tag_from_feed(owner, repo, retry: bool = False):
     """آخر تاغ من تغذية releases.atom — بلا حدود طلبات API (مسار احتياطي)."""
-    tags = tags_from_feed(owner, repo, limit=1)
+    tags = tags_from_feed(owner, repo, limit=1, retry=retry)
     return tags[0] if tags else ""
 
 
@@ -345,13 +350,15 @@ def latest_release(owner=None, repo=None, asset_name=None, retry: bool = False):
         pass                      # أي فشل API ⇒ المسار الاحتياطي أدناه
     # المسار الاحتياطي (بلا حد طلبات): تغذية Atom + رابط التنزيل المباشر
     try:
-        tag = latest_tag_from_feed(owner, repo)
+        tag = latest_tag_from_feed(owner, repo, retry=retry)
         if tag:
             url = f"https://github.com/{owner}/{repo}/releases/download/{tag}/{asset_name}"
             if asset_exists(url):
                 return {"tag": tag, "url": url, "name": asset_name}
-    except Exception:
-        pass
+    except Exception as exc:
+        if retry:
+            raise                      # v8.28.2 — on the install path the owner
+        pass                           # deserves the HONEST Arabic outage card
     return None
 
 
@@ -792,7 +799,9 @@ def self_update(dest_root=None, target_tag: str = "", force: bool = False, *, be
         _stage(f"install OK: {result.get('local')} -> {result.get('remote')}")
         return result
     except Exception as exc:
-        result["detail"] = f"{type(exc).__name__}: {exc}"
+        _ar = _ar_net_reason(exc)                      # v8.28.2 — عربي أولاً، الخام في السجل
+        _log.warning("self_update failed: %s: %s", type(exc).__name__, exc)
+        result["detail"] = _ar or f"{type(exc).__name__}: {exc}"
         return result
 
 

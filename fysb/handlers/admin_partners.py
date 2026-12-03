@@ -10,6 +10,8 @@ Strict isolation guarantees:
 """
 from __future__ import annotations
 
+import logging
+
 from telegram import InlineKeyboardMarkup, Update
 from telegram.ext import ContextTypes
 
@@ -18,6 +20,8 @@ from fysb.handlers.common import render
 from fysb.services import audit as audit_log
 from fysb.services import partners as partners_svc
 from fysb.theme import esc, strategy_name, tf_name
+
+log = logging.getLogger("FOREXYEMENI")   # v8.28.2 — the chart-failure guard can now actually log
 from fysb.ui import keyboards as kb
 
 

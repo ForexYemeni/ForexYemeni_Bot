@@ -159,6 +159,7 @@ def open_caps_snapshot() -> dict:
 
 
 def _parse_ok(ts) -> bool:
+    from datetime import datetime   # v8.28.2 — was an undefined name (dormant NameError)
     try:
         datetime.fromisoformat(str(ts or "").replace("Z", "+00:00"))
         return True

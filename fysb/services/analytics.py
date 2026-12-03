@@ -875,12 +875,16 @@ def run_analysis(user_id: int, symbol: str, timeframe: str, analysis_type: str =
     # approximation (the venue derivative/token last price) rides the GOLD
     # card as an INFORMATIONAL second line — never the basis, never the
     # gate, never entry levels. Best-effort: any failure just omits it.
+    # v8.28.2 — captured BEFORE the dict exists, merged AFTER it (the old
+    # code wrote into `analysis` before the name was bound → NameError
+    # swallowed by `pass` → the feature was dead since day one).
+    _cfd_value = None
     try:
         if str(symbol).upper().startswith("XAU"):
             from fysb.engines.market_data import cfd_approx_price
             _cfd = cfd_approx_price("XAUUSD")
             if _cfd:
-                analysis["cfd_approx"] = float(_cfd)
+                _cfd_value = float(_cfd)
     except Exception:
         pass
 
@@ -917,6 +921,8 @@ def run_analysis(user_id: int, symbol: str, timeframe: str, analysis_type: str =
         "market_open": market_open, "stale": stale,
         "chart_data": chart_data,
     }
+    if _cfd_value:   # v8.28.2 — the revived gold double-price line
+        analysis["cfd_approx"] = _cfd_value
     try:
         if enforce_plan:
             # Quota consumption is atomic and applies to REAL users only —

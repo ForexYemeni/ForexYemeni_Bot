@@ -26,6 +26,7 @@ import pathlib
 import re
 import shutil
 import ssl
+import socket
 import sys
 import tempfile
 import time
@@ -93,13 +94,63 @@ def _headers() -> dict:
     return h
 
 
-def _get_json(url: str, timeout: int = TIMEOUT_JSON):
+# --- v8.28.2 — شبكة التحديث لا تعود محاولة واحدة: RST واحد لم يعد يقتل التحديث.
+# ثلاث محاولات مع تراجع متزايد (2s/6s) على الأخطاء العابرة فقط (قطع/مهلة/SSL/5xx/429)؛
+# الأخطاء القاطعة (404) لا تُعاد — صدق أسرع من إعادة.
+_NET_ATTEMPTS = 3
+_NET_BACKOFF = (2.0, 6.0)
+
+
+def _transient(exc: Exception) -> bool:
+    """True when the failure MIGHT succeed on retry (a flap, not a verdict)."""
+    if isinstance(exc, urllib.error.HTTPError):
+        return exc.code in (403, 408, 429) or exc.code >= 500
+    if isinstance(exc, urllib.error.URLError):
+        return True                                  # reset / dns / refused — all retryable
+    if isinstance(exc, (TimeoutError, socket.timeout, ConnectionError, ssl.SSLError)):
+        return True
+    if isinstance(exc, OSError) and exc.errno in (104, 10054, 10060, 11):
+        return True
+    return False
+
+
+def _retry_net(fn, *args, **kwargs):
+    last = None
+    for attempt in range(1, _NET_ATTEMPTS + 1):
+        try:
+            return fn(*args, **kwargs)
+        except Exception as exc:
+            if not _transient(exc) or attempt == _NET_ATTEMPTS:
+                raise
+            last = exc
+            wait = _NET_BACKOFF[min(attempt - 1, len(_NET_BACKOFF) - 1)]
+            _log.warning("update net attempt %d/%d failed (%s) — retrying in %.0fs",
+                         attempt, _NET_ATTEMPTS, type(exc).__name__, wait)
+            time.sleep(wait)
+    raise last  # unreachable — kept for symmetry
+
+
+def _get_json(url: str, timeout: int = TIMEOUT_JSON, retries: int = 0):
+    """retries=0: one fast attempt (passive probes — the release emblem and
+    /update list must answer instantly even when GitHub is reset-blocked).
+    retries=3 (user-initiated install path): transient failures retry with
+    backoff — a single RST no longer kills the update."""
+    if retries:
+        return _retry_net(_get_json_once, url, timeout=timeout)
+    return _get_json_once(url, timeout=timeout)
+
+
+def _get_json_once(url: str, timeout: int = TIMEOUT_JSON):
     req = urllib.request.Request(url, headers=_headers())
     with urllib.request.urlopen(req, timeout=timeout, context=_ssl_context()) as resp:
         return json.loads(resp.read().decode("utf-8"))
 
 
 def _download(url: str, dest: pathlib.Path, timeout: int = TIMEOUT_ZIP) -> pathlib.Path:
+    return _retry_net(_download_once, url, dest, timeout=timeout)
+
+
+def _download_once(url: str, dest: pathlib.Path, timeout: int = TIMEOUT_ZIP) -> pathlib.Path:
     req = urllib.request.Request(url, headers={**_headers(), "Accept": "application/octet-stream"})
     with urllib.request.urlopen(req, timeout=timeout, context=_ssl_context()) as resp, \
             open(dest, "wb") as out:
@@ -108,6 +159,10 @@ def _download(url: str, dest: pathlib.Path, timeout: int = TIMEOUT_ZIP) -> pathl
 
 
 def _get_text(url: str, timeout: int = TIMEOUT_JSON) -> str:
+    return _retry_net(_get_text_once, url, timeout=timeout)
+
+
+def _get_text_once(url: str, timeout: int = TIMEOUT_JSON) -> str:
     req = urllib.request.Request(url, headers={**_headers(), "Accept": "text/plain, */*"})
     with urllib.request.urlopen(req, timeout=timeout, context=_ssl_context()) as resp:
         return resp.read(65536).decode("utf-8", errors="replace")
@@ -269,7 +324,7 @@ def asset_exists(url) -> bool:
         return True
 
 
-def latest_release(owner=None, repo=None, asset_name=None):
+def latest_release(owner=None, repo=None, asset_name=None, retry: bool = False):
     """أحدث Release منشور: {"tag": ..., "url": ...} أو None عند عدم وجوده.
 
     المسار الأساسي: API الرسمي. عند حد الطلبات (403/429) أو أي فشل HTTP ⇒
@@ -281,7 +336,8 @@ def latest_release(owner=None, repo=None, asset_name=None):
         repo = repo or c_repo
         asset_name = asset_name or c_asset
     try:
-        data = _get_json(f"https://api.github.com/repos/{owner}/{repo}/releases/latest")
+        data = _get_json(f"https://api.github.com/repos/{owner}/{repo}/releases/latest",
+                          retries=3 if retry else 0)
         parsed = _parse_release_payload(data, asset_name)
         if parsed:
             return parsed
@@ -551,7 +607,9 @@ def rollback_update(dest_root=None, snapshot_path=None) -> dict:
         result["status"] = "rolled_back"
         return result
     except Exception as exc:
-        result["detail"] = f"{type(exc).__name__}: {exc}"
+        _ar = _ar_net_reason(exc)                      # v8.28.2 — عربي أولاً، الخام في السجل
+        _log.warning("self_update failed: %s: %s", type(exc).__name__, exc)
+        result["detail"] = _ar or f"{type(exc).__name__}: {exc}"
         return result
 
 
@@ -578,6 +636,35 @@ def _latest_release_blocker() -> str:
                 f"المحدّث يقبل فقط {asset}؛ احذف الإصدار اليدوي وانشر عبر إجراء CI الرسمي")
     except Exception:
         return ""
+
+
+def _ar_net_reason(exc: Exception) -> str:
+    """v8.28.2 — رسالة عربية صادقة لكل عطل شبكة تحديث (الخام يبقى في سجل الإدارة):
+    المالك في صنعاء يفهم «خنق مزود» فوراً، لا `URLError` إنجليزية."""
+    try:
+        reason = str(getattr(exc, "reason", "") or "")
+        raw = f"{reason} {exc}"
+        code = getattr(exc, "code", None)
+        if code == 403 or "rate limit" in raw.lower():
+            return ("تم تجاوز حد طلبات GitHub مؤقتاً (403) — انتظر دقائق ثم أعد المحاولة")
+        if code == 429:
+            return ("GitHub طلب تباطؤاً مؤقتاً (429) — أعِد المحاولة بعد دقيقتين")
+        if code and int(code) >= 500:
+            return (f"خدمة GitHub نفسها متعثرة الآن ({code}) — أعِد المحاولة بعد قليل")
+        if code == 404:
+            return ("العنصر المطلوب غير موجود على GitHub (404) — ربما حذفت الحزمة أو تغيّر اسمها")
+        if "Errno 104" in raw or "reset by peer" in raw or "10054" in raw:
+            return ("اتصال GitHub قُطع من الشبكة (Connection reset) — غالباً خنق/تصفية من مزود "
+                    "الإنترنت عند توتر الشبكة؛ أعِد المحاولة بعد دقيقتين أو حين تهدأ")
+        if "timed out" in raw.lower() or "timeout" in raw.lower():
+            return ("انتهت مهلة الاتصال بـGitHub — الشبكة بطيئة أو مشغولة؛ أعِد المحاولة")
+        if "name or service not known" in raw.lower() or "getaddrinfo" in raw.lower() or "-2" in raw:
+            return ("تعذر حل اسم GitHub — تحقق من اتصال السيرفر بالإنترنت أولاً")
+        if "ssl" in raw.lower():
+            return ("فشل مفاوضة الأمان SSL مع GitHub — قد تكون شبكتك تعترض الاتصال؛ أعِد المحاولة")
+    except Exception:
+        pass
+    return ""
 
 
 def self_update(dest_root=None, target_tag: str = "", force: bool = False, *, before_install=None) -> dict:
@@ -615,9 +702,20 @@ def self_update(dest_root=None, target_tag: str = "", force: bool = False, *, be
             else:
                 result["direction"] = "reinstall"
         else:
-            rel = latest_release()
+            rel = latest_release(retry=True)   # user-invoked: transient flaps retry
             if not rel:
-                result["detail"] = _latest_release_blocker() or "لا يوجد إصدار منشور على GitHub Releases"
+                # v8.28.2 — «لا يوجد إصدار» كان يكذب حين يكون الرفض شبكياً:
+                # latest_release يبتلع الاستثناء ويعيد None. مسبار سريع واحد يميّز:
+                # نجح = لا إصدار فعلاً؛ فشل شبكياً = رسالة عربية صادقة.
+                try:
+                    _po, _pr, _pa = _config()
+                    _get_json(f"https://api.github.com/repos/{_po}/{_pr}/releases/latest")
+                    result["detail"] = _latest_release_blocker() or "لا يوجد إصدار منشور على GitHub Releases"
+                except Exception as _pe:
+                    if isinstance(_pe, (urllib.error.URLError, urllib.error.HTTPError)) or _transient(_pe):
+                        result["detail"] = _ar_net_reason(_pe) or f"{type(_pe).__name__}: {_pe}"
+                    else:
+                        result["detail"] = _latest_release_blocker() or "لا يوجد إصدار منشور على GitHub Releases"
                 return result
             result["remote"] = rel["tag"]
             if not force and not is_newer(rel["tag"], result["local"] or "0"):

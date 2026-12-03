@@ -2194,6 +2194,7 @@ async def admin_risk(q, uid, context, bot):
 
 async def admin_fresh_page(q, uid, context, bot):
     """v8.13.8 — royal fresh page CONFIRMATION (double-confirm, no undo)."""
+    from fysb.engines import tracker   # v8.28.2 — was a NameError: the confirmation page never opened
     counts = await afn.run(tracker.fresh_page_counts)
     text = (
         "🧹 <b><u>صفحة جديدة — مسح تاريخ الإشارات</u></b>\n"

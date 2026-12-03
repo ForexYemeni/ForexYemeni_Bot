@@ -385,7 +385,13 @@ async def handle_panel_text(update, context) -> bool:
     """v8.28.0 — the ALL-SCOPES panel router: every account (admin, user,
     partner) presses its bottom-keyboard labels as text; the label resolves
     to its callback_data and dispatches through dispatcher.buttons — the
-    SAME pipeline as an inline press. Returns True when consumed."""
+    SAME pipeline as an inline press. Returns True when consumed.
+
+    v8.28.1 — the Signal-Now fix: in the ALL-BOTTOM world the flow's OWN stage
+    buttons («سكالبينج», «السوق», المطار الزمني…) arrive HERE as text presses.
+    Wiping signow_draft on them sends pick_style back to stage 1 forever —
+    the flow can never advance. The draft is cleared ONLY when the pressed
+    label LEAVES the flow (any other panel key = abandon the guided session)."""
     msg = update.effective_message
     text = (msg.text or "").strip()
     if not text:
@@ -394,7 +400,9 @@ async def handle_panel_text(update, context) -> bool:
     data = _resolve_route(uid, text)
     if data is None:
         return False
-    context.user_data.pop("signow_draft", None)
+    act = data[2:].split(":", 1)[0] if len(data) > 2 else ""
+    if not (act.startswith("signow") or act == "watchoff"):
+        context.user_data.pop("signow_draft", None)   # leaving the flow = abandon
     await _route_through_buttons(data, msg, update.effective_user, context)
     return True
 

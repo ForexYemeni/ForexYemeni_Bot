@@ -333,7 +333,17 @@ def test_14_start_pins_the_board_user_and_admin(env):
         asyncio.run(common.start(upd2, ctx2))
     assert len(msg2.replies) == 2
     assert isinstance(msg2.replies[0]["markup"], ReplyKeyboardMarkup)
-    admin_labels = [b.text for row in msg2.replies[0]["markup"].keyboard for b in row]
-    assert "/admin" in admin_labels and "/update" in admin_labels and "/backup" in admin_labels
+    # v8.26.1 — the admin's pinned board IS the luxury bottom panel now
+    # (the replacement decree): /start restores the colored section keys,
+    # never the old command rows — they remain the typed rollback only.
+    from fysb.handlers.bottom_kb import SECTION_TEXTS
+    from fysb.ui.keyboards import VALID_STYLES
+    admin_btns = [b for row in msg2.replies[0]["markup"].keyboard for b in row]
+    admin_labels = [b.text for b in admin_btns]
+    assert len(admin_labels) == 8 and len(set(admin_labels)) == 8
+    assert all(t in SECTION_TEXTS for t in admin_labels)
+    assert all(getattr(b, "style", None) in VALID_STYLES for b in admin_btns)
+    assert msg2.replies[0]["markup"].is_persistent
+    assert "/admin" not in admin_labels and "/backup" not in admin_labels
     assert isinstance(msg2.replies[1]["markup"], InlineKeyboardMarkup)
     assert "SUPER ADMIN" in msg2.replies[1]["text"]

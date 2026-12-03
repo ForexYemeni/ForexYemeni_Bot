@@ -1526,6 +1526,14 @@ async def webapp_tunnel_loop(app):
             raise
         except Exception:
             log.exception("webapp_tunnel_loop failed")
+        finally:
+            try:
+                from fysb.handlers.bottom_kb import sync_admin_menu_button
+                await sync_admin_menu_button(app.bot)   # the opener follows every tunnel change
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                pass
         await asyncio.sleep(20)
 
 
@@ -1626,6 +1634,11 @@ async def post_init(app):
         await afn.run(_migrate_scan_tfs_one_time)
     except Exception:
         log.exception("scan-tf migration skipped (will retry next boot)")
+    try:
+        from fysb.handlers.bottom_kb import sync_admin_menu_button
+        await sync_admin_menu_button(app.bot)
+    except Exception:
+        log.exception("admin menu-button sync skipped")
     from fysb.engines.crypto_ws import crypto_ws_loop
     _TASKS = [
         asyncio.create_task(market_engine_loop(app), name="fysb-market-engine"),

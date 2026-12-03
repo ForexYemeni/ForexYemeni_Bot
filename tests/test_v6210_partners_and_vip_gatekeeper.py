@@ -317,7 +317,8 @@ def test_strict_partner_only_mode_locks_user_account_until_disabled_or_deleted()
     asyncio.run(common_handler.start(upd, ctx))
     txt_u, mk_u = replies[-1]
     assert "لوحة الشريك" not in txt_u
-    u_cb = [b.callback_data for row in mk_u.inline_keyboard for b in row if b.callback_data]
+    from tests.helpers import routes_of
+    u_cb = routes_of(mk_u, uid)
     assert any(c.startswith("u:") for c in u_cb), "Disabled partner must revert to regular User menu!"
 
     # 5. Re-enable then delete -> also reverts cleanly to regular User account
@@ -329,7 +330,8 @@ def test_strict_partner_only_mode_locks_user_account_until_disabled_or_deleted()
     asyncio.run(common_handler.start(upd, ctx))
     txt_u2, mk_u2 = replies[-1]
     assert "لوحة الشريك" not in txt_u2
-    u_cb2 = [b.callback_data for row in mk_u2.inline_keyboard for b in row if b.callback_data]
+    from tests.helpers import routes_of
+    u_cb2 = routes_of(mk_u2, uid)
     assert any(c.startswith("u:") for c in u_cb2)
 
 

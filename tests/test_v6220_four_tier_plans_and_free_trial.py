@@ -97,8 +97,8 @@ def test_configurable_free_trial_blocks_when_expired_and_admin_can_extend_or_unl
         txt, mk = rep[-1]
         assert "انتهت فترتك المجانية" in txt
         assert "ROYAL" in txt and "VIP" in txt and "PRO" in txt
-        btns = [b for row in mk.inline_keyboard for b in row]
-        assert all(b.to_dict().get("style") in ("primary", "success", "danger") for b in btns)
+        from tests.helpers import buttons_of
+        assert all(b.style in ("primary", "success", "danger") for b in buttons_of(mk))
 
     # 2. Private signal broadcast skips expired FREE trial user
     sent_uids = []
@@ -158,8 +158,8 @@ def test_luxury_plans_showcase_and_smart_tier_recommender():
     assert "باقات الاشتراك" in txt
     for code in ("FREE", "PRO", "VIP", "ROYAL"):
         assert code in txt
-    btns = [b for row in mk.inline_keyboard for b in row]
-    assert all(b.to_dict().get("style") in ("primary", "success", "danger") for b in btns)
+    from tests.helpers import buttons_of
+    assert all(b.style in ("primary", "success", "danger") for b in buttons_of(mk))
 
     # Tapping locked strategy (CRT) from FREE recommends ROYAL ELITE specifically
     q2, rep2 = _mk_q(uid, data="u:setstrategy:CRT")
@@ -260,9 +260,9 @@ def test_quota_exhausted_shows_luxury_next_tier_upgrade_card():
     assert "انتهت حصة التحليلات اليومية" in txt_an
     assert "خطتك التالية المقترحة" in txt_an
     assert "PRO" in txt_an
-    btns_an = [b for row in mk_an.inline_keyboard for b in row]
-    assert any(b.callback_data == "u:planview:PRO" for b in btns_an)
-    assert all(b.to_dict().get("style") in ("primary", "success", "danger") for b in btns_an)
+    from tests.helpers import buttons_of, routes_of
+    assert "u:planview:PRO" in routes_of(mk_an, uid)
+    assert all(b.style in ("primary", "success", "danger") for b in buttons_of(mk_an))
 
     # 2. u:signow -> Luxury Next-Tier Upgrade Card recommending PRO!
     q_sn, rep_sn = _mk_q(uid, data="u:signow")
@@ -271,5 +271,6 @@ def test_quota_exhausted_shows_luxury_next_tier_upgrade_card():
     assert "وصلت للحد اليومي لباقتك" in txt_sn
     assert "انتهت حصة الإشارات اليومية" in txt_sn
     assert "PRO" in txt_sn
-    assert any(b.callback_data == "u:planview:PRO" for row in mk_sn.inline_keyboard for b in row)
+    from tests.helpers import routes_of
+    assert "u:planview:PRO" in routes_of(mk_sn, uid)
 

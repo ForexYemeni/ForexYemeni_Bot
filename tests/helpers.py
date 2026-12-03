@@ -285,6 +285,49 @@ def page_markup_for(q, ctx):
     return None
 
 
+def labels_of(markup) -> list[str]:
+    """All button labels of a delivered page markup — reply keyboard or inline
+    (v8.28.0: every account's menu may arrive in either honest shape)."""
+    rows = None
+    if markup is not None:
+        rows = getattr(markup, "inline_keyboard", None) or getattr(markup, "keyboard", None)
+    return [b.text for row in (rows or []) for b in row]
+
+
+def buttons_of(markup) -> list:
+    """Every delivered button as .text/.route/.style SimpleNamespace —
+    shape-agnostic (reply keyboard or inline)."""
+    from types import SimpleNamespace as _NS
+    rows = None
+    if markup is not None:
+        rows = getattr(markup, "inline_keyboard", None) or getattr(markup, "keyboard", None)
+    out = []
+    for row in (rows or []):
+        for b in row:
+            out.append(_NS(text=b.text,
+                           route=getattr(b, "callback_data", None),
+                           style=getattr(b, "style", None)))
+    return out
+
+
+def routes_of(markup, uid: int = 0) -> list[str]:
+    """The route every delivered button leads to: callback_data for inline
+    buttons; the persisted text-route map for bottom-keyboard buttons."""
+    from fysb.handlers import bottom_kb
+    out = []
+    rows = None
+    if markup is not None:
+        rows = getattr(markup, "inline_keyboard", None) or getattr(markup, "keyboard", None)
+    for row in (rows or []):
+        for b in row:
+            cb = getattr(b, "callback_data", None)
+            if cb is not None:
+                out.append(cb)
+            else:
+                out.append(bottom_kb._resolve_route(uid, b.text) or "?")
+    return out
+
+
 def page_of(q) -> str:
     """page_for() for fire()-style tests: fire() attaches the context on q."""
     return page_for(q, getattr(q, "_ctx", None))

@@ -149,9 +149,10 @@ class TestBottomKeyboard(DBTestCase):
                               chat=SimpleNamespace(id=ADMIN))
         upd = SimpleNamespace(effective_user=SimpleNamespace(id=ADMIN), effective_message=msg)
         ctx = SimpleNamespace(bot=SimpleNamespace(), user_data={})
+        bottom_kb.reply_markup_from_inline(kb.admin_menu())   # register the admin scope
         with patch.object(config, "ADMIN_ID", ADMIN), \
              patch.object(dispatcher.admin_core, "admin_stats", fake_stats):
-            self.assertTrue(_run(bottom_kb.handle_admin_section_text(upd, ctx)))
+            self.assertTrue(_run(bottom_kb.handle_panel_text(upd, ctx)))
         self.assertEqual(seen["uid"], ADMIN)
         self.assertEqual(seen["data"], "a:stats")          # the inline twin's data
         # the section callback_data == the inline admin_menu twins (full parity)
@@ -199,6 +200,9 @@ class TestBottomKeyboard(DBTestCase):
         """The persisted map reloads from the DB — the keyboard shown before a
         restart keeps routing after it."""
         _seed_admin()
+        # fresh-boot semantics: the map starts empty, the render persists it
+        bottom_kb._scope_maps["a"].clear()
+        bottom_kb._route_loaded = False
         bottom_kb.reply_markup_from_inline(kb.admin_hub_trading())
         stored = db.get_setting("admin_reply_routes", "")
         self.assertIn("⚡ إشارة الآن", stored)
@@ -209,22 +213,24 @@ class TestBottomKeyboard(DBTestCase):
 
     def test_03d_render_converts_admin_only(self):
         """render's conversion: a:* pages deliver the same-shape reply keyboard;
-        a:home delivers the MAIN panel (+ the update row); u:* stays inline."""
+        a:home delivers the MAIN panel (+ the update row); u:/p: pages convert
+        the same way (v8.28.0 — every account rides the bottom keyboard)."""
         from fysb.handlers import common as _common
         hub = kb.admin_hub_trading()
-        out = _common._admin_reply_conversion(SimpleNamespace(data="a:hub:trading"), hub)
+        out = _common._reply_conversion(SimpleNamespace(data="a:hub:trading"), hub)
         self.assertNotIsInstance(out, kb.InlineKeyboardMarkup)
         self.assertTrue(out.is_persistent)
         self.assertEqual([b.text for row in out.keyboard for b in row],
                          [b.text for row in hub.inline_keyboard for b in row])
-        home = _common._admin_reply_conversion(SimpleNamespace(data="a:home"),
-                                               kb.admin_menu("v9.9.9"))
+        home = _common._reply_conversion(SimpleNamespace(data="a:home"),
+                                         kb.admin_menu("v9.9.9"))
         self.assertNotIsInstance(home, kb.InlineKeyboardMarkup)
         self.assertTrue(any("التحديث الآن" in b.text for row in home.keyboard for b in row))
         self.assertTrue(any(t in bottom_kb.SECTION_TEXTS for row in home.keyboard for b in row
                             for t in [b.text]))
-        user = _common._admin_reply_conversion(SimpleNamespace(data="u:menu"), kb.user_menu())
-        self.assertIsInstance(user, kb.InlineKeyboardMarkup)
+        user = _common._reply_conversion(SimpleNamespace(data="u:menu"), kb.user_menu())
+        self.assertNotIsInstance(user, kb.InlineKeyboardMarkup)   # users convert now
+        self.assertTrue(user.is_persistent)
 
     def test_04_router_boundaries(self):
         _seed_admin()
@@ -236,12 +242,12 @@ class TestBottomKeyboard(DBTestCase):
         ctx = SimpleNamespace(bot=SimpleNamespace(), user_data={})
         with patch.object(config, "ADMIN_ID", ADMIN):
             self.assertFalse(_run(bottom_kb.handle_admin_section_text(upd, ctx)))
-        # a NON-admin is never routed — even on an exact key
+        # a NON-admin pressing an ADMIN-scope key is never routed
         upd2 = SimpleNamespace(effective_user=SimpleNamespace(id=42),
                                effective_message=SimpleNamespace(text="📊 لوحة المعلومات", reply_text=fake_reply))
         ctx2 = SimpleNamespace(bot=SimpleNamespace(), user_data={})
         with patch.object(config, "ADMIN_ID", ADMIN):
-            self.assertFalse(_run(bottom_kb.handle_admin_section_text(upd2, ctx2)))
+            self.assertFalse(_run(bottom_kb.handle_panel_text(upd2, ctx2)))
         # all 8 keys are recognized + unique
         self.assertEqual(len(bottom_kb.SECTION_TEXTS), 8)
         self.assertEqual(len(set(bottom_kb.SECTION_TEXTS)), 8)
@@ -274,7 +280,7 @@ class TestBottomKeyboard(DBTestCase):
 
     def test_06_router_wired_first_in_on_text(self):
         src = open("fysb/handlers/inputs.py", encoding="utf-8").read()
-        i_router = src.find("handle_admin_section_text")
+        i_router = src.find("handle_panel_text")
         i_bridge = src.find('if ud.get("bridge_draft") or ud.get("admin_bridge_input")')
         self.assertGreater(i_router, 0)
         self.assertLess(i_router, i_bridge)          # the router runs FIRST
@@ -325,7 +331,8 @@ class TestBottomKeyboard(DBTestCase):
                 self.assertTrue(all(t in bottom_kb.SECTION_TEXTS for t in card_texts))
 
     def test_08_start_user_board_unchanged(self):
-        """Regular users keep their v8.21.0 board — the luxury panel is admin-scope."""
+        """v8.28.0 — regular users get the COLORED user panel (the all-bottom
+        decree covers every account); the old command rows are gone."""
         from fysb.ui import update_emblem
         uid = 990102
         _seed_users_user(uid)
@@ -335,7 +342,9 @@ class TestBottomKeyboard(DBTestCase):
             ctx = SimpleNamespace(bot=SimpleNamespace(), args=[], user_data={})
             _run(_common_start(upd, ctx))
         labels = [b.text for row in msg.replies[0]["markup"].keyboard for b in row]
-        self.assertEqual(labels, ["/menu", "/ping"])
+        self.assertIn("⚡ إشارة الآن", labels)
+        self.assertNotIn("/menu", labels)
+        self.assertTrue(msg.replies[0]["markup"].is_persistent)
 
     def test_07_admin_home_ships_keyboard(self):
         src = open("fysb/handlers/common.py", encoding="utf-8").read()
@@ -583,9 +592,9 @@ class TestVersionAndSettings(DBTestCase):
     """The release plumbing."""
 
     def test_80_version_bumped(self):
-        self.assertEqual(config.VERSION, "8.27.0")
+        self.assertEqual(config.VERSION, "8.28.0")
         html = open("docs/admin/index.html", encoding="utf-8").read()
-        self.assertIn("8.27.0", html)
+        self.assertIn("8.28.0", html)
 
     def test_81_new_settings_defaults(self):
         self.assertEqual(db.get_setting("engine_fast_markets", "?"), "XAUUSD")

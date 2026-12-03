@@ -114,14 +114,16 @@ async def _send_guarded(send_fn, text: str, markup=None):
         raise first_err
 
 
-def _admin_reply_conversion(q, markup):
-    """v8.27.0 — «الأزرار كلها سفلية بنفس الشكل»: an admin page (a:*) delivers
-    its menu as the SAME-SHAPE colored reply keyboard — same labels, same
-    Bot API 9.4 styles, same rows — and its labels register in the text-route
-    map. a:home delivers the MAIN panel (with the dynamic update row). User
-    and partner pages keep their inline keyboards untouched."""
+def _reply_conversion(q, markup):
+    """v8.28.0 — «الأزرار كلها سفلية بنفس الشكل» لكل الحسابات: an admin (a:),
+    user (u:) or partner (p:) page delivers its menu as the SAME-SHAPE colored
+    reply keyboard — same labels, same Bot API 9.4 styles, same rows — and its
+    labels register in the scope's text-route map. a:home delivers the MAIN
+    admin panel (with the dynamic update row); u:/p: homes convert the same
+    way. Pages the keyboard cannot carry honestly (copy-text, repeated labels)
+    keep their inline delivery."""
     data = (getattr(q, "data", "") or "")
-    if not data.startswith("a:"):
+    if data[:2] not in ("a:", "u:", "p:"):
         return markup
     try:
         from fysb.handlers.bottom_kb import home_panel_from_menu, reply_markup_from_inline
@@ -134,6 +136,10 @@ def _admin_reply_conversion(q, markup):
     except Exception:
         pass
     return markup
+
+
+# v8.27-era name kept as an alias (older callers/tests).
+_admin_reply_conversion = _reply_conversion
 
 
 async def render(q, text: str, markup=None, bot=None, force_new: bool = False):
@@ -152,8 +158,9 @@ async def render(q, text: str, markup=None, bot=None, force_new: bool = False):
     can pin message_id/chat_id for live tracker edits.
     """
     t0 = time.monotonic()
-    # v8.27.0 — the ALL-BOTTOM decree: the admin menu rides the client keyboard.
-    markup = _admin_reply_conversion(q, markup)
+    # v8.27.0/v8.28.0 — the ALL-BOTTOM decree: every scope's menu rides the
+    # client keyboard.
+    markup = _reply_conversion(q, markup)
 
     if q.message is not None and hasattr(q.message, "reply_text"):
         msg = await _send_guarded(q.message.reply_text, text, markup)
@@ -431,20 +438,38 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     from fysb.services import users as _users_svc
     u_row = await afn.run(_users_svc.get_user, uid)
     auto_on = bool(u_row["notifications"]) if u_row else True
-    # v8.21.0 — the pinned board opens the session FIRST (uniform with the
-    # admin path); the home card remains the LAST message every existing
-    # contract reads (v6.17 banner, partner revert, emblem suites).
+    # v8.28.0 — «الأزرار كلها سفلية» للمستخدم: the COLORED panel opens the
+    # session (uniform with the admin path); the home card's menu converts to
+    # the same-shape keyboard too. The old /menu command rows remain the
+    # typed rollback. The card stays the LAST message every contract reads.
+    from fysb.handlers.bottom_kb import reply_markup_from_inline, sync_user_panel_keys
+    sync_user_panel_keys(None)
+    user_panel = None
+    try:
+        user_panel = reply_markup_from_inline(kb.user_menu(auto_signals_on=auto_on))
+    except Exception:
+        user_panel = None
     await _send_guarded(
         update.effective_message.reply_text,
-        "⚙️ <b>اللوحة المثبتة جاهزة</b> — أزرار الاختصار أسفل شاشة الدردشة دائماً.",
-        kb.reply_menu(False),
+        "📱 <b>لوحتك السفلية جاهزة</b> — كل أقسامك بألوانها أسفل شاشة الدردشة دائماً.",
+        user_panel or kb.reply_menu(False),
     )
     home_text = await build_user_home_card(uid, tg_user.full_name or tg_user.username or "", preloaded_u=u_row)
+    card_markup = kb.user_menu(auto_signals_on=auto_on)
+    if user_panel is not None:
+        card_markup = user_panel
     await _send_guarded(
         update.effective_message.reply_text,
         home_text,
-        kb.user_menu(auto_signals_on=auto_on),
+        card_markup,
     )
+    # the NATIVE app opener: the chat's Telegram menu button follows the live
+    # tunnel URL (never stale).
+    try:
+        from fysb.handlers.bottom_kb import sync_menu_button
+        await sync_menu_button(context.bot, uid, "/", "📱 فتح التطبيق")
+    except Exception:
+        pass
 
 
 async def menu_command(update: Update, context: ContextTypes.DEFAULT_TYPE):

@@ -734,6 +734,11 @@ async def admin_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     txt, emblem, new_tag = await _admin_home_delivery_parts()
     await _send_update_emblem_photo(context.bot, uid, txt, emblem)
+    try:
+        from fysb.handlers.bottom_kb import ensure_admin_bottom_keyboard
+        await ensure_admin_bottom_keyboard(context.bot, uid)
+    except Exception:
+        pass  # the keyboard never blocks the home card
     sent = await _send_guarded(
         update.effective_message.reply_text,
         txt,

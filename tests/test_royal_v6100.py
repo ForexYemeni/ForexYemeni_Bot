@@ -419,17 +419,19 @@ class TestSignalNow(_Base):
 
     def test_style_limits_tfs(self):
         from fysb.handlers import signal_now
-        # SWING needs swing-grade TFs inside the plan — grant them first
+        # A6 (v8.25.0) — the unified law: SWING=D1/W1. Grant the swing grades.
         with db.conn() as c:
-            c.execute("UPDATE plans SET timeframes='M15,H1,H4' WHERE code='FREE'")
+            c.execute("UPDATE plans SET timeframes='D1,W1' WHERE code='FREE'")
         ctx = MockContext()
         ctx.user_data[signal_now.DRAFT_KEY] = {"stage": "market", "style": "SWING", "is_admin": False}
         q = MockQuery("u:signowsym:XAUUSD", USER)
         run(signal_now.pick_symbol(q, USER, ctx, ctx.bot, "XAUUSD"))
         d = ctx.user_data[signal_now.DRAFT_KEY]
         self.assertNotIn("M1", d["tfs"])
-        self.assertIn("H4", d["tfs"])
+        self.assertIn("D1", d["tfs"])
+        self.assertIn("W1", d["tfs"])
         self.assertNotIn("M15", d["tfs"])  # M15 is not a swing grade
+        self.assertNotIn("H1", d["tfs"])   # H1 is «يومي» under the unified law
 
     def test_strategy_stage_only_plan_and_implemented(self):
         from fysb.handlers import signal_now

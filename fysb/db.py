@@ -915,6 +915,14 @@ DEFAULT_SETTINGS = {
     "admin_signal_markets": "",
     # v6.24.0 Multi-timeframe auto scanner (comma-separated enabled TFs, e.g. M15,H1)
     "engine_scan_timeframes": "ALL",
+    # v8.25.0 — the provider-budget law (A1/A2): the fast lane scans M1/M5 ONLY
+    # for these markets; a market that just emitted stays silent on other TFs
+    # for the cooldown window. The full-TF decree (v8.23) is preserved via
+    # candle-close scheduling — every armed TF scans at its OWN close moments.
+    "engine_fast_markets": "XAUUSD",
+    "engine_cross_tf_cooldown_min": "60",
+    "scan_tf_migrated_v825": "",
+    "bottom_kb_version": "",
     # v8.24.0 — the royal alerts section (owner decrees): market open/close
     # alerts in Mecca time, DST-true; the admin is NEVER a simultaneous push
     # target (the routing law) unless he flips alerts_admin_copy himself.
@@ -933,6 +941,7 @@ DEFAULT_SETTINGS = {
     "alert_ev_newyork_open": "1",
     "alert_ev_newyork_close": "1",
     "alerts_last_check": "",
+    "alerts_respect_quiet": "1",
     # v6.25.0 Live Economic Calendar & News Guard (free keyless feed)
     "news_guard_enabled": "1",
     "news_guard_minutes": "30",

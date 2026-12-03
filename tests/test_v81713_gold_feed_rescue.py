@@ -75,7 +75,7 @@ def test_02_bybit_rescue_serves_honest_proxy_when_trio_blocked():
     with patch.object(md, "_fetch_yahoo_candles", side_effect=RuntimeError("blocked")), \
          patch.object(md, "_fetch_venue_gold_candles", side_effect=RuntimeError("blocked")), \
          patch.object(md, "_fetch_bybit_kline", return_value=bars) as k:
-        payload = md.fetch_candles("XAUUSD", "15min", outputsize=120)
+        payload = md.fetch_candles("XAUUSD", "15min", outputsize=120, use_cache=False)
     assert payload["provider"] == "bybit-gold"
     # PROXY honesty: display-grade only, «للعرض فقط» labeling everywhere
     assert payload["is_proxy"] is True
@@ -108,7 +108,7 @@ def test_03_pass2_bypasses_fxref_degrade_breaker():
     with patch.object(md, "_fetch_yahoo_candles", side_effect=_yahoo), \
          patch.object(md, "_fetch_venue_gold_candles", side_effect=RuntimeError("blocked")), \
          patch.object(md, "_fetch_bybit_kline", side_effect=RuntimeError("blocked")):
-        payload = md.fetch_candles("XAUUSD", "15min", outputsize=120)
+        payload = md.fetch_candles("XAUUSD", "15min", outputsize=120, use_cache=False)
     assert calls["n"] >= 2, "pass 2 must give the breaker-blocked source its inline chance"
     assert payload["provider"] == "fx-ref"
     assert payload["is_proxy"] is False           # TRUE spot — signal-grade

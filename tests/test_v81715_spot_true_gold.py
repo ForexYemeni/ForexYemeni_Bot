@@ -184,7 +184,7 @@ def test_03_candle_leg_spot_klines_first():
     with patch.object(md, "_fetch_yahoo_candles", side_effect=RuntimeError("blocked")), \
          patch.object(md, "_fetch_venue_gold_candles", side_effect=RuntimeError("blocked")), \
          patch.object(md, "_fetch_bybit_kline", return_value=bars) as k:
-        payload = md.fetch_candles("XAUUSD", "15min", outputsize=120)
+        payload = md.fetch_candles("XAUUSD", "15min", outputsize=120, use_cache=False)
     assert payload["provider"] == "bybit-gold" and payload["is_proxy"] is True
     assert k.call_args.args[0] == "spot"        # SPOT market — real gold shape
     assert k.call_args.args[1] == "XAUTUSDT"    # tokenized gold, not the perpetual

@@ -1194,8 +1194,69 @@ def _assemble(internal: str, interval: str, values: list[dict], source: str, use
     return result
 
 
+_CANDLE_BUCKET_TTL = {
+    # v8.25.0 — «مسح إغلاق الشمعة»: a closed candle never changes, so ONE
+    # provider fetch per (symbol, TF, bucket) serves the whole bucket window.
+    # Aligned to the TF period — a scan right after a close always fetches
+    # FRESH data (the bucket's first fetch), and every later re-fetch inside
+    # the same closed-candle window is free.
+    "1min": 60, "5min": 300, "15min": 900, "30min": 1800,
+    "1h": 3600, "4h": 14400, "1day": 86400, "1week": 604800,
+}
+_CANDLES_CACHE: dict = {}
+_CANDLES_CACHE_LOCK = None  # lazy — created inside async-free sync use
+
+def _candles_cache_get(key):
+    import time as _t
+    ttl = _CANDLE_BUCKET_TTL.get(key[1], 900)
+    bucket = int(_t.time() // ttl)
+    hit = _CANDLES_CACHE.get((key[0], key[1], bucket))
+    if hit is None:
+        return None, bucket
+    return hit, bucket
+
+
+def _candles_cache_put(key, bucket, payload):
+    # keep the cache lean: at most a few buckets per (sym,tf)
+    keep = {}
+    for k, v in _CANDLES_CACHE.items():
+        if k[0] == key[0] and k[1] == key[1]:
+            keep[k] = v
+    keep[(key[0], key[1], bucket)] = payload
+    if len(keep) > 3:
+        oldest = sorted(keep.keys(), key=lambda k: k[2])[:-2]
+        for k in oldest:
+            keep.pop(k, None)
+    for k in [k for k in _CANDLES_CACHE if k[0] == key[0] and k[1] == key[1]]:
+        _CANDLES_CACHE.pop(k, None)
+    _CANDLES_CACHE.update(keep)
+
+
 def fetch_candles(symbol: str, interval: str, api_key: str = "", outputsize: int = 120,
                   use_cache: bool = True) -> dict:
+    """v8.25.0 — «مسح إغلاق الشمعة» (A1) public wrapper: one provider fetch per
+    (symbol, TF, closed-candle bucket). A closed candle never changes — the
+    engine scanning right after a close always triggers the bucket's FIRST
+    fetch (fresh data), and every later re-fetch inside the same closed window
+    is free. use_cache=False (tests/force) bypasses entirely."""
+    if not use_cache:
+        return _fetch_candles_live(symbol, interval, api_key, outputsize, use_cache)
+    key = (_norm(symbol), str(interval).lower())
+    hit, bucket = _candles_cache_get(key)
+    if hit is not None:
+        import copy as _copy
+        return _copy.deepcopy(hit)
+    payload = _fetch_candles_live(symbol, interval, api_key, outputsize, use_cache)
+    try:
+        if payload and (payload.get("source") or "").upper() != "ERROR":
+            _candles_cache_put(key, bucket, payload)
+    except Exception:
+        pass
+    return payload
+
+
+def _fetch_candles_live(symbol: str, interval: str, api_key: str = "", outputsize: int = 120,
+                        use_cache: bool = True) -> dict:
     """Fetch OHLC candles through the hidden failover chain.
 
     Chain per symbol class (config.PRICE_PROVIDER may reorder it — preference

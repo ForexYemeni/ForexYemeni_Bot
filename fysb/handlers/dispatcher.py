@@ -396,6 +396,11 @@ async def _route_admin(q, context, uid: int, action: str):
     if act == "home":
         from fysb.handlers.common import deliver_admin_home
         await deliver_admin_home(q, bot)
+        try:
+            from fysb.handlers.bottom_kb import ensure_admin_bottom_keyboard
+            await ensure_admin_bottom_keyboard(bot, uid)
+        except Exception:
+            pass  # the keyboard never blocks the home card
     elif act in ("bridge", "promos", "promo_new") or act.startswith("br_"):
         from fysb.handlers import auto_bridge_bot
         await auto_bridge_bot.handle_admin_bridge(q, uid, act, arg, arg2, context, bot)

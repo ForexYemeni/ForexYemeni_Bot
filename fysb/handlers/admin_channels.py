@@ -83,7 +83,8 @@ def update_channel(cid: int, **fields) -> None:
     allowed = {"enabled", "auto_analysis", "auto_signals", "markets", "timeframes",
                "strategies", "interval_minutes", "last_sent", "title",
                "post_mode", "is_vip_gate", "vip_min_plan", "owner_partner_id",
-               "sig_mode", "sig_daily_limit", "sig_count_date", "sig_count"}
+               "sig_mode", "sig_daily_limit", "sig_count_date", "sig_count",
+               "alerts_enabled"}
     sets = ", ".join(f"{k}=?" for k in fields if k in allowed)
     vals = [v for k, v in fields.items() if k in allowed]
     if not sets:

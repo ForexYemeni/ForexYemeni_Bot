@@ -341,7 +341,7 @@ def admin_hub_trading() -> InlineKeyboardMarkup:
          btn("⏱ الأطر الزمنية", "a:timeframes", style="primary")],
         [btn("🛡 إدارة المخاطر", "a:risk", style="danger"),
          btn("⚙️ أوضاع التشغيل", "a:modes", style="primary")],
-        # v8.17.0 — «التقارير الملكية»: the REAL backtest + the watched paper
+        # v8.17.0 — «التقارير الحصرية»: the REAL backtest + the watched paper
         [btn("🧪 الباك-تست الحقيقي", "a:rbt", style="success"),
          btn("📄 الورقي المراقب", "a:paper", style="primary")],
     ])
@@ -377,6 +377,7 @@ def admin_hub_comms() -> InlineKeyboardMarkup:
          btn("📣 الإعلانات والبث", "a:broadcast", style="success")],
         [btn("🎧 الدعم الفني", "a:support", style="success"),
          btn("🔔 الإشعارات", "a:notifications", style="primary")],
+        [btn("🔔 تنبيهات ساعة الأسواق", "a:alerts", style="success")],
     ])
 
 
@@ -481,7 +482,7 @@ def admin_nav(extra_rows: list | None = None) -> InlineKeyboardMarkup:
 
 
 def guard_probe_button() -> InlineKeyboardMarkup:
-    """v8.14.14 — «الحرس الملكي»: the /probe test button (fyprobe).
+    """v8.14.14 — «الحرس الحصري»: the /probe test button (fyprobe).
 
     The owner's own finger proves the full chain alive end-to-end; the guard
     records the press as PROBE in the eye."""

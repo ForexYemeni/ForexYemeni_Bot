@@ -31,3 +31,16 @@ def _biquote_dead(request):
          patch("fysb.engines.market_data._fetch_biquote_candles",
                side_effect=RuntimeError("biquote pinned dead for tests")):
         yield
+
+
+@pytest.fixture(autouse=True)
+def _candle_bucket_isolation():
+    """v8.25.0 — the closed-candle bucket cache must never leak between
+    tests: a payload seeded by one test's mocked providers is a POISON for
+    the next test's chain assertions (and the 15-min bucket boundary makes
+    the failure timing-dependent — green locally, red on CI). Cleared before
+    AND after every test, like every other module-level cache."""
+    from fysb.engines import market_data as _md
+    _md._CANDLES_CACHE.clear()
+    yield
+    _md._CANDLES_CACHE.clear()

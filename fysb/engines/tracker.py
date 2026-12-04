@@ -318,6 +318,7 @@ def check_open_signals(api_key: str) -> dict:
                         pass
                 if not half_fired:
                     _record_chart_event(sig, "RUNNING", payload, live_px, 0.0, notes)
+                _persist_floating_extremes(sig, payload)   # v8.28.5 lifetime extremes
                 continue
             if missed_target(sig, candles):
                 stats["updated"] += 1
@@ -393,6 +394,7 @@ def check_open_signals(api_key: str) -> dict:
                 pass
         # Live-card pulse: re-render the ORIGINAL delivered card while the price
         # moved meaningfully — the user's first message is the live board.
+        _persist_floating_extremes(sig, payload)   # v8.28.5 lifetime extremes (filled, open)
         if live_px and _should_refresh(sig, live_px):
             refs = _delivery_refs(sig["id"])
             if refs:
@@ -411,6 +413,29 @@ def check_open_signals(api_key: str) -> dict:
     return {"stats": stats, "notifications": notifications,
             "admin_notice": admin_notice, "edits": edits,
             "proof_signals": proof_signals, "chart_events": chart_events}
+
+
+def _persist_floating_extremes(sig: dict, payload: dict) -> None:
+    """v8.28.5 — «التوثيق الملكي»: keep the LIFETIME floating extremes on the
+    row (guarded MAX updates — they only grow, never shrink, never rewrite
+    history). Called on every tracking pass over FILLED open signals so the
+    audit record carries أقصى ربح عائم / أقصى خسارة عائمة at all times."""
+    try:
+        fav_px, fav_pips = _documented_extreme(sig, payload, adverse=False)
+        adv_px, adv_pips = _documented_extreme(sig, payload, adverse=True)
+        if not fav_px and not adv_px:
+            return
+        with db.tx(immediate=True) as c:
+            c.execute("""UPDATE signals SET
+                         max_fav_px=CASE WHEN ? > max_fav_pips THEN ? ELSE max_fav_px END,
+                         max_fav_pips=MAX(max_fav_pips, ?),
+                         max_adv_px=CASE WHEN ? > max_adv_pips THEN ? ELSE max_adv_px END,
+                         max_adv_pips=MAX(max_adv_pips, ?)
+                         WHERE id=?""",
+                      (float(fav_pips), float(fav_px), float(fav_pips),
+                       float(adv_pips), float(adv_px), float(adv_pips), int(sig["id"])))
+    except Exception as e:
+        _log(sig.get("symbol", "?"), sig.get("timeframe", "?"), "EXTREMES_SKIP", str(e)[:120])
 
 
 def _documented_extreme(sig: dict, payload: dict, adverse: bool = False) -> tuple[float, float]:
@@ -908,8 +933,15 @@ def _evaluate_signal(sig: dict, candles: list[dict], cutoff: str = "", live_px: 
         # pre-lock honesty unchanged. The documented touch must be a closed
         # candle the trade lived through; from the NEXT bar the lock guards.
         if lock_on and progress_tp == 0 and not lock_armed and not sl_now:
-            exc_pips = (instruments.pips(symbol_key, entry, hi) if direction == "BUY"
-                        else instruments.pips(symbol_key, lo, entry))
+            # v8.28.5 — AUDIT FIX (fabricated profit): the excursion must be the
+            # SIGNED favourable travel, never the bare absolute distance.
+            # instruments.pips() is |entry−px|: a BUY 64 pips UNDER its entry
+            # returned a positive «excursion», armed the lock ABOVE the entry,
+            # and the next losing candle then closed LOCKED_50 at a fake +50
+            # pips instead of the honest SL_HIT. A losing price can never arm
+            # the lock (drift_pips is signed; clamped at zero).
+            _exc_px = hi if direction == "BUY" else lo
+            exc_pips = max(0.0, drift_pips(symbol_key, direction, entry, _exc_px))
             if exc_pips > 0:
                 per_pip_usd = instruments.usd_move(symbol_key, 1.0, 0.01, lock_mrow,
                                                    px=float(c["close"]))
@@ -983,9 +1015,11 @@ def dynamic_stop_advisory(sig: dict, hit_tp: int) -> str:
         )
     if hit_tp == 2:
         lock_px = instruments.fmt_price(sym, float(sig["tp1"]))
+        # v8.28.5 — the banned «ربح مضمون» claim is gone: the advisory tells
+        # the USER to move HIS broker stop — the wording says so honestly.
         return (
-            f"▎🔒 <b>تأمين 50% ربح (Trailing Lock):</b> ارفع وقف الخسارة الآن إلى TP1 "
-            f"<code>{lock_px}</code> لتثبيت ربح مضمون حتى لو انعكس السوق!\n"
+            f"▎🔒 <b>تأمين 50% ربح (Trailing Lock):</b> انقل وقف الخسارة لدى وسيطك الآن إلى TP1 "
+            f"<code>{lock_px}</code> لتثبيت الربح المتحقق حتى لو انعكس السوق (التنفيذ بيدك لديك).\n"
         )
     return ""
 
@@ -1280,8 +1314,9 @@ def tick_tracking_events(api_key: str) -> dict:
         if sig["status"] != "RUNNING" or int(sig.get("hit_tp") or 0) != 0:
             continue
         pip_sz = instruments.spec(symbol).pip_size
-        exc_pips = (instruments.pips(symbol, entry, px) if direction == "BUY"
-                    else instruments.pips(symbol, px, entry))
+        # v8.28.5 — AUDIT FIX: SIGNED favourable excursion (see the candle-path
+        # note) — a price underwater can never arm or close the lock.
+        exc_pips = max(0.0, drift_pips(symbol, direction, entry, px))
         per_pip_usd = instruments.usd_move(symbol, 1.0, 0.01, mrow, px=px)
         if per_pip_usd <= 0 or exc_pips <= 0:
             continue
@@ -1387,30 +1422,77 @@ def _apply_transition(sig: dict, new_status: str, payload: dict,
         filled_at = filled_at or sig.get("filled_at") or config.now()
     closed_at = config.now() if (status in TERMINAL or is_be_close) else ""
     half_done = 1 if (status.startswith("TP") or status in TERMINAL or is_be_close) else int(sig.get("half_notified") or 0)
+    # v8.28.5 — «التوثيق الملكي»: per-target hit documentation (time + price)
+    # and the lifetime floating extremes ride EVERY settlement UPDATE.
+    # Banked-target documentation is honest by construction: a candle that
+    # banked TPn necessarily covered every nearer target's level in its
+    # documented range, so intermediate targets record the banked candle's
+    # datetime with their PLAN level (never an invented tick price).
+    hit_iso = str(payload.get("last_candle_iso") or "")
+    tp_doc = {}
+    if status.startswith("TP") and hit_tp:
+        for k in range(1, hit_tp + 1):
+            tp_doc[f"tp{k}_hit_at"] = hit_iso
+            tp_doc[f"tp{k}_hit_px"] = float(tp_map_src[k]) if (tp_map_src := {1: sig["tp1"], 2: sig["tp2"], 3: sig["tp3"]}) else 0.0
+    sl_hit_px = float(sig["stop"]) if status == "SL_HIT" else 0.0
+    try:
+        _fav_px, _fav_p = _documented_extreme(sig, payload, adverse=False)
+        _adv_px, _adv_p = _documented_extreme(sig, payload, adverse=True)
+    except Exception:
+        _fav_px = _fav_p = _adv_px = _adv_p = 0.0
     with db.tx(immediate=True) as c:
         r = c.execute("SELECT status, closed_at FROM signals WHERE id=?", (sig["id"],)).fetchone()
         if not r or r["status"] in TERMINAL or (r["closed_at"] or ""):
             return [], 0.0, []  # already closed/terminal — never double-update
+        _EXT_SQL = (", max_fav_px=CASE WHEN ? > max_fav_pips THEN ? ELSE max_fav_px END, "
+                    "max_fav_pips=MAX(max_fav_pips, ?), "
+                    "max_adv_px=CASE WHEN ? > max_adv_pips THEN ? ELSE max_adv_px END, "
+                    "max_adv_pips=MAX(max_adv_pips, ?)")
+        _EXT_ARGS = (float(_fav_p), float(_fav_px), float(_fav_p),
+                     float(_adv_p), float(_adv_px), float(_adv_p))
         if is_lock:
             # 🏅 the royal close persists the full lock record — same-eval
             # arm+close (no _handle_lock_arm pass) must still carry the
             # documented +$5 columns into the archive and accounting.
-            updated = c.execute("""UPDATE signals SET status=?, hit_tp=?, closed_at=?, pips_result=?,
+            updated = c.execute(f"""UPDATE signals SET status=?, hit_tp=?, closed_at=?, pips_result=?,
                          data_time=?, live_px=?, filled_at=?, half_notified=?,
-                         profit_50_hit=1, profit_50_at=?, locked_sl=?, locked_pips=?
+                         profit_50_hit=1, profit_50_at=?, locked_sl=?, locked_pips=?{_EXT_SQL}
                          WHERE id=? AND status=? AND (closed_at IS NULL OR closed_at='')""",
                       (status, hit_tp, closed_at, pips_result, payload["last_candle_iso"],
                        live_px, filled_at or sig.get("filled_at") or "", half_done,
                        str(sig.get("profit_50_at") or payload.get("last_candle_iso") or ""),
                        float(sig.get("locked_sl") or 0.0),
-                       float(sig.get("locked_pips") or 0.0),
+                       float(sig.get("locked_pips") or 0.0), *_EXT_ARGS,
                        sig["id"], sig["status"]))
         else:
-            updated = c.execute("""UPDATE signals SET status=?, hit_tp=?, closed_at=?, pips_result=?,
-                         data_time=?, live_px=?, filled_at=?, half_notified=?
+            updated = c.execute(f"""UPDATE signals SET status=?, hit_tp=?, closed_at=?, pips_result=?,
+                         data_time=?, live_px=?, filled_at=?, half_notified=?{_EXT_SQL}
                          WHERE id=? AND status=? AND (closed_at IS NULL OR closed_at='')""",
                       (status, hit_tp, closed_at, pips_result, payload["last_candle_iso"],
-                       live_px, filled_at or sig.get("filled_at") or "", half_done, sig["id"], sig["status"]))
+                       live_px, filled_at or sig.get("filled_at") or "", half_done,
+                       *_EXT_ARGS, sig["id"], sig["status"]))
+            if updated.rowcount == 1 and tp_doc:
+                # per-target documentation columns — additive, idempotent, and
+                # NEVER overwriting an already-documented earlier hit (a
+                # TP1→TP2 transition must keep TP1's original bank moment).
+                c.execute(f"""UPDATE signals SET
+                              tp1_hit_at=CASE WHEN COALESCE(tp1_hit_at,'')='' THEN ? ELSE tp1_hit_at END,
+                              tp1_hit_px=CASE WHEN COALESCE(tp1_hit_px,0)=0 THEN ? ELSE tp1_hit_px END,
+                              tp2_hit_at=CASE WHEN COALESCE(tp2_hit_at,'')='' THEN ? ELSE tp2_hit_at END,
+                              tp2_hit_px=CASE WHEN COALESCE(tp2_hit_px,0)=0 THEN ? ELSE tp2_hit_px END,
+                              tp3_hit_at=CASE WHEN COALESCE(tp3_hit_at,'')='' THEN ? ELSE tp3_hit_at END,
+                              tp3_hit_px=CASE WHEN COALESCE(tp3_hit_px,0)=0 THEN ? ELSE tp3_hit_px END
+                              WHERE id=?""",
+                          (tp_doc.get("tp1_hit_at", ""), tp_doc.get("tp1_hit_px", 0.0),
+                           tp_doc.get("tp2_hit_at", ""), tp_doc.get("tp2_hit_px", 0.0),
+                           tp_doc.get("tp3_hit_at", ""), tp_doc.get("tp3_hit_px", 0.0),
+                           sig["id"]))
+            if updated.rowcount == 1 and status == "SL_HIT":
+                c.execute("UPDATE signals SET max_adv_px=CASE WHEN ? > max_adv_pips THEN ? ELSE max_adv_px END, "
+                          "max_adv_pips=MAX(max_adv_pips, ?) WHERE id=?",
+                          (sl_hit_px and -instruments.pips(sig["symbol"], sig["entry"], float(sig["stop"])),
+                           sl_hit_px, abs(-instruments.pips(sig["symbol"], sig["entry"], float(sig["stop"]))),
+                           sig["id"]))
             # v8.14.26 — الخروج الملكي الكامل: the moment TP1 banks, the stop
             # is DECLARED at the entry price (locked_sl=entry, locked_pips=0)
             # — the breakeven floor becomes visible on every surface and the
@@ -1454,17 +1536,70 @@ def _apply_transition(sig: dict, new_status: str, payload: dict,
                    half_notified=half_done)
     edits = _card_refresh_edits(sig_now, live_px, _delivery_refs(sig["id"]))
 
+    # v8.28.5 — «البطاقة الحسابية الموحدة»: the mandated unified math card.
+    # Every number is computed from the signal row + documented candles —
+    # never a hardcoded example. R is computed INDEPENDENTLY per target:
+    # R_target = |target − entry| / |entry − stop| (the risk leg is never
+    # reused as a profit). USD is labelled THEORETICAL (نظري) at 0.01 lot —
+    # no broker-confirmed profit claim anywhere.
+    seq = seq_of(sig["id"])
+    risk_pips = instruments.pips(sig["symbol"], sig["entry"], sig["stop"])
+    r_now = (pips_result / risk_pips) if risk_pips > 0 else 0.0
     tp_map = {1: sig["tp1"], 2: sig["tp2"], 3: sig["tp3"]}
-    detail = ""
-    result_line = f"▎📈 النتيجة النموذجية حتى الآن: <b>{pips_result:+.1f} pips</b>"
-    ext_adverse = (status == "SL_HIT") or bool(is_be_close)
-    ext_px, ext_pips = _documented_extreme(sig, payload, adverse=ext_adverse)
-    if ext_px:
-        ext_label = ("أقصى تلامس موثق بالاتجاه المعاكس" if ext_adverse
-                     else "أقصى تلامس موثق في اتجاه الصفقة")
-        result_line += (f" · {ext_label}: <code>{instruments.fmt_price(sig['symbol'], ext_px)}</code> "
-                        f"({ext_pips:+.1f} pips)")
-    result_line += "\n"
+    tpn = {1: "TP1", 2: "TP2", 3: "TP3"}[hit_tp] if hit_tp in (1, 2, 3) else ""
+
+    def _n(px) -> str:
+        return instruments.fmt_price(sig["symbol"], float(px), _market_row(sig["symbol"]))
+
+    if status.startswith("TP"):
+        tp_px = float(tp_map[hit_tp])
+        usd_001 = instruments.usd_move(sig["symbol"], pips_result, 0.01, px=tp_px)
+        ext_px, ext_pips = _documented_extreme(sig, payload, adverse=False)
+        # NOTE: the «📌 الحالة» line is carried by the assembly's status_label —
+        # never duplicated here.
+        lines = [
+            f"▎🎯 سعر الهدف: <code>{_n(tp_px)}</code>",
+            f"▎💰 الربح السعري المحقق: <b>{pips_result:+.1f} Pips</b>",
+        ]
+        if risk_pips > 0:
+            lines.append(f"▎⚖️ العائد المحقق: <b>{r_now:+.2f}R</b>")
+        lines.append(f"▎💵 الربح النظري: <b>{usd_001:+,.2f}$ لكل 0.01 لوت</b>")
+        if ext_px:
+            lines.append(f"📈 أقصى سعر مسجل: <code>{_n(ext_px)}</code> · أقصى امتداد سعري: <b>{ext_pips:+.1f} Pips</b>")
+        if is_be_close:
+            lines.append(f"🛡 <b>عاد السعر إلى الدخول بعد الهدف:</b> أُغلقت متابعة الجزء المتبقي على "
+                         f"التعادل الافتراضي داخل البوت ({pips_result:+.1f} Pips"
+                         + (f" · {r_now:+.2f}R" if risk_pips > 0 else "") + ") — "
+                           "أهداف أعلى لم تتحقق لم تُحتسب، وليس تنفيذاً لدى الوسيط.")
+        elif status == "TP1_HIT" and honesty.tp1_be_default():
+            lines.append(f"🔒 <b>إدارة الصفقة:</b> تم اعتماد نقطة الدخول <code>{_n(sig['entry'])}</code> "
+                         "كوقف تعادل <b>افتراضي</b> للجزء المتبقي — داخل متابعة البوت فقط، "
+                         "وليس تعديلاً فعلياً لدى الوسيط.")
+        elif status == "TP2_HIT":
+            lines.append(f"🔒 إدارة الصفقة: الوقف الافتراضي للمتابعة باقٍ عند الدخول "
+                         f"<code>{_n(sig['entry'])}</code> (داخل البوت فقط).")
+        dyn_adv = dynamic_stop_advisory(sig, hit_tp)
+        if dyn_adv:
+            lines.append(dyn_adv.strip())
+        if status == "TP3_HIT":
+            lines.append("👑 <b>صفقة مكتملة بكل الأهداف — أداء ممتاز.</b>")
+        else:
+            remain = [f"TP{k}: {_n(tp_map[k])}" for k in (2, 3) if k > hit_tp]
+            if remain:
+                lines.append(f"🏁 الأهداف المتبقية: {' · '.join(remain)}")
+        detail = "\n".join(f"▎{l}" if not l.startswith("▎") else l for l in lines) + "\n"
+        result_line = ""
+    else:
+        detail = ""
+        result_line = f"▎📈 النتيجة النموذجية حتى الآن: <b>{pips_result:+.1f} pips</b>"
+        ext_adverse = (status == "SL_HIT") or bool(is_be_close)
+        ext_px, ext_pips = _documented_extreme(sig, payload, adverse=ext_adverse)
+        if ext_px:
+            ext_label = ("أقصى تلامس موثق بالاتجاه المعاكس" if ext_adverse
+                         else "أقصى تلامس موثق في اتجاه الصفقة")
+            result_line += (f" · {ext_label}: <code>{instruments.fmt_price(sig['symbol'], ext_px)}</code> "
+                            f"({ext_pips:+.1f} pips)")
+        result_line += "\n"
     if status == "RUNNING":
         detail = ("▎🚀 <b>عُبر سعر الدخول ببيانات سوق فعلية — الإشارة الآن قيد التنفيذ "
                   "وتُتابع لحظياً حتى الأهداف أو الوقف.</b>\n")
@@ -1483,62 +1618,44 @@ def _apply_transition(sig: dict, new_status: str, payload: dict,
     if is_lock:
         lock_px = float(sig.get("locked_sl") or 0.0)
         _lk_usd = honesty.lock_usd()
-        _lk_pips = honesty.lock_pips()
         detail = (
             f"▎🏅 <b>التأمين فعّل:</b> الصفقة لمست مبلغاً موثقاً بقيمة <b>+{_lk_usd:.2f} $</b> بـ 0.01 لوت "
-            f"وأُقفل وقفها المؤسسي عند المستوى "
+            f"وأُقفل وقف المتابعة <b>افتراضياً</b> عند المستوى "
             f"<code>{instruments.fmt_price(sig['symbol'], lock_px) if lock_px else '—'}</code>.\n"
-            f"▎👑 <b>لا خسارة أبداً بعد اللمسة:</b> عودة السعر بعد القفل تُغلق الصفقة على ربح "
-            f"<b>+{pips_result:.1f} نقطة (+{_lk_usd:.2f} $)</b> بـ 0.01 لوت — "
-            f"والأهداف الأعلى TP1/TP2/TP3 باقية كما هي؛ القفل حماية لا سقف.\n"
+            f"▎👑 القفل <b>افتراضي للمتابعة داخل البوت فقط</b> — ليس تعديلاً فعلياً لدى الوسيط؛ "
+            f"عودة السعر بعد اللمسة تُغلق المتابعة عند المستوى المؤمّن "
+            f"<b>{pips_result:+.1f} نقطة"
+            + (f" · {r_now:+.2f}R" if risk_pips > 0 else "")
+            + f" (+{_lk_usd:.2f} $ بـ 0.01 لوت نظرياً)</b> — والأهداف الأعلى TP1/TP2/TP3 باقية كما هي.\n"
         )
-    elif is_be_close:
-        tp_px = float(tp_map[hit_tp])
-        detail = (
-            f"▎🏁 الهدف المحقق سابقاً: <code>{instruments.fmt_price(sig['symbol'], tp_px)}</code>"
-            f" · 💵 <b>{instruments.usd_move(sig['symbol'], pips_result, 0.01, px=tp_px):+,.2f} $</b> لكل 0.01 لوت\n"
-            f"▎🛡 <b>إغلاق مؤمّن عند نقطة الدخول (Breakeven):</b> عاد السعر إلى منطقة الدخول "
-            f"<code>{instruments.fmt_price(sig['symbol'], float(sig['entry']))}</code> بعد تحقق الهدف — "
-            f"تُغلق متابعة الجزء المتبقي على ربح مضمون دون أي خسارة.\n"
-        )
-    elif status.startswith("TP"):
-        tp_px = float(tp_map[hit_tp])
-        detail = (f"▎🏁 الهدف المتحقق: <code>{instruments.fmt_price(sig['symbol'], tp_px)}</code>"
-                  f" · 💵 <b>{instruments.usd_move(sig['symbol'], pips_result, 0.01, px=tp_px):+,.2f} $</b> لكل 0.01 لوت\n")
-        if status == "TP1_HIT" and honesty.tp1_be_default():
-            detail += (
-                f"▎🔒 <b>الخروج الكامل:</b> الوقف مثبت الآن عند نقطة الدخول "
-                f"<code>{instruments.fmt_price(sig['symbol'], float(sig['entry']))}</code> — "
-                "من هذه اللحظة لا يمكن أن تُسجَّل الصفقة خاسرة: عودة السعر إلى الدخول تُغلق "
-                "متابعة الجزء المتبقي على التعادل، والأهداف الأعلى TP2/TP3 باقية كما هي.\n"
-            )
-        dyn_adv = dynamic_stop_advisory(sig, hit_tp)
-        if dyn_adv:
-            detail += dyn_adv
-        if status == "TP3_HIT":
-            detail += "▎👑 <b>صفقة مكتملة بكل الأهداف — أداء ممتاز.</b>\n"
     if status == "SL_HIT":
         usd_sl = instruments.usd_move(sig["symbol"], pips_result, 0.01, px=float(sig["stop"]))
-        detail = (f"▎🛡 الخسارة محدودة بمقدار وقف الخسارة المخطط"
-                  + (f" · 💵 <b>{usd_sl:+,.2f} $</b> لكل 0.01 لوت" if usd_sl else "")
+        detail = (f"▎🛡 ضرب وقف الخسارة المخطط — الخسارة محدودة به"
+                  + (f" · 💵 <b>{usd_sl:+,.2f} $</b> لكل 0.01 لوت نظرياً" if usd_sl else "")
+                  + (f" · ⚖️ <b>{r_now:+.2f}R</b>" if risk_pips > 0 else "")
                   + " — التزم بإدارة المخاطر في الفكرة القادمة.\n")
     # v6.8.1 — numbering integrity: every alert shows the SAME sequential
     # number the signals center displays (after deletions the following
     # signals take the freed numbers), never the raw internal id.
-    seq = seq_of(sig["id"])
     if is_lock:
-        status_label = f"🏅 مؤمّنة عند +{honesty.lock_pips()} نقطة — الربح محفوظ"
+        status_label = f"🏅 مؤمّنة عند +{honesty.lock_pips()} نقطة — قفل افتراضي للمتابعة"
+    elif is_be_close:
+        status_label = f"{status_ar(status)} · إغلاق تعادل افتراضي للجزء المتبقي 🛡"
+    elif status.startswith("TP") and hit_tp in (1, 2, 3):
+        status_label = f"{status_ar(status)} {tpn}"   # «تحقق الهدف الأول TP1» — the mandated code
     else:
-        status_label = f"{status_ar(status)} · إغلاق مؤمّن عند الدخول 🛡" if is_be_close else status_ar(status)
+        status_label = status_ar(status)
+    _last_candle = str(payload.get("last_candle_iso") or "")
     text = (
-        f"📡 <b><u>تحديث الإشارة #{seq}</u></b> — {esc(sig['symbol'])} {dir_badge(sig['direction'])} ⏱ {tf_name(sig['timeframe'])}\n"
+        f"👑 <b><u>تحديث الإشارة #{seq}</u></b> — {esc(sig['symbol'])} {dir_badge(sig['direction'])} ⏱ {tf_name(sig['timeframe'])}\n"
         f"<blockquote>"
-        f"▎📌 الحالة الجديدة: <b>{status_label}</b>\n"
+        f"▎📌 الحالة: <b>{status_label}</b>\n"
         f"{result_line}"
         f"{detail}"
-        f"▎🧠 المنهجية: <b>{strategy_name(sig['strategy'])}</b> · ⭐ الجودة: <code>{int(sig['score'] or 0)}/100</code>\n"
+        f"🧠 الاستراتيجية: <b>{strategy_name(sig['strategy'])}</b> · ⭐ الجودة عند الإصدار: <code>{int(sig['score'] or 0)}/100</code>\n"
         f"</blockquote>\n"
-        f"<i>تحديث قائم على بيانات السعر الفعلية من السوق اللحظي — تتابع لحظي حتى الإغلاق.</i>"
+        f"⚠️ الأرباح المعروضة نموذجية قبل تكاليف التنفيذ، ولا تعني وجود تنفيذ أو تعديل فعلي لدى الوسيط.\n"
+        f"<i>مصدر البيانات: شموع سوق موثقة — آخر تحديث {_last_candle or '—'} UTC · تتابع لحظي حتى الإغلاق.</i>"
     )
     notes = _alert_targets(sig, text)
     return notes, pips_result, edits

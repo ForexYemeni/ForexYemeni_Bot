@@ -261,7 +261,7 @@ class TestPhase4RiskAndAdvisoryAndTracker(unittest.TestCase):
         self.assertEqual(row["status"], "TP1_HIT")
         self.assertTrue(bool(row["closed_at"]))
         self.assertEqual(row["half_notified"], 1)
-        self.assertTrue(any("Breakeven" in txt for _, txt in res["notifications"]))
+        self.assertTrue(any(("تعادل افتراضي" in txt) or ("التعادل الافتراضي" in txt) for _, txt in res["notifications"]))
 
     def test_private_signal_now_never_spams_admin_and_expiry_sends_alerts(self):
         past = (datetime.now(timezone.utc) - timedelta(hours=80)).isoformat()

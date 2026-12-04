@@ -96,7 +96,7 @@ def test_royal_exit_declares_breakeven_stop_when_tp1_banks():
     # the royal declaration: locked_sl == entry, locked_pips == 0
     assert abs(float(row["locked_sl"]) - 3500.0) < 1e-9
     assert float(row["locked_pips"]) == 0.0
-    assert any("الخروج الكامل" in str(t) for t in notes)
+    assert any(("وقف تعادل" in str(t)) and ("افتراضي" in str(t)) for t in notes)  # v8.28.5 mandated virtual-BE wording
 
 
 def test_royal_exit_declaration_respects_the_owner_switch():

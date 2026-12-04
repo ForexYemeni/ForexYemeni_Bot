@@ -1,4 +1,4 @@
-"""v8.28.4 acceptance — «أصلح الأخطاء السابقة كاملاً + رسالة التحديث».
+"""v8.28.5 acceptance — «أصلح الأخطاء السابقة كاملاً + رسالة التحديث».
 
 The deep audit (docs/DEEP_AUDIT_v8281_REPORT.md) found five dormant NameError
 bombs (A1-A5) and four logic defects (B1-B4). This suite proves each one DEAD:
@@ -269,7 +269,7 @@ class TestUpdateNetworkResilience(unittest.TestCase):
         timeout_ar = updater._ar_net_reason(urllib.error.URLError(socket.timeout("timed out")))
         self.assertIn("مهلة", timeout_ar)
         # the card the owner sees comes from self_update's detail — Arabic only.
-        # v8.28.4 CI-fix: the ATOM-feed fallback must be hermetic too — on an
+        # v8.28.5 CI-fix: the ATOM-feed fallback must be hermetic too — on an
         # open-network runner the real feed answers and the card would lie
         # with «no_update» instead of the honest Arabic outage.
         def _boom(*a, **k):
@@ -287,9 +287,9 @@ class TestUpdateNetworkResilience(unittest.TestCase):
 
 class TestVersion(unittest.TestCase):
     def test_50_version_bumped(self):
-        self.assertEqual(config.VERSION, "8.28.4")
+        self.assertEqual(config.VERSION, "8.28.5")
         html = open("docs/admin/index.html", encoding="utf-8").read()
-        self.assertIn("8.28.4", html)
+        self.assertIn("8.28.5", html)
 
 
 if __name__ == "__main__":

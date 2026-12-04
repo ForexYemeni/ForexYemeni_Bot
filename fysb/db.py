@@ -701,6 +701,15 @@ ADD_COLUMNS = {
         # v8.21.0 — one-shot «السعر يقترب من منطقة الدخول» flag for LIMIT
         # signals (the tick whisper before the fill card — never after it).
         "approach_notified": "INTEGER DEFAULT 0",
+        # v8.28.5 — «التوثيق الملكي» (التدقيق المؤسسي): per-target hit
+        # documentation + floating extremes. ADDITIVE ONLY — no historical
+        # column is touched or dropped; legacy rows simply carry defaults.
+        "tp1_hit_at": "TEXT DEFAULT ''", "tp2_hit_at": "TEXT DEFAULT ''",
+        "tp3_hit_at": "TEXT DEFAULT ''",
+        "tp1_hit_px": "REAL DEFAULT 0", "tp2_hit_px": "REAL DEFAULT 0",
+        "tp3_hit_px": "REAL DEFAULT 0",
+        "max_fav_pips": "REAL DEFAULT 0", "max_fav_px": "REAL DEFAULT 0",
+        "max_adv_pips": "REAL DEFAULT 0", "max_adv_px": "REAL DEFAULT 0",
     },
     "signal_deliveries": {
         "chat_id": "TEXT DEFAULT ''",

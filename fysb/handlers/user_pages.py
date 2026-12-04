@@ -1478,12 +1478,28 @@ async def user_page(q, action: str, uid: int, context, preloaded_u=None) -> None
             )
             if plan_strats:
                 from fysb.services import strategy_info as _si
-                body += "\n\n🧠 <b><u>الاستراتيجيات المفتوحة في باقتك — اضغط أي واحدة لقراءة عملها الحقيقي:</u></b>"
-                for s in plan_strats:
-                    mark = "🟢" if _si.implemented(s) else "⚪"
-                    body += f"\n▎{mark} <b>{esc(s)}</b> — {esc(_si.SHORT_LABEL.get(s, s))}"
-                for i in range(0, len(plan_strats), 2):
-                    rows_kb.append([kb.btn(f"🧠 {s}", f"u:stratinfo:{s}:{code_u}") for s in plan_strats[i:i + 2]])
+                from fysb.services import subscriptions as _subs
+                # v8.28.4 — «البطاقة الصادقة»: open strategies keep the reading
+                # button; closed ones render ⚪ «موقوفة مؤقتاً» with NO button
+                # (🟢 previously lied — it only meant «the code exists»).
+                _scope = await afn.run(_subs.plan_live_scope, p_dict)
+                _open_set = {x.upper() for x in _scope["strats"]}
+                open_strats = [s for s in plan_strats if s.upper() in _open_set]
+                closed_strats = [s for s in plan_strats if s.upper() not in _open_set]
+                if open_strats:
+                    body += "\n\n🧠 <b><u>الاستراتيجيات المفتوحة في باقتك — اضغط أي واحدة لقراءة عملها الحقيقي:</u></b>"
+                    for s in open_strats:
+                        mark = "🟢" if _si.implemented(s) else "⚪"
+                        body += f"\n▎{mark} <b>{esc(s)}</b> — {esc(_si.SHORT_LABEL.get(s, s))}"
+                if closed_strats:
+                    if open_strats:
+                        body += "\n\n⚪ <b>موقوفة مؤقتاً من الإدارة — تعود تلقائياً عند إعادة فتحها:</b>"
+                    else:
+                        body += "\n\n🧠 <b><u>استراتيجيات باقتك — كلها موقوفة مؤقتاً من الإدارة:</u></b>"
+                    for s in closed_strats:
+                        body += f"\n▎⚪ <b>{esc(s)}</b> — {esc(_si.SHORT_LABEL.get(s, s))}"
+                for i in range(0, len(open_strats), 2):
+                    rows_kb.append([kb.btn(f"🧠 {s}", f"u:stratinfo:{s}:{code_u}") for s in open_strats[i:i + 2]])
 
             # Suggest next higher tier upgrade button (if one exists) — payments appear ONLY on upgrade!
             all_rows = [dict(r) for r in await afn.run(_all_plans)]
@@ -1521,12 +1537,26 @@ async def user_page(q, action: str, uid: int, context, preloaded_u=None) -> None
         # a button per methodology opening the REAL identity page in-chat.
         if plan_strats:
             from fysb.services import strategy_info as _si
-            body += "\n\n🧠 <b><u>الاستراتيجيات داخل هذه الباقة — اضغط أي واحدة لقراءة عملها الحقيقي:</u></b>"
-            for s in plan_strats:
-                mark = "🟢" if _si.implemented(s) else "⚪"
-                body += f"\n▎{mark} <b>{esc(s)}</b> — {esc(_si.SHORT_LABEL.get(s, s))}"
-            for i in range(0, len(plan_strats), 2):
-                rows_kb.append([kb.btn(f"🧠 {s}", f"u:stratinfo:{s}:{code}") for s in plan_strats[i:i + 2]])
+            from fysb.services import subscriptions as _subs
+            # v8.28.4 — the pre-purchase detail sells the LIVE scope too
+            _scope = await afn.run(_subs.plan_live_scope, p_dict)
+            _open_set = {x.upper() for x in _scope["strats"]}
+            open_strats = [s for s in plan_strats if s.upper() in _open_set]
+            closed_strats = [s for s in plan_strats if s.upper() not in _open_set]
+            if open_strats:
+                body += "\n\n🧠 <b><u>الاستراتيجيات داخل هذه الباقة — اضغط أي واحدة لقراءة عملها الحقيقي:</u></b>"
+                for s in open_strats:
+                    mark = "🟢" if _si.implemented(s) else "⚪"
+                    body += f"\n▎{mark} <b>{esc(s)}</b> — {esc(_si.SHORT_LABEL.get(s, s))}"
+            if closed_strats:
+                if open_strats:
+                    body += "\n\n⚪ <b>موقوفة مؤقتاً من الإدارة — تعود تلقائياً عند إعادة فتحها:</b>"
+                else:
+                    body += "\n\n🧠 <b><u>استراتيجيات هذه الباقة — كلها موقوفة مؤقتاً من الإدارة:</u></b>"
+                for s in closed_strats:
+                    body += f"\n▎⚪ <b>{esc(s)}</b> — {esc(_si.SHORT_LABEL.get(s, s))}"
+            for i in range(0, len(open_strats), 2):
+                rows_kb.append([kb.btn(f"🧠 {s}", f"u:stratinfo:{s}:{code}") for s in open_strats[i:i + 2]])
         if code_u != "FREE":
             from fysb.services import promos as _promos
             orig_price = float(p_dict["price"] or 0.0)

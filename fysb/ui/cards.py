@@ -661,9 +661,11 @@ def render_plan_card(p, trial_info: dict | None = None) -> str:
     else:
         dur_txt = f"{dur} يوم" if dur > 0 else "دائم"
 
-    mkts = [x.strip() for x in str(p["markets"] or "").split(",") if x.strip()]
-    tfs = [x.strip() for x in str(p["timeframes"] or "").split(",") if x.strip()]
-    strats = [x.strip() for x in str(p["strategies"] or "").split(",") if x.strip()]
+    # v8.28.4 — «البطاقة الصادقة»: the shop preview sells what will actually be
+    # delivered — the LIVE scope, never the stored raw lists.
+    from fysb.services import subscriptions as _subs_svc
+    _live = _subs_svc.plan_live_scope(p)
+    mkts, tfs, strats = _live["markets"], _live["tfs"], _live["strats"]
     anl_q = int(p.get("max_analyses_per_day", 0) if isinstance(p, dict) else 0)
     sig_q = int(p["max_signals_per_day"] or 0)
 
@@ -744,9 +746,12 @@ def render_active_subscribed_plan_card(
     icon = meta["icon"]
     sig_q = int(p.get("max_signals_per_day") or 0)
     anl_q = int(p.get("max_analyses_per_day") or 0)
-    mkts = [x.strip() for x in str(p.get("markets") or "").split(",") if x.strip()]
-    tfs = [x.strip() for x in str(p.get("timeframes") or "").split(",") if x.strip()]
-    strats = [x.strip() for x in str(p.get("strategies") or "").split(",") if x.strip()]
+    # v8.28.4 — «البطاقة الصادقة»: render the LIVE scope, not the stored raw
+    # lists — closed markets/timeframes/strategies vanish from the card and a
+    # honest «موقوف مؤقتاً» line explains the difference to the subscriber.
+    from fysb.services import subscriptions as _subs_svc
+    live = _subs_svc.plan_live_scope(p)
+    mkts, tfs, strats = live["markets"], live["tfs"], live["strats"]
 
     status_lines = [
         "▎✅ <b>حالة العضوية:</b> <b>مشترك ومفعّل بالفعل الآن</b> 🟢",
@@ -781,6 +786,19 @@ def render_active_subscribed_plan_card(
         f"▎⏱ <b>الأطر الزمنية ({len(tfs)}):</b> <code>{esc(' · '.join(tfs) or '—')}</code>",
         f"▎🧠 <b>الاستراتيجيات المفتوحة ({len(strats)}):</b> <code>{esc(' · '.join(strats) or '—')}</code>",
     ]
+    # v8.28.4 — the honest «موقوف مؤقتاً» line: the subscriber must never wonder
+    # why the numbers shrank — the closure is NAMED and its return is promised.
+    closed_parts = []
+    if live["closed_markets"]:
+        closed_parts.append(f"{len(live['closed_markets'])} سوق")
+    if live["closed_tfs"]:
+        closed_parts.append(f"{len(live['closed_tfs'])} إطار")
+    if live["closed_strats"]:
+        closed_parts.append(f"{len(live['closed_strats'])} استراتيجية")
+    if closed_parts:
+        scope.append(f"▎⚠️ <b>موقوف مؤقتاً من الإدارة:</b> {' · '.join(closed_parts)} — يعود تلقائياً لباقتك عند إعادة فتحه")
+    if not mkts and not tfs and not strats:
+        scope.append("▎🔒 <b>كل مزايا باقتك موقوفة مؤقتاً من الإدارة حالياً — لا يُحسب ذلك انتهاءً لاشتراكك</b>")
     for perk in meta["perks"]:
         scope.append(f"▎{perk}")
 
@@ -923,11 +941,12 @@ def render_luxury_upgrade_card(
     cur_price = float(current_plan.get("price") or 0.0)
     shown_plans = [p for p in paid_plans if float(p.get("price") or 0) > cur_price] or paid_plans
     comp = []
+    from fysb.services import subscriptions as _subs_svc   # v8.28.4 — honest live counts
     for p in shown_plans:
         code = (p["code"] or "").upper()
         ic = plan_tier_icon(code)
-        n_st = len([x for x in str(p["strategies"] or "").split(",") if x.strip()])
-        n_mk = len([x for x in str(p["markets"] or "").split(",") if x.strip()])
+        _sc = _subs_svc.plan_live_scope(p)
+        n_st, n_mk = len(_sc["strats"]), len(_sc["markets"])
         extra = " · 🔐 VIP" if code in ("VIP", "ROYAL") else ""
         crown = " 🔥 الأكثر طلباً" if code == "VIP" else (" 🏆 الكاملة" if code == "ROYAL" else "")
         comp.append(

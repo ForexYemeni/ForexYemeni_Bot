@@ -1243,10 +1243,20 @@ async def channels_loop(app):
                     is_partner_ch = int(ch.get("owner_partner_id") or 0) > 0
                     if is_partner_ch and (not partner or not partner.get("enabled")):
                         continue
+                    # v8.28.3 — «الجدولة لا تصمت»: a failed scheduled post now
+                    # reaches the OWNER with its precise Arabic diagnosis
+                    # (throttled 4h per channel+kind) — «متوقف» بلا سبب لم تعد
+                    # تجربة مقبولة. The result was discarded here for years.
                     if ch["auto_analysis"] and (not is_partner_ch or partner.get("perm_auto_analysis")):
-                        await admin_channels.post_analysis(ch["id"], app.bot, ch)
+                        res_an = await admin_channels.post_analysis(ch["id"], app.bot, ch)
+                        if not res_an.get("ok"):
+                            await admin_channels.notify_channel_post_failure(
+                                app.bot, ch, "analysis", res_an.get("error") or "غير معروف")
                     if ch["auto_signals"] and (not is_partner_ch or partner.get("perm_auto_signals")):
-                        await admin_channels.post_signal(ch["id"], app.bot, ch)
+                        res_sig = await admin_channels.post_signal(ch["id"], app.bot, ch)
+                        if not res_sig.get("ok"):
+                            await admin_channels.notify_channel_post_failure(
+                                app.bot, ch, "signal", res_sig.get("error") or "غير معروف")
                 except Exception:
                     log.exception("channel auto-post failed cid=%s", ch["id"])
             # VIP Gatekeeper expiry sweep every ~10 minutes (every 2 loop ticks)

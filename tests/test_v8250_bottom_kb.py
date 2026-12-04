@@ -214,7 +214,7 @@ class TestBottomKeyboard(DBTestCase):
     def test_03d_render_converts_admin_only(self):
         """render's conversion: a:* pages deliver the same-shape reply keyboard;
         a:home delivers the MAIN panel (+ the update row); u:/p: pages convert
-        the same way (v8.28.2 — every account rides the bottom keyboard)."""
+        the same way (v8.28.3 — every account rides the bottom keyboard)."""
         from fysb.handlers import common as _common
         hub = kb.admin_hub_trading()
         out = _common._reply_conversion(SimpleNamespace(data="a:hub:trading"), hub)
@@ -331,7 +331,7 @@ class TestBottomKeyboard(DBTestCase):
                 self.assertTrue(all(t in bottom_kb.SECTION_TEXTS for t in card_texts))
 
     def test_08_start_user_board_unchanged(self):
-        """v8.28.2 — regular users get the COLORED user panel (the all-bottom
+        """v8.28.3 — regular users get the COLORED user panel (the all-bottom
         decree covers every account); the old command rows are gone."""
         from fysb.ui import update_emblem
         uid = 990102
@@ -592,9 +592,9 @@ class TestVersionAndSettings(DBTestCase):
     """The release plumbing."""
 
     def test_80_version_bumped(self):
-        self.assertEqual(config.VERSION, "8.28.2")
+        self.assertEqual(config.VERSION, "8.28.3")
         html = open("docs/admin/index.html", encoding="utf-8").read()
-        self.assertIn("8.28.2", html)
+        self.assertIn("8.28.3", html)
 
     def test_81_new_settings_defaults(self):
         self.assertEqual(db.get_setting("engine_fast_markets", "?"), "XAUUSD")

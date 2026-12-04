@@ -38,19 +38,27 @@ def _clean():
 _SEQ = iter(range(1, 500))
 
 
+def _WEEK_D(hhmm: str) -> str:
+    """v8.28.3 — the fixed «2026-11-27» seeds aged out of build_digest_data's
+    7-day window as the calendar rolled past Dec 4 (the tests went red with
+    NO code change). Seed RELATIVE to now: always inside the window."""
+    from datetime import datetime, timedelta
+    return (datetime.now() - timedelta(days=2)).strftime("%Y-%m-%d") + " " + hhmm
+
+
 def _ins(sym, strat, tf, status, pips, score=85, rr=2.0, closed=""):
     with db.conn() as c:
         c.execute("INSERT INTO signals(symbol,timeframe,status,direction,entry,stop,tp1,tp2,tp3,"
                   "rr,score,strategy,pips_result,closed_at,created_at)"
                   " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                   (sym, tf, status, "BUY", 3500.0, 3450.0, 3540.0, 3580.0, 3620.0,
-                   rr, score, strat, pips, closed, f"2026-11-27 09:{next(_SEQ):02d}"))
+                   rr, score, strat, pips, closed, f"{_WEEK_D('09:00')[:11]}{next(_SEQ):02d}"))
 
 
 def _seed_matrix():
-    _ins("XAUUSD", "TREND", "M15", "TP1_HIT", 40.0, score=90, closed="2026-11-27 10:00")
+    _ins("XAUUSD", "TREND", "M15", "TP1_HIT", 40.0, score=90, closed=_WEEK_D("10:00"))
     _ins("XAUUSD", "TREND", "M15", "SL_HIT", -50.0, score=80)
-    _ins("XAUUSD", "ICT", "H1", "LOCKED_50", 55.0, score=88, closed="2026-11-27 11:00")
+    _ins("XAUUSD", "ICT", "H1", "LOCKED_50", 55.0, score=88, closed=_WEEK_D("11:00"))
     _ins("BTCUSD", "TREND", "M15", "SL_HIT", -500.0, score=84)
     _ins("BTCUSD", "ICHIMOKU", "H4", "RUNNING", None)
 
@@ -196,8 +204,8 @@ def test_reports_hub_carries_the_interactive_entry():
 # zero mixed units in the PUBLIC digest surfaces
 # ---------------------------------------------------------------------------
 def _seed_closed_single_week():
-    _ins("XAUUSD", "TREND", "M15", "TP1_HIT", 40.0, closed="2026-11-27 10:00")
-    _ins("BTCUSD", "TREND", "M15", "SL_HIT", -500.0, closed="2026-11-27 11:00")
+    _ins("XAUUSD", "TREND", "M15", "TP1_HIT", 40.0, closed=_WEEK_D("10:00"))
+    _ins("BTCUSD", "TREND", "M15", "SL_HIT", -500.0, closed=_WEEK_D("11:00"))
 
 
 def test_public_png_kpi_is_net_usd_not_mixed_pips():

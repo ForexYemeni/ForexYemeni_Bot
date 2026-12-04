@@ -47,13 +47,21 @@ def _clean():
         c.execute("DELETE FROM settings WHERE key='lock_pips'")
 
 
+def _WEEK_D(hhmm: str) -> str:
+    """v8.28.3 — the fixed «2026-11-27» seeds aged out of build_digest_data's
+    7-day window as the calendar rolled past Dec 4 (the tests went red with
+    NO code change). Seed RELATIVE to now: always inside the window."""
+    from datetime import datetime, timedelta
+    return (datetime.now() - timedelta(days=2)).strftime("%Y-%m-%d") + " " + hhmm
+
+
 def _ins(sym, strat, tf, status, pips, score=85, rr=2.0, closed="", touched50=0):
     with db.conn() as c:
         c.execute("INSERT INTO signals(symbol,timeframe,status,direction,entry,stop,tp1,tp2,tp3,"
                   "rr,score,strategy,pips_result,profit_50_hit,closed_at,created_at)"
                   " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                   (sym, tf, status, "BUY", 3500.0, 3450.0, 3540.0, 3580.0, 3620.0,
-                   rr, score, strat, pips, touched50, closed, f"2026-11-27 09:{next(_SEQ):02d}"))
+                   rr, score, strat, pips, touched50, closed, f"{_WEEK_D('09:00')[:11]}{next(_SEQ):02d}"))
 
 
 def _fire(data: str, ctx: MockContext | None = None):
@@ -98,7 +106,7 @@ def test_plain_stop_without_touch_stays_an_honest_loss():
 
 
 def test_filtered_report_applies_the_decree():
-    _ins("XAUUSD", "TREND", "M15", "TP1_HIT", 40.0, closed="2026-11-27 10:00")
+    _ins("XAUUSD", "TREND", "M15", "TP1_HIT", 40.0, closed=_WEEK_D("10:00"))
     _ins("XAUUSD", "TREND", "M15", "SL_HIT", -50.0, touched50=1)  # rescued
     _ins("XAUUSD", "TREND", "M15", "SL_HIT", -50.0)               # honest loss
     txt = reports.filtered_signals_report("XAUUSD", None, None)
@@ -122,8 +130,8 @@ def test_trades_detail_marks_the_rescue():
 
 
 def test_digest_data_applies_the_decree():
-    _ins("XAUUSD", "TREND", "M15", "SL_HIT", -50.0, touched50=1, closed="2026-11-27 10:00")
-    _ins("BTCUSD", "TREND", "M15", "SL_HIT", -500.0, closed="2026-11-27 11:00")
+    _ins("XAUUSD", "TREND", "M15", "SL_HIT", -50.0, touched50=1, closed=_WEEK_D("10:00"))
+    _ins("BTCUSD", "TREND", "M15", "SL_HIT", -500.0, closed=_WEEK_D("11:00"))
     d = digest.build_digest_data(days=7)
     # the rescued gold stop = +50 pips win; the honest BTC stop stays a loss
     assert d["wins"] == 1 and d["losses"] == 1
@@ -136,7 +144,7 @@ def test_digest_data_applies_the_decree():
 # ① ONE report — the unified interactive system
 # ---------------------------------------------------------------------------
 def test_digest_now_opens_the_interactive_report_no_broadcast():
-    _ins("XAUUSD", "TREND", "M15", "TP1_HIT", 40.0, closed="2026-11-27 10:00")
+    _ins("XAUUSD", "TREND", "M15", "TP1_HIT", 40.0, closed=_WEEK_D("10:00"))
     ctx = MockContext()
     q, ctx = _fire("a:repfilter", ctx)
     page = page_for(q, ctx)
@@ -165,7 +173,7 @@ def test_reports_hub_is_the_unified_entry():
 
 
 def test_generated_report_page_carries_detail_and_broadcast():
-    _ins("XAUUSD", "TREND", "M15", "TP1_HIT", 40.0, closed="2026-11-27 10:00")
+    _ins("XAUUSD", "TREND", "M15", "TP1_HIT", 40.0, closed=_WEEK_D("10:00"))
     ctx = MockContext()
     _fire("a:repf:m:XAUUSD", ctx)
     q, _ = _fire("a:repf:run", ctx)
@@ -176,7 +184,7 @@ def test_generated_report_page_carries_detail_and_broadcast():
 
 
 def test_trades_detail_route_renders_rows():
-    _ins("XAUUSD", "TREND", "M15", "LOCKED_50", 55.0, closed="2026-11-27 10:00")
+    _ins("XAUUSD", "TREND", "M15", "LOCKED_50", 55.0, closed=_WEEK_D("10:00"))
     ctx = MockContext()
     _fire("a:repf:m:XAUUSD", ctx)
     q, _ = _fire("a:repfd", ctx)
@@ -188,7 +196,7 @@ def test_trades_detail_route_renders_rows():
 # ③ preview-first broadcast of the EXACT filtered report
 # ---------------------------------------------------------------------------
 def test_broadcast_preview_lands_on_owner_alone():
-    _ins("XAUUSD", "TREND", "M15", "TP1_HIT", 40.0, closed="2026-11-27 10:00")
+    _ins("XAUUSD", "TREND", "M15", "TP1_HIT", 40.0, closed=_WEEK_D("10:00"))
     ctx = MockContext()
     sent = []
     _fire("a:repf:m:XAUUSD", ctx)
@@ -200,7 +208,7 @@ def test_broadcast_preview_lands_on_owner_alone():
 
 
 def test_broadcast_confirm_sends_only_after_decision():
-    _ins("XAUUSD", "TREND", "M15", "TP1_HIT", 40.0, closed="2026-11-27 10:00")
+    _ins("XAUUSD", "TREND", "M15", "TP1_HIT", 40.0, closed=_WEEK_D("10:00"))
     ctx = MockContext()
     ctx.user_data["repf_broadcast_text"] = "📊 تقرير اختبار البث"
     sent_to = []
@@ -224,7 +232,7 @@ def test_broadcast_confirm_sends_only_after_decision():
     with db.conn() as c:
         c.execute("DELETE FROM broadcast_channels")  # hermetic: other suites seed channels in the shared test DB
         c.execute("INSERT INTO broadcast_channels(chat_id,enabled,title,created_at,updated_at)"
-                  " VALUES(?,?,?,?,?)", (-1001234, 1, "قناة الاختبار", "2026-11-27 09:00", "2026-11-27 09:00"))
+                  " VALUES(?,?,?,?,?)", (-1001234, 1, "قناة الاختبار", _WEEK_D("09:00"), _WEEK_D("09:00")))
     asyncio.run(admin_reports_ui.rep_filter_broadcast(q, ADMIN, ctx, _Bot(), "confirm"))
     assert sent_to == [-1001234, ADMIN]   # channel text + the owner's copy (v8.14.20) — nothing else
     assert ctx.user_data.get("repf_broadcast_text") is None  # state consumed

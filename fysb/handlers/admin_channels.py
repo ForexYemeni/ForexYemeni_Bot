@@ -98,6 +98,46 @@ def delete_channel(cid: int) -> None:
         c.execute("DELETE FROM broadcast_channels WHERE id=?", (cid,))
 
 
+_NOTIFY_THROTTLE_HOURS = 4
+_notify_state: dict[tuple[str, str], float] = {}
+
+
+async def notify_channel_post_failure(bot, ch: dict, kind: str, error: str) -> bool:
+    """v8.28.3 — «الجدولة لا تصمت»: a scheduled post that FAILS (bot kicked,
+    rights revoked, generation outage) can never vanish into the log again —
+    the owner gets the precise Arabic diagnosis on his private chat, throttled
+    to one notice per (channel, kind) every 4h. Success clears the throttle so
+    a later outage re-notifies immediately. Returns True when a notice went."""
+    import time as _time
+    if not config.ADMIN_ID:
+        return False
+    key = (str(ch.get("id") or ch.get("chat_id") or "?"), kind)
+    now = _time.monotonic()
+    if key in _notify_state and now - _notify_state[key] < _NOTIFY_THROTTLE_HOURS * 3600:
+        return False
+    kind_ar = "🔬 التحليل التلقائي" if kind == "analysis" else "📡 الإشارات التلقائية"
+    try:
+        await bot.send_message(
+            config.ADMIN_ID,
+            f"⚠️ <b><u>فشل نشر مجدول — {esc(kind_ar)}</u></b>\n"
+            f"<blockquote>"
+            f"▎📌 القناة: <b>{esc(ch.get('title') or ch.get('chat_id') or '?')}</b>\n"
+            f"▎⏰ الجدولة: كل <b>{ch.get('interval_minutes') or 60}</b> دقيقة\n"
+            f"▎❌ السبب: {esc(str(error or 'غير معروف')[:300])}\n"
+            f"▎🛠 سيُعاد المحاولة تلقائياً عند الجدولة القادمة — أصلح السبب أعلاه"
+            f"</blockquote>",
+            parse_mode="HTML")
+        _notify_state[key] = now
+        return True
+    except Exception:
+        return False
+
+
+def clear_channel_notify(cid, kind: str) -> None:
+    """Success stamp — the next failure re-notifies immediately."""
+    _notify_state.pop((str(cid), kind), None)
+
+
 def due_channels() -> list[dict]:
     """Channels whose interval elapsed (Mecca time) and are outside quiet hours.
 
@@ -735,6 +775,7 @@ async def post_analysis(cid: int, bot, ch: dict | None = None) -> dict:
     out = {"ok": True, "posted": posted}
     if failed:
         out["partial"] = failed
+    clear_channel_notify(cid, "analysis")   # v8.28.3 — success clears the failure throttle
     return out
 
 
@@ -785,6 +826,7 @@ async def post_signal(cid: int, bot, ch: dict | None = None) -> dict:
                             await emit_to_users(dict(sig), bot_sender_from(bot), bot=bot, include_channels=True)
                         except Exception:
                             pass
+                        clear_channel_notify(cid, "signal")   # v8.28.3 — success clears the throttle
                         return {"ok": True}
                     return send  # precise diagnosis from the guarded sender
                 break

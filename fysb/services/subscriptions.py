@@ -82,6 +82,53 @@ def active_plan(uid: int):
     return None
 
 
+def plan_live_scope(p) -> dict:
+    """v8.28.4 — «البطاقة الصادقة»: the plan's RAW stored scope intersected with
+    the LIVE catalogs (enabled=1 AND verified=1).
+
+    The stored plan rows are NEVER mutated here — closing a market/timeframe/
+    strategy from admin instantly hides it from every USER-facing surface that
+    renders through this helper, and reopening restores it automatically.
+    ALL/wildcard lists resolve to the live catalog itself (the VIP contract).
+
+    Returns:
+      markets/tfs/strats      — what the user can genuinely use RIGHT NOW
+      closed_markets/closed_tfs/closed_strats — stored-but-not-live names
+                                                (for the honest «موقوف مؤقتاً» line)
+    """
+    def _split(raw) -> list[str]:
+        return [x.strip().upper() for x in str(raw or "").split(",") if x.strip()]
+
+    p = dict(p) if not isinstance(p, dict) else p
+    raw_mkts, raw_tfs, raw_strats = _split(p.get("markets")), _split(p.get("timeframes")), _split(p.get("strategies"))
+
+    with db.conn() as c:
+        live_m = {r["symbol"].strip().upper() for r in c.execute(
+            "SELECT symbol FROM market_catalog WHERE enabled=1 AND verified=1").fetchall()}
+        live_t = {r["code"].strip().upper() for r in c.execute(
+            "SELECT code FROM timeframe_catalog WHERE enabled=1 AND verified=1").fetchall()}
+        live_s = {r["code"].strip().upper() for r in c.execute(
+            "SELECT code FROM strategy_catalog WHERE enabled=1 AND verified=1").fetchall()}
+
+    def _resolve(raw: list[str], live: set[str]) -> tuple[list[str], list[str]]:
+        if not raw or "ALL" in raw:
+            return sorted(live), []
+        seen: set[str] = set()
+        kept, closed = [], []
+        for x in raw:
+            if x in seen:
+                continue
+            seen.add(x)
+            (kept if x in live else closed).append(x)
+        return kept, closed
+
+    markets, closed_m = _resolve(raw_mkts, live_m)
+    tfs, closed_t = _resolve(raw_tfs, live_t)
+    strats, closed_s = _resolve(raw_strats, live_s)
+    return {"markets": markets, "tfs": tfs, "strats": strats,
+            "closed_markets": closed_m, "closed_tfs": closed_t, "closed_strats": closed_s}
+
+
 def plan_for(uid: int, conn_obj=None, preloaded_sub=None):
     """Plan row for the user (FREE fallback, always a valid row).
 

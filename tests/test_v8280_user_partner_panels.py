@@ -420,9 +420,9 @@ class TestVersionAndSettings(DBTestCase):
     """The release plumbing."""
 
     def test_40_version_bumped(self):
-        self.assertEqual(config.VERSION, "8.28.3")
+        self.assertEqual(config.VERSION, "8.28.4")
         html = open("docs/admin/index.html", encoding="utf-8").read()
-        self.assertIn("8.28.3", html)
+        self.assertIn("8.28.4", html)
 
     def test_41_scope_map_settings_seeded(self):
         self.assertEqual(db.get_setting("user_reply_routes", "?"), "")

@@ -16,7 +16,8 @@ breakout16, EMA10, HTF10, S/R8, psych-level6, RSI6, volatility4, RR6
 Checklist merit is normalized to42..95, NOT a win probability. Callers must
 supply correctly labelled completed candles and enforce issuance/risk policy.
 """
-from fysb.engines.analysis import atr, atr_pct, breakout_retest, candle_patterns, ema, rsi, support_resistance
+from fysb.engines.analysis import (atr, atr_pct, breakout_retest, candle_patterns, ema, patterns_ar,
+                                   rsi, support_resistance)
 from fysb.engines.strategies.base import (
     diagnosis_record, diagnosis_refuse,
     Ctx, StrategyResult, cap_stop, ensure_min_tp_rr, normalized_score, checked_strategy,
@@ -223,7 +224,7 @@ def evaluate(ctx: Ctx) -> StrategyResult | None:
         return None
 
     reasons = [
-        f"patterns: {','.join(patterns) if patterns else 'none'}",
+        "أنماط الشموع: " + (patterns_ar(patterns) or "لا نمط"),
         f"trigger: {trigger}",
         f"breakout {br['breakout'] or '-'} with retest={'yes' if br['retest'] else 'no'}",
         f"EMA9 {'>' if trend_up else '<'} EMA21 (trend {'up' if trend_up else 'down'})",

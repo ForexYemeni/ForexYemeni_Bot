@@ -11,7 +11,8 @@ kill-zone6, volatility4, RR5 (total81). Minimum score58; minimum55 bars.
 Checklist merit is normalized to42..95, NOT a win probability. Callers must
 supply correctly labelled completed candles and enforce issuance/risk policy.
 """
-from fysb.engines.analysis import atr, atr_pct, candle_patterns, ema, kill_zone, psych_level, role_flip, structure_labels, support_resistance
+from fysb.engines.analysis import (atr, atr_pct, candle_patterns, ema, kill_zone, patterns_ar,
+                                   psych_level, role_flip, structure_labels, support_resistance)
 from fysb.engines.strategies.base import (
     diagnosis_record, diagnosis_refuse,
     Ctx, StrategyResult, cap_stop, ensure_min_tp_rr, normalized_score, checked_strategy,
@@ -168,7 +169,7 @@ def evaluate(ctx: Ctx) -> StrategyResult | None:
     reasons = [
         f"price {close:.5g} trades on the {'bull' if direction == 'BUY' else 'bear'} side of EMA50 ({e50_now:.5g}, sloping)",
         f"horizontal level retest at {level:.5g} (within {PROXIMITY_ATR} ATR)",
-        "confirmation candle pattern: " + (", ".join(patterns) or "-"),
+        "تأكيد شمعة نمطية: " + (patterns_ar(patterns) or "لا نمط"),
         f"HTF bias={bias['trend']}",
         f"stop beyond level & local extreme = {stop:.5g}",
         f"targets 2R/3R/4.5R = {tp1:.5g} / {tp2:.5g} / {tp3:.5g}",

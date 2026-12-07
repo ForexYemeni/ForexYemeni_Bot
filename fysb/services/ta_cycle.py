@@ -377,10 +377,18 @@ async def broadcast_signal_to_channels(bot, sig: dict, candles: list[dict] | Non
         return 0
     from fysb.services import true_analysis as _ta
     from fysb.ui import charts as _charts
+    _pats: list[str] = []
+    try:
+        _bars = list(candles or [])
+        if len(_bars) >= 16:
+            from fysb.engines.analysis import candle_patterns as _cp
+            _pats = _cp(_bars[-60:])[:3]
+    except Exception:
+        _pats = []
     cap = _ta.render_private_signal_card(
         sig, instant=False, stab_tf=str(sig.get("timeframe") or "H1"),
         conf_tf=str(sig.get("timeframe") or "H1"), body_pct=65.0,
-        trigger_kind="BREAKOUT", tp_grounded=True,
+        trigger_kind="BREAKOUT", tp_grounded=True, patterns=_pats,
     )
     png = None
     try:

@@ -1219,6 +1219,7 @@ def render_private_signal_card(
     body_pct: float = 0.0,
     trigger_kind: str = "BREAKOUT",
     tp_grounded: bool = False,
+    patterns: list[str] | None = None,
 ) -> str:
     """Ultra-luxury institutional card for a REAL private signal triggered by True Analysis."""
     sym = sig["symbol"]
@@ -1243,11 +1244,20 @@ def render_private_signal_card(
         f"🔐 <b>التحقق المزدوج الحقيقي:</b> تأكّد إغلاق <b>{esc(stab_tf)}</b> بجسم حقيقي + تأكيد <b>{esc(conf_tf)}</b> ({int(round(body_pct))}%) ✅"
     )
     tp_tag = " · <i>أهداف مرتبطة بالسيولة الهيكلية</i>" if tp_grounded else ""
+    # v8.29.2 — «مدرسة الشموع»: the confirmation candle's detected Japanese
+    # patterns ride the card in Arabic (theme.PATTERN_AR) — never raw codes.
+    pats_note = ""
+    if patterns:
+        from fysb.engines.analysis import patterns_ar as _par
+        pats_ar = _par(patterns)
+        if pats_ar:
+            pats_note = f"▎🕯 أنماط شمعة التأكيد: <b>{esc(pats_ar)}</b>\n"
     return (
         f"{mode_header}\n"
         f"<blockquote>"
         f"▎💎 <b>الأصل:</b> <b>{esc(sym)}</b> · <b>{dir_badge}</b>\n"
         f"▎{trig_badge}\n"
+        f"{pats_note}"
         f"▎{proof_line}\n"
         f"▎💰 <b>سعر الدخول الحقيقي:</b> <code>{fmt(sig['entry'])}</code>\n"
         f"▎🛡 <b>وقف الخسارة (SL):</b> <code>{fmt(sig.get('stop', sig.get('sl', 0)))}</code>\n"
@@ -1322,6 +1332,15 @@ async def _deliver_private_signal_with_chart(
     from fysb.ui import charts as _charts
     from fysb.ui import keyboards as _kb
 
+    # v8.29.2 — the confirmation candle's Japanese patterns, read honestly off
+    # the same closed bars the radar validated (short lists yield nothing).
+    _pats: list[str] = []
+    try:
+        if candles and len(candles) >= 16:
+            from fysb.engines.analysis import candle_patterns as _cp
+            _pats = _cp(list(candles)[-60:])[:3]
+    except Exception:
+        _pats = []
     cap = render_private_signal_card(
         sig,
         instant=instant,
@@ -1330,6 +1349,7 @@ async def _deliver_private_signal_with_chart(
         body_pct=body_pct,
         trigger_kind=trigger_kind,
         tp_grounded=tp_grounded,
+        patterns=_pats,
     )
     markup = _kb.InlineKeyboardMarkup([
         [_kb.btn("🧮 حاسبة اللوت", f"u:lotcalc:{sig['id']}", style="primary"),

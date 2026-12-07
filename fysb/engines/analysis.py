@@ -287,8 +287,30 @@ def support_resistance(candles: list[dict], tolerance_pct: float = 0.15) -> dict
 
 
 # --- Candlestick patterns ----------------------------------------------------
+CANDLE_PATTERN_NAMES = (
+    "ENGULFING_BULL", "ENGULFING_BEAR", "PIN_BAR_BULL", "PIN_BAR_BEAR",
+    "DOJI", "MORNING_STAR", "EVENING_STAR", "HARAMI_BULL", "HARAMI_BEAR",
+)
+
+
+def patterns_ar(patterns) -> str:
+    """Arabic-rendered pattern names via theme.PATTERN_AR — signal reasons and
+    analysis cards NEVER leak raw English codes (v8.29.2, owner decree)."""
+    from fysb.theme import PATTERN_AR
+    return ", ".join(PATTERN_AR.get(p, p) for p in (patterns or []))
+
+
 def candle_patterns(candles: list[dict], limit: int = 3) -> list[str]:
-    """Detect classic patterns on the most recent candles."""
+    """Detect classic patterns on the most recent candles.
+
+    v8.29.2 — the Japanese-candle school completes its OWN engine: morning/
+    evening star (the EXACT mechanical rule PRICE_ACTION's _star enforces:
+    star body <= 0.35 ATR, third body >= 0.6x first body closing beyond the
+    first bar's open — one truth everywhere, no invented thresholds) and the
+    harami containment (current real body fully INSIDE the previous real
+    body, prev body >= 50% of its range, cur <= 70% of prev). ATR(14)-gated
+    like the engine; on short lists the star silently yields (honest, no
+    invented context)."""
     if len(candles) < 3:
         return []
     out = []
@@ -308,6 +330,30 @@ def candle_patterns(candles: list[dict], limit: int = 3) -> list[str]:
             out.append("PIN_BAR_BEAR")
         if body / range_ < 0.1:
             out.append("DOJI")
+        # harami — the containment reversal (pair-based, context-free)
+        pbody = abs(p["close"] - p["open"])
+        prange = max(p["high"] - p["low"], 1e-12)
+        if pbody >= 0.5 * prange and 0 < body <= 0.7 * pbody:
+            plo, phi = min(p["open"], p["close"]), max(p["open"], p["close"])
+            clo, chi = min(c["open"], c["close"]), max(c["open"], c["close"])
+            if clo >= plo and chi <= phi:
+                if p["close"] < p["open"] and c["close"] > c["open"]:
+                    out.append("HARAMI_BULL")
+                elif p["close"] > p["open"] and c["close"] < c["open"]:
+                    out.append("HARAMI_BEAR")
+    # morning/evening star — tail triple, the PRICE_ACTION engine's exact rule
+    a = atr(candles[-60:]) if len(candles) >= 16 else 0.0
+    if a > 0:
+        t3 = candles[-3:]
+        o1, c1 = float(t3[0]["open"]), float(t3[0]["close"])
+        o2, c2 = float(t3[1]["open"]), float(t3[1]["close"])
+        o3, c3 = float(t3[2]["open"]), float(t3[2]["close"])
+        b1, b2, b3 = abs(c1 - o1), abs(c2 - o2), abs(c3 - o3)
+        if b1 > 0 and b2 <= 0.35 * a:
+            if c1 < o1 and c3 > o1 and b3 >= 0.6 * b1:
+                out.append("MORNING_STAR")
+            if c1 > o1 and c3 < o1 and b3 >= 0.6 * b1:
+                out.append("EVENING_STAR")
     return out
 
 

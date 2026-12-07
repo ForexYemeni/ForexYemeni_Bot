@@ -19,8 +19,11 @@ def _progress(n: int) -> str:
     return f"<blockquote>📍 <b>الجولة التتويجية</b> — المرحلة {n} من {ob.STAGES_COUNT}\n{filled}</blockquote>"
 
 
-def _stage_keyboard(n: int) -> "kb.InlineKeyboardMarkup":
-    rows = []
+def _stage_keyboard(n: int, extra_rows: list | None = None) -> "kb.InlineKeyboardMarkup":
+    """Tour stage keyboard. extra_rows (the stage-5 strategy grid) ride FIRST
+    so the nav row stays reachable even when the bottom-board conversion caps
+    the row count."""
+    rows = list(extra_rows or [])
     if n == 1:
         rows.append([kb.btn("🚀 ابدأ الجولة 👑", "u:onb:next:1", style="success"),
                      kb.btn("تخطّي", "u:onb:skip", style="primary")])
@@ -32,6 +35,23 @@ def _stage_keyboard(n: int) -> "kb.InlineKeyboardMarkup":
     if 1 < n <= ob.STAGES_COUNT:
         rows.append([kb.btn("↩️ السابق", f"u:onb:back:{n}")])
     return kb.user_nav(rows)
+
+
+async def _deliver(q, text: str, markup, bot) -> None:
+    """THE platform delivery law (v8.14.16 owner verdict): pages go out as a
+    FRESH message via common.render — NEVER an in-place edit. Raw
+    edit_message_text "succeeds" invisibly on scrolled chats and the owner
+    sees a dead button; render's guarded fresh reply + style fallback can
+    never strand a press."""
+    from fysb.handlers.common import render
+    await render(q, text, markup, bot)
+
+
+def _strat_label(code: str, title: str) -> str:
+    t = (title or "").strip()
+    if not t or t.upper() == code.upper():
+        return code
+    return f"{code} · {t}"[:42]
 
 
 async def _send_photo_card(bot, uid: int, stage: dict, text: str, markup) -> None:
@@ -80,20 +100,22 @@ async def _live_example_block() -> str:
         return ""
 
 
-async def _live_strat_block(uid: int) -> tuple[str, "kb.InlineKeyboardMarkup"]:
-    """Stage 5: TRUE identities only — no percentages (owner decree)."""
+async def _live_strat_block(uid: int) -> tuple[str, list]:
+    """Stage 5 (owner redesign): the wall of truncated one-liners is GONE.
+    A compact count line + a FULL-NAME button grid; every tap opens the
+    complete explanation (identity page) with smooth prev/next navigation.
+    TRUE identities only — no percentages (standing decree)."""
     strats = await afn.run(ob.live_strategies)
     if not strats:
-        return "<blockquote>▎⛔ لا توجد استراتيجيات مفعلة حالياً — تُفتح تلقائياً عند اكتمال محركاتها.</blockquote>", None
-    lines = []
-    for s in strats:
-        desc = " ".join((s["description"] or "").split())
-        snippet = (desc[:110] + "…") if len(desc) > 110 else (desc or "—")
-        lines.append(f"▎🟢 <b>{s['code']}</b> — {esc(s['title'])}\n▎<i>{esc(snippet)}</i>")
+        return "<blockquote>▎⛔ لا توجد استراتيجيات مفعلة حالياً — تُفتح تلقائياً عند اكتمال محركاتها.</blockquote>", []
+    intro = (f"▎🧩 <b>{len(strats)} منهجية منفذة فعلاً في محركك الآن</b> —\n"
+             "▎اضغط أي واحدة بالأسفل لتقرأ <b>شرحها الكامل</b>: ما هي، وكيف يدخلها "
+             "المحرك ميكانيكياً خطوة بخطوة.")
     rows = []
     for i in range(0, len(strats), 2):
-        rows.append([kb.btn(f"🧩 {s['code']}", f"u:onb:strat:{s['code']}") for s in strats[i:i + 2]])
-    return "\n".join(lines), kb.user_nav(rows)
+        rows.append([kb.btn(_strat_label(s["code"], s["title"]), f"u:onb:strat:{s['code']}")
+                     for s in strats[i:i + 2]])
+    return intro, rows
 
 
 async def _live_plan_block(uid: int) -> str:
@@ -121,10 +143,10 @@ async def _stage_content(uid: int, n: int) -> tuple[str, "kb.InlineKeyboardMarku
         text = text.replace("{live_example}", await _live_example_block())
     markup = _stage_keyboard(n)
     if n == 5 and "{strat_list}" in text:
-        block, strat_kb = await _live_strat_block(uid)
+        block, strat_rows = await _live_strat_block(uid)
         text = text.replace("{strat_list}", block)
-        if strat_kb:
-            markup = strat_kb
+        if strat_rows:
+            markup = _stage_keyboard(n, extra_rows=strat_rows)
     if n == 6 and "{plan_block}" in text:
         text = text.replace("{plan_block}", await _live_plan_block(uid))
     if n == ob.STAGES_COUNT and "{reward_line}" in text:
@@ -155,37 +177,33 @@ async def maybe_launch(uid: int, context) -> None:
 
 
 async def handle_user_onboarding(q, uid: int, action: str, context, bot) -> bool:
-    """u:onb:* — next / skip / back / strat identity pages."""
+    """u:onb:* — next / skip / back / strat identity pages / strategy list.
+    EVERY page rides common.render (fresh delivery — the platform law)."""
     parts = action.split(":")
     act = parts[1] if len(parts) > 1 else ""
-    if act not in ("next", "skip", "back", "strat", "resume"):
+    if act not in ("next", "skip", "back", "strat", "strats", "resume"):
         return False
     if not await afn.run(ob.enabled) and act != "strat":
         return True   # tour disabled mid-flight: swallow silently
     if act == "strat":
-        code = parts[2] if len(parts) > 2 else ""
-        text = await afn.run(ob.strategy_identity_page, code)
-        await q.edit_message_text(text, parse_mode="HTML",
-                                  reply_markup=kb.user_nav([[kb.btn("↩️ الجولة", "u:onb:resume")]]))
-        return True
+        return await _deliver_strategy_page(q, uid, parts[2] if len(parts) > 2 else "", bot)
     arg = int(parts[2]) if len(parts) > 2 and parts[2].isdigit() else 1
     if act == "skip":
         await afn.run(ob.skip, uid)
-        await q.edit_message_text(
+        await _deliver(q,
             "👑 <b>تم إيقاف الجولة</b> — يمكنك دائماً استكشاف كل الأقسام من لوحتك السفلية.\n"
-            "عند أي وقت تحتاج دليلاً، أرسل <code>/start</code>.",
-            parse_mode="HTML", reply_markup=None)
+            "عند أي وقت تحتاج دليلاً، أرسل <code>/start</code>.", None, bot)
         return True
-    if act == "resume":
-        step = await afn.run(ob.start_step, uid) or 1
+    if act in ("resume", "strats"):
+        step = 5 if act == "strats" else (await afn.run(ob.start_step, uid) or 1)
         text, markup = await _stage_content(uid, step)
-        await q.edit_message_text(text, parse_mode="HTML", reply_markup=markup)
+        await _deliver(q, text, markup, bot)
         return True
     if act == "back":
         n = max(1, arg - 1)
         await afn.run(ob.advance, uid, n)   # record honest step position
         text, markup = await _stage_content(uid, n)
-        await q.edit_message_text(text, parse_mode="HTML", reply_markup=markup)
+        await _deliver(q, text, markup, bot)
         return True
     # act == "next": arg = the stage we were ON; move forward
     nxt = arg + 1
@@ -195,21 +213,40 @@ async def handle_user_onboarding(q, uid: int, action: str, context, bot) -> bool
         text = ("🏁 <b>أتممت الجولة التتويجية — أهلاً بك رسمياً في ForexYemeni</b>\n\n"
                 "<blockquote>"
                 "▎✅ تعرفت على محركك وأصله الصادق\n"
-                "▎✅ قرأت هويات استراتيجياتك بلا تجميل\n"
+                "▎✅ قرأت شرح كل استراتيجية بلا تجميل\n"
                 "▎✅ تعرف بالضبط ما تمنحه لك باقتك\n"
                 "</blockquote>\n"
                 + (f"🎁 <b>تمت إضافة +{granted} ساعة تجربة مجانية لحسابك.</b>\n" if granted else "")
                 + "\nلوحتك السفلية هي مقرك الدائم — والسوق ينتظرك.")
-        await q.edit_message_text(text, parse_mode="HTML",
-                                  reply_markup=kb.user_nav([
-                                      [kb.btn("⚡ إشارة الآن", "u:signow", style="success"),
-                                       kb.btn("🔬 تحليل الآن", "u:analytics", style="primary")],
-                                      [kb.btn("🧪 حسابك التجريبي", "u:demo", style="success")],
-                                  ]))
+        await _deliver(q, text, kb.user_nav([
+            [kb.btn("⚡ إشارة الآن", "u:signow", style="success"),
+             kb.btn("🔬 تحليل الآن", "u:analytics", style="primary")],
+            [kb.btn("🧪 التداول التجريبي", "u:demo", style="success")],
+        ]), bot)
         return True
     await afn.run(ob.advance, uid, nxt)
     text, markup = await _stage_content(uid, nxt)
-    await q.edit_message_text(text, parse_mode="HTML", reply_markup=markup)
+    await _deliver(q, text, markup, bot)
+    return True
+
+
+async def _deliver_strategy_page(q, uid: int, code: str, bot) -> bool:
+    """The FULL explanation of one strategy — plus SMOOTH navigation: flip
+    through every live strategy with prev/next, or jump back to the list."""
+    text = await afn.run(ob.strategy_identity_page, code)
+    strats = await afn.run(ob.live_strategies)
+    codes = [s["code"] for s in strats]
+    rows: list = []
+    if code in codes and len(codes) > 1:
+        i = codes.index(code)
+        pv, nx = strats[(i - 1) % len(codes)], strats[(i + 1) % len(codes)]
+        rows.append([kb.btn(f"❮ {_strat_label(pv['code'], pv['title'])}"[:42],
+                            f"u:onb:strat:{pv['code']}", style="primary"),
+                     kb.btn(f"{_strat_label(nx['code'], nx['title'])} ❯"[:42],
+                            f"u:onb:strat:{nx['code']}", style="primary")])
+    rows.append([kb.btn("🧩 كل الاستراتيجيات", "u:onb:strats", style="primary"),
+                 kb.btn("↩️ الجولة", "u:onb:resume")])
+    await _deliver(q, text, kb.user_nav(rows), bot)
     return True
 
 

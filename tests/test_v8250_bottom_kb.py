@@ -592,9 +592,9 @@ class TestVersionAndSettings(DBTestCase):
     """The release plumbing."""
 
     def test_80_version_bumped(self):
-        self.assertEqual(config.VERSION, "8.29.0")
+        self.assertEqual(config.VERSION, "8.29.1")
         html = open("docs/admin/index.html", encoding="utf-8").read()
-        self.assertIn("8.29.0", html)
+        self.assertIn("8.29.1", html)
 
     def test_81_new_settings_defaults(self):
         self.assertEqual(db.get_setting("engine_fast_markets", "?"), "XAUUSD")

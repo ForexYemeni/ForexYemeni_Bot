@@ -359,10 +359,18 @@ def free_trial_status(uid: int, user_row=None, plan_row=None) -> dict:
             joined_raw = user_row["joined_at"] or ""
         except Exception:
             joined_raw = ""
-    else:
+    try:
+        trial_bonus_hours = int(user_row["trial_bonus_hours"] or 0) if user_row is not None else 0
+    except Exception:
+        trial_bonus_hours = 0
+    if user_row is None:
         with db.conn() as c:
-            r = c.execute("SELECT joined_at FROM users WHERE user_id=?", (int(uid),)).fetchone()
+            r = c.execute("SELECT joined_at, trial_bonus_hours FROM users WHERE user_id=?", (int(uid),)).fetchone()
             joined_raw = (r["joined_at"] if r else "") or ""
+            try:
+                trial_bonus_hours = int(r["trial_bonus_hours"] or 0) if r else 0
+            except Exception:
+                trial_bonus_hours = 0
     joined_dt = _parse_iso_utc(joined_raw)
     if joined_dt is None:
         return {
@@ -370,7 +378,7 @@ def free_trial_status(uid: int, user_row=None, plan_row=None) -> dict:
             "trial_days": trial_days, "days_left": trial_days,
             "hours_left": trial_days * 24, "expires_at": "",
         }
-    expires_dt = joined_dt + timedelta(days=trial_days)
+    expires_dt = joined_dt + timedelta(days=trial_days) + timedelta(hours=max(0, int(trial_bonus_hours)))
     now_dt = datetime.now(timezone.utc)
     if now_dt >= expires_dt:
         return {
@@ -383,7 +391,8 @@ def free_trial_status(uid: int, user_row=None, plan_row=None) -> dict:
     hours_left = max(1, int((rem_sec + 3599) // 3600))
     return {
         "is_free": True, "expired": False, "unlimited": False,
-        "trial_days": trial_days, "days_left": days_left,
+        "trial_days": trial_days, "bonus_hours": max(0, int(trial_bonus_hours)),
+        "days_left": days_left,
         "hours_left": hours_left, "expires_at": expires_dt.isoformat(),
     }
 

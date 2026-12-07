@@ -470,6 +470,13 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await sync_menu_button(context.bot, uid, "/", "📱 فتح التطبيق")
     except Exception:
         pass
+    # v8.29.0 — «الاستقبال الرسمي»: the luxurious onboarding tour follows the
+    # panel for NEW users (resumable, fully optional, never blocks start).
+    try:
+        from fysb.handlers import onboarding as _onb
+        await _onb.maybe_launch(uid, context)
+    except Exception:
+        log.exception("onboarding launch failed (never blocks start)")
 
 
 async def menu_command(update: Update, context: ContextTypes.DEFAULT_TYPE):

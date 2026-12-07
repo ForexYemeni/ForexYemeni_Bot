@@ -430,6 +430,7 @@ def admin_hub_system() -> InlineKeyboardMarkup:
          btn("🧾 سجل الإدارة", "a:audit", style="primary")],
         [btn("🔄 إدارة التحديثات", "a:updates", style="primary"),
          btn("🖥 حالة النظام", "a:health", style="success")],
+        [btn("👑 الاستقبال الرسمي — جولة تعريف الجدد", "a:onb", style="success")],
     ])
 
 

@@ -372,6 +372,11 @@ async def _route_user(q, context, uid: int, action: str):
         from fysb.handlers import auto_bridge_bot
         if await auto_bridge_bot.handle_user_bridge(q, uid, action, context, context.bot):
             return
+    # v8.29.0 — «الاستقبال الملكي»: the new-user onboarding tour (u:onb:*)
+    if action.startswith("onb"):
+        from fysb.handlers import onboarding as _onb
+        if await _onb.handle_user_onboarding(q, uid, action, context, context.bot):
+            return
     await user_pages.user_page(q, action, uid, context, preloaded_u=u)
 
 
@@ -1046,6 +1051,12 @@ async def _route_admin(q, context, uid: int, action: str):
         await admin_system.admin_backup_restore(q, uid, context, bot)
     elif act == "settings":
         await admin_system.admin_settings(q, uid, context, bot)
+    # v8.29.0 — «الاستقبال الملكي»: the admin control room (a:onb*)
+    elif act in ("onb", "onbtoggle", "onbreward", "onbrewardset", "onbsend", "onbfunnel") \
+            or act.startswith(("onbedit", "onbtitle", "onbtext", "onbmedia", "onbreset",
+                               "onbpreview")):
+        from fysb.handlers import onboarding as _onb
+        await _onb.handle_admin(q, uid, act, arg, arg2, context, bot)
     # v8.14.16 — the a:toggleuimode route is EXECUTED with the button itself;
     # a ghost press now falls through to the unknown-action reply contract.
     elif act == "btnfail":

@@ -96,7 +96,9 @@ CLEAR_ON_NAV = ("awaiting_signal", "awaiting_market_add", "awaiting_user_search"
                 "awaiting_gift_custom", "awaiting_gift_direct",
                 "awaiting_exch_creds", "awaiting_ngrok_token", "awaiting_webapp_url",
                 "awaiting_td_key",
-                "awaiting_chart_channel_add", "awaiting_ta_setting")
+                "awaiting_chart_channel_add", "awaiting_ta_setting",
+                "awaiting_onb_title", "awaiting_onb_text", "awaiting_onb_media",
+                "awaiting_onb_reward", "awaiting_onb_resend")
 
 
 def clear_flows(ud: dict) -> None:
@@ -986,6 +988,13 @@ async def _admin_text(update: Update, context: ContextTypes.DEFAULT_TYPE, uid: i
             await update.effective_message.reply_text(f"❌ {safe(e)} — أرسل رقماً بالنقاط (مثال: 70).")
         return True
 
+    # ---------- v8.29.0 — «الاستقبال الملكي» admin content flows ----------
+    if ud.get("awaiting_onb_title") is not None or ud.get("awaiting_onb_text") \
+            or ud.get("awaiting_onb_reward") or ud.get("awaiting_onb_resend"):
+        from fysb.handlers import onboarding as _onb
+        if await _onb.handle_admin_text(update, context, uid, text):
+            return True
+
     # ---------- Broadcast-channel / group add ----------
     if ud.get("awaiting_chan_add"):
         from fysb.handlers import admin_channels
@@ -1356,6 +1365,12 @@ async def on_photo(update: Update, context: ContextTypes.DEFAULT_TYPE):
     photo = update.effective_message.photo[-1]
     caption = (update.effective_message.caption or "").strip()
 
+    # v8.29.0 — Admin: onboarding stage photo attachment
+    if uid == config.ADMIN_ID and ud.get("awaiting_onb_media") is not None:
+        from fysb.handlers import onboarding as _onb
+        if await _onb.handle_admin_photo(update, context, uid):
+            return
+
     # v7.1.0 Admin: Academy lesson photo attachment
     if uid == config.ADMIN_ID and (
         ud.get("awaiting_acad_media_for")
@@ -1485,6 +1500,12 @@ async def on_media(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     uid = update.effective_user.id
     if uid == config.ADMIN_ID:
+        # v8.29.0 — onboarding stage video/animation attachment
+        ud = context.user_data
+        if ud.get("awaiting_onb_media") is not None:
+            from fysb.handlers import onboarding as _onb
+            if await _onb.handle_admin_media(update, context, uid):
+                return
         from fysb.handlers import academy_growth
         if await academy_growth.handle_growth_media_input(update, context, uid):
             return

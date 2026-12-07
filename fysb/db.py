@@ -664,6 +664,12 @@ ADD_COLUMNS = {
         "true_analysis_enabled": "INTEGER DEFAULT 0",
         "true_analysis_until": "TEXT DEFAULT ''",
         "true_analysis_trial_used": "INTEGER DEFAULT 0",
+        # v8.29.0 — «الاستقبال الرسمي»: tour progress bookkeeping + the
+        # completion-reward trial extension (additive only).
+        "onboarded_at": "TEXT DEFAULT ''",
+        "onboard_step": "INTEGER DEFAULT 0",
+        "trial_bonus_hours": "INTEGER DEFAULT 0",
+        "onboard_reward_at": "TEXT DEFAULT ''",
     },
     "plans": {"max_signals_per_day": "INTEGER DEFAULT 3",
               "max_analyses_per_day": "INTEGER DEFAULT 3"},
@@ -838,6 +844,8 @@ INDEXES = [
 ]
 
 DEFAULT_SETTINGS = {
+    "onboard_enabled": "1",
+    "onboard_reward_hours": "12",
     # v8.17.8 — the institutional price gate ships ON, seeded so reads never
     # cost a round trip (the settings-latency audit enforces this list).
     # v8.17.9 — tiered availability: mode standard = the tier ladder

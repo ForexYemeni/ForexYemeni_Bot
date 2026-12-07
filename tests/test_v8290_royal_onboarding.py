@@ -29,6 +29,13 @@ from fysb.services import subscriptions as subs
 from tests.test_v8250_bottom_kb import DBTestCase
 
 
+def _labels_of(mk) -> list:
+    """Button labels of EITHER delivery shape (inline or the converted
+    bottom reply board — the ALL-BOTTOM decree)."""
+    rows = getattr(mk, "inline_keyboard", None) or getattr(mk, "keyboard", None) or []
+    return [[b.text for b in row] for row in rows]
+
+
 def _mkuser(uid: int, joined_iso: str | None = None, **cols) -> None:
     with db.conn() as c:
         c.execute("INSERT OR REPLACE INTO users(user_id, username, joined_at) VALUES(?,?,?)",
@@ -37,18 +44,36 @@ def _mkuser(uid: int, joined_iso: str | None = None, **cols) -> None:
             c.execute(f"UPDATE users SET {k}=? WHERE user_id=?", (v, uid))
 
 
+class _Msg:
+    def __init__(self, owner):
+        self._o = owner
+
+    async def reply_text(self, text, parse_mode=None, reply_markup=None, **kw):
+        self._o.pages.append((text, reply_markup))
+        return True
+
+
+class _FromUser:
+    id = 777
+
+
 class _Q:
-    """Minimal callback-query double for the tour handler."""
+    """Callback-query double matching the platform delivery law: pages ride
+    common.render (fresh q.message.reply_text) — an edit here is a FAILURE."""
     def __init__(self):
+        self.pages: list = []
         self.edits: list[str] = []
-        self.marks: list[str] = []
+        self.ans = 0
+        self.message = _Msg(self)
+        self.data = "u:onb:test"
+        self.from_user = _FromUser()
 
     async def edit_message_text(self, text, parse_mode=None, reply_markup=None):
-        self.edits.append(text)
+        self.edits.append(text)          # the tour must NEVER edit in place
         return True
 
     async def answer(self, *a, **k):
-        self.marks.append("answered")
+        self.ans += 1
 
 
 class TestRoyalOnboarding(DBTestCase):
@@ -143,26 +168,77 @@ class TestRoyalOnboarding(DBTestCase):
         class Q(_Q):
             pass
 
-        # stage 1 arrives via maybe_launch; each NEXT:{cur} renders cur+1
+        # stage 1 arrives via maybe_launch; each NEXT:{cur} renders cur+1 —
+        # as a FRESH page (the delivery law), never an in-place edit
         for cur in range(1, ob.STAGES_COUNT):
             q = Q()
             done = asyncio.run(obh.handle_user_onboarding(q, 777, f"onb:next:{cur}", None, None))
             self.assertTrue(done)
-            self.assertTrue(q.edits, f"stage {cur + 1} must render a card")
-            clean = re.sub("<[^>]+>", "", q.edits[0])
+            self.assertEqual(q.edits, [], "the tour NEVER edits in place (owner verdict)")
+            self.assertTrue(q.pages, f"stage {cur + 1} must render a card")
+            clean = re.sub("<[^>]+>", "", q.pages[-1][0])
             self.assertIn(f"المرحلة {cur + 1} من", clean,
                           f"the progress bar must show stage {cur + 1}")
             self.assertFalse(re.search(r"(?:فوز|نجاح)[^\n]{0,12}\d+(\.\d+)?\s*%", clean),
                              f"stage {cur + 1} leaked a SUCCESS percentage")
+        # stage 5: the full-name grid replaces the truncated wall (owner redesign)
+        q = Q()
+        asyncio.run(obh.handle_user_onboarding(q, 777, "onb:next:4", None, None))
+        text5, mk5 = q.pages[-1]
+        self.assertNotIn("…", re.sub("<[^>]+>", "", text5), "no truncated one-liner wall")
+        self.assertIn("شرحها الكامل", text5, "the tap-for-full-explanation intro")
+        btns5 = [b for row in _labels_of(mk5) for b in row]
+        amd = [b for b in btns5 if "AMD" in b]
+        self.assertTrue(amd and "Power of Three" in amd[0],
+                        "the grid buttons carry the FULL strategy names")
+        self.assertTrue(any("التالي" in b for b in btns5),
+                        "stage 5 keeps its stage nav (next) alongside the grid")
+        # a strategy tap opens the FULL explanation with smooth cycling nav
+        q = Q()
+        done = asyncio.run(obh.handle_user_onboarding(q, 777, "onb:strat:AMD", None, None))
+        self.assertTrue(done)
+        page_text, page_mk = q.pages[-1]
+        self.assertIn("القواعد الميكانيكية", page_text)
+        nav = [b for row in _labels_of(page_mk) for b in row]
+        self.assertTrue(any("❮" in t for t in nav) and any("❯" in t for t in nav),
+                        "prev/next cycling rides every identity page")
+        self.assertTrue(any("كل الاستراتيجيات" in t for t in nav))
+        # the strategy-list act re-renders the stage-5 card fresh
+        q = Q()
+        done = asyncio.run(obh.handle_user_onboarding(q, 777, "onb:strats", None, None))
+        self.assertTrue(done)
+        self.assertIn("المرحلة 5 من", re.sub("<[^>]+>", "", q.pages[-1][0]))
         # the LAST NEXT (from stage 7) completes the tour + the reward once:
         q = Q()
         done = asyncio.run(obh.handle_user_onboarding(q, 777, "onb:next:7", None, None))
         self.assertTrue(done)
-        self.assertIn("أتممت الجولة التتويجية", q.edits[0])
-        self.assertIn("ساعة تجربة", q.edits[0], "the reward line rides the completion card")
+        self.assertIn("أتممت الجولة التتويجية", q.pages[-1][0])
+        self.assertIn("ساعة تجربة", q.pages[-1][0], "the reward line rides the completion card")
         self.assertTrue(ob.is_done(777))
         f = ob.funnel()
         self.assertGreaterEqual(f["completed"], 1)
+
+    def test_39_identity_page_escapes_raw_catalog_html(self):
+        """A "<" in a catalog description or mechanical step must NEVER break
+        the Telegram HTML parse (that was the dead identity-page bug)."""
+        from fysb.theme import esc
+        with db.conn() as c:
+            c.execute("INSERT OR REPLACE INTO strategy_catalog(code, title, description, enabled, verified, created_at, updated_at) "
+                      "VALUES('AMD','Power <of> Three & Sons','سحب سيولة <x> ثم &دخول raw <y>',1,1,?,?)",
+                      (config.now(), config.now()))
+        try:
+            import fysb.services.strategy_info as si
+            si.HOW_IT_WORKS["AMD"] = ["خطوة <1> بالرمز &", "خطوة سليمة"]
+            try:
+                page = ob.strategy_identity_page("AMD")
+                self.assertIn(esc("<x>"), page, "description must be esc()ed")
+                self.assertIn(esc("<1>"), page, "mechanical steps must be esc()ed")
+                self.assertIn("&amp;", page)
+            finally:
+                si.HOW_IT_WORKS.pop("AMD", None)
+        finally:
+            with db.conn() as c:
+                c.execute("DELETE FROM strategy_catalog WHERE code='AMD'")
 
     def test_39_admin_resend_reopens_the_tour_from_stage1(self):
         _mkuser(888)

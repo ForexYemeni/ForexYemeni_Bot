@@ -334,25 +334,28 @@ def live_strategies() -> list[dict]:
 
 def strategy_identity_page(code: str) -> str:
     """The identity card for one strategy inside the tour — mechanical truth
-    ONLY. No win rates, no R averages, no ranks (owner decree)."""
+    ONLY. No win rates, no R averages, no ranks (owner decree). Every raw
+    catalog field is esc()ed — a "<" in a description must never kill the
+    Telegram HTML parse and strand the user on a dead page."""
+    from fysb.theme import esc
     from fysb.services import strategy_info as si
     code = (code or "").upper()
     with db.conn() as c:
         row = c.execute("SELECT title, description, enabled, verified FROM strategy_catalog WHERE code=?",
                         (code,)).fetchone()
     if not row:
-        return f"🧩 <b>{code}</b> — غير موجودة في الكتالوج الحالي."
+        return f"🧩 <b>{esc(code)}</b> — غير موجودة في الكتالوج الحالي."
     state = ("🟢 مفعلة في المحرك — الإشارة مشروطة بقواعدها الميكانيكية"
              if (row["enabled"] and row["verified"]) else "🔵 موثقة — معطلة من الإدارة حالياً")
-    lines = [f"🧩 <b><u>{code}</u></b> — {row['title'] or code}",
+    lines = [f"🧩 <b><u>{esc(code)}</u></b> — {esc(row['title'] or code)}",
              "<blockquote>"
              f"▎📌 الحالة: <b>{state}</b>\n"
-             f"▎📖 {row['description'] or '—'}",
+             f"▎📖 {esc(row['description'] or '—')}",
              "</blockquote>"]
     steps = si.HOW_IT_WORKS.get(code)
     if steps:
         lines.append("⚙️ <b>كيف يدخلها المحرك فعلياً (القواعد الميكانيكية):</b>")
-        lines.append("<blockquote>" + "\n".join(f"▎{i+1}. {s}" for i, s in enumerate(steps)) + "</blockquote>")
+        lines.append("<blockquote>" + "\n".join(f"▎{i + 1}. {esc(s)}" for i, s in enumerate(steps)) + "</blockquote>")
     lines.append("<i>هذه هويتها التعريفية — أداؤها الحي تتابعه بنفسك في أرشيف الإشارات "
                  "وداخل كل بطاقة تحديث.</i>")
     return "\n".join(lines)
